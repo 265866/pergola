@@ -756,7 +756,10 @@ Shades are worked out on the root, so setting `--pg-page` on an element lower do
 ### RelativeTime
 
 - A `<time datetime>` with the full date and zone in its tooltip. Past and future. Seconds in the first
-  minute, then once every 30 seconds. After `dateAfter` it is a date.
+  minute, then once every 30 seconds. After `dateAfter`, past or future, it is a date.
+- Null shows `fallback` alone, without `prefix`. An unreadable moment is a dash, because "never" would be
+  a claim.
+- `exact` puts the date or clock time after the age. Beside a date it adds only what the date lacks.
 - Not a live region.
 - **Classes:** `pg-time`.
 
@@ -764,14 +767,20 @@ Shades are worked out on the root, so setting `--pg-page` on an element lower do
 
 - **States:** fresh, failed (red, and still says how old), nothing loaded, compact, hidden until old.
 - Keeps its widest width, so nothing beside it moves. Never negative. Not a live region. The error is in
-  the text for a screen reader, not only in the tooltip.
-- **Classes:** `pg-updated`.
+  the text for a screen reader, not only in the tooltip. The compact form has an icon when it failed, so
+  it is not told by color alone.
+- `hideUntil` also hides "Not loaded". A failure always shows.
+- The spare width is at the end. A parent with `text-align: end` moves it to the start.
+- **Classes:** `pg-updated`, `-text`, `-shown`, `-interval`. `data-state` is `fresh`, `failed` or `none`.
 
 ### Countdown
 
 - **States:** running, warning, danger, over; a verdict from the app.
-- `role="timer"`, named by `label`, silent as it ticks. With `status` the clock decides nothing.
-- **Classes:** `pg-countdown`.
+- `role="timer"`, named by `label`, silent as it ticks. With `status` its text takes the place of the
+  time, and the clock decides nothing.
+- Seconds round up, so it ends as "0:01" turns into the `expired` text. Over is red only when `warnAt` or
+  `dangerAt` says that the end matters.
+- **Classes:** `pg-countdown`. `data-tone`, `data-over`.
 
 ### Link adapter (built)
 

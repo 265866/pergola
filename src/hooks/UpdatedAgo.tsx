@@ -1,6 +1,14 @@
-import type { ReactElement } from "react";
-import { stub } from "../lib/stub";
+import { type ReactElement, useContext } from "react";
+import { cx } from "../lib/cx";
+import { IconAlert } from "../lib/icons";
 import type { Moment } from "../lib/types";
+import { PergolaContext } from "../provider/context";
+import { useText } from "../provider/text";
+import { formatAge, formatDate, toTime } from "./format";
+import { ageStep, WithNow } from "./WithNow";
+
+/** The widest an age gets in the first day. Digits are all one width. */
+const WIDEST = 59 * 60_000;
 
 export interface UpdatedAgoProps {
   /** When the data on screen was read. Null means nothing has loaded. */
@@ -13,7 +21,10 @@ export interface UpdatedAgoProps {
   interval?: string | undefined;
   /** "8 s ago" instead of "updated 8 s ago". The page strip uses it on phones. */
   compact?: boolean | undefined;
-  /** Shows nothing until the data is this old, in milliseconds. */
+  /**
+   * Shows nothing until the data is this old, in milliseconds, or while nothing has loaded. A
+   * failure shows at once.
+   */
   hideUntil?: number | undefined;
   /** Replaces the words before the age, such as "synced". Defaults to the "updated" label. */
   verb?: string | undefined;
@@ -21,6 +32,78 @@ export interface UpdatedAgoProps {
 }
 
 /** How old the data on screen is. Keeps its width as it counts, and never sits in a live region. */
-export function UpdatedAgo(props: UpdatedAgoProps): ReactElement {
-  return stub("UpdatedAgo", props, true);
+export function UpdatedAgo({
+  at,
+  failed = false,
+  error,
+  interval,
+  compact = false,
+  hideUntil,
+  verb,
+  className,
+}: UpdatedAgoProps): ReactElement {
+  const { labels, format: settings } = useContext(PergolaContext);
+  const text = useText();
+  const time = toTime(at);
+  const reason = failed && error ? text(error) : undefined;
+  const word = text(verb ?? labels.updated);
+  // The full form already says that it failed. The compact one only has an icon and a color.
+  const spoken = [failed && (compact || time === null) ? labels.updateFailed : null, reason]
+    .filter(Boolean)
+    .join(": ");
+
+  const shell = (shown: ReactElement | string, title: string | undefined) => (
+    <span
+      className={cx("pg-updated", className)}
+      data-state={failed ? "failed" : time === null ? "none" : "fresh"}
+      title={title}
+    >
+      {failed && (compact || time === null) ? <IconAlert size={12} /> : null}
+      {shown}
+      {spoken ? <span className="pg-sr-only"> ({spoken})</span> : null}
+    </span>
+  );
+
+  if (time === null) {
+    return hideUntil !== undefined && !failed ? (
+      // biome-ignore lint/complexity/noUselessFragments: the part always returns an element.
+      <></>
+    ) : (
+      shell(labels.notLoaded, reason)
+    );
+  }
+
+  const write = (age: string) => {
+    if (compact) return age;
+    return failed ? `${labels.updateFailed}, ${word} ${age}` : `${word} ${age}`;
+  };
+  const every = interval && !compact ? ` · ${text(interval)}` : undefined;
+  const title = [reason, `${word} ${formatDate(time, "full", { settings })}`]
+    .filter(Boolean)
+    .join(" · ");
+  const draw = (now: number) => {
+    // A read can end after the clock's last tick. It is never in the future.
+    const age = Math.max(0, now - time);
+    // biome-ignore lint/complexity/noUselessFragments: the part always returns an element.
+    if (hideUntil !== undefined && !failed && age < hideUntil) return <></>;
+    return shell(
+      <time
+        className="pg-updated-text"
+        dateTime={new Date(time).toISOString()}
+        data-widest={write(formatAge(0, WIDEST))}
+        data-interval={every}
+      >
+        <span className="pg-updated-shown">
+          {write(formatAge(-age, 0))}
+          {every ? <span className="pg-updated-interval">{every}</span> : null}
+        </span>
+      </time>,
+      title,
+    );
+  };
+  const step = ageStep(time);
+  // While it is hidden it must appear on time, however old that is.
+  const pace = (now: number) =>
+    hideUntil !== undefined && now - time <= hideUntil ? 1000 : step(now);
+  return <WithNow now={undefined} every={pace} draw={draw} />;
 }
