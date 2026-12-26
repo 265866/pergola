@@ -123,13 +123,14 @@
   }
 
   .pg-select-positioner {
+    position: fixed;
     z-index: var(--pg-z-popup);
   }
 
   .pg-select-popup {
     min-width: var(--anchor-width);
-    max-width: var(--available-width);
-    max-height: min(360px, var(--available-height));
+    max-width: calc(100vw - 16px);
+    max-height: min(360px, var(--available-height, 100dvh));
     padding: 4px;
     border: 1px solid var(--pg-line-hover);
     border-radius: var(--pg-radius);
@@ -146,8 +147,10 @@
     outline: none;
   }
 
-  .pg-select-popup[data-starting-style] {
-    opacity: 0;
+  @starting-style {
+    .pg-select-popup {
+      opacity: 0;
+    }
   }
 
   .pg-select-popup .pg-select-option {

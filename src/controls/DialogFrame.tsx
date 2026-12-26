@@ -1,15 +1,21 @@
-import { AlertDialog } from "@base-ui/react/alert-dialog";
-import { Dialog } from "@base-ui/react/dialog";
-import { type MouseEvent, type ReactElement, useEffect, useRef, useState } from "react";
+import {
+  type MouseEvent,
+  type ReactElement,
+  type RefObject,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from "react";
 import { cx } from "../lib/cx";
 import { IconX } from "../lib/icons";
 import { useLabels } from "../provider/context";
-import { useLayer } from "../provider/layers";
 import { useText } from "../provider/text";
 import type { DialogProps } from "./Dialog";
 import { FieldContext, isGiven } from "./field";
 import { useReturnFocus } from "./focus";
 import { IconButton } from "./IconButton";
+import { holdTab, Portal, useInBrowser, useModal, usePopupLayer } from "./popup";
 import { useBothRefs } from "./refs";
 
 export interface DialogFrameProps extends DialogProps {
@@ -40,6 +46,34 @@ function useScrolls(open: boolean): [boolean, (element: HTMLElement | null) => v
   return [scrolls, setBox];
 }
 
+/** Keeps a closed dialog in the page until its last transition has ended. */
+function usePresence(
+  open: boolean,
+  box: RefObject<HTMLElement | null>,
+  onClosed: (() => void) | undefined,
+): boolean {
+  const [present, setPresent] = useState(open);
+  if (open && !present) setPresent(true);
+  const latest = useRef(onClosed);
+  useEffect(() => {
+    latest.current = onClosed;
+  });
+  useEffect(() => {
+    if (open || !present) return;
+    let reopened = false;
+    const ends = (box.current?.getAnimations?.() ?? []).map(({ finished }) => finished);
+    Promise.allSettled(ends).then(() => {
+      if (reopened) return;
+      setPresent(false);
+      latest.current?.();
+    });
+    return () => {
+      reopened = true;
+    };
+  }, [open, present, box]);
+  return present;
+}
+
 /** The box that `Dialog` and `ConfirmDialog` share. */
 export function DialogFrame({
   open,
@@ -60,85 +94,102 @@ export function DialogFrame({
   alert = false,
   className,
   children,
-}: DialogFrameProps): ReactElement {
+}: DialogFrameProps): ReactElement | null {
   const labels = useLabels();
   const text = useText();
   const popup = useRef<HTMLDivElement>(null);
   const holdFocus = useReturnFocus(open, finalFocus);
   const setPopup = useBothRefs<HTMLDivElement>(popup, holdFocus);
   const [scrolls, setBody] = useScrolls(open);
-  useLayer(open);
-  const Root = alert ? AlertDialog.Root : Dialog.Root;
+  const titleId = useId();
+  const descriptionId = useId();
+  const present = usePresence(open, popup, onClosed);
+  const { isTop } = usePopupLayer(open, () => {
+    if (!busy && closeOnEscape) onClose("escape");
+  });
+  useModal(useInBrowser() && open, popup, initialFocus);
+  // A press that closes a list over the dialog is not a press outside the dialog.
+  const pressed = useRef(false);
 
+  if (!present) return null;
+  const closed = open ? undefined : "";
   return (
-    <Root
-      open={open}
-      onOpenChange={(next: boolean, details: Dialog.Root.ChangeEventDetails) => {
-        if (next) return;
-        // The app decides. Base UI only reports what was asked.
-        details.cancel();
-        if (busy) return;
-        if (details.reason === "escape-key" && closeOnEscape) onClose("escape");
-        if (details.reason === "outside-press" && closeOnOutside) onClose("outside");
-      }}
-      onOpenChangeComplete={(isOpen: boolean) => {
-        if (!isOpen) onClosed?.();
-      }}
-    >
-      <Dialog.Portal className="pg-dialog-portal">
-        <Dialog.Backdrop className="pg-dialog-backdrop" forceRender onMouseDown={keepFocus} />
-        <Dialog.Viewport
-          className="pg-dialog-viewport"
+    <Portal className="pg-dialog-portal">
+      <div
+        className="pg-dialog-backdrop"
+        aria-hidden="true"
+        data-open={open ? "" : undefined}
+        data-closed={closed}
+        data-ending-style={closed}
+        onMouseDown={keepFocus}
+      />
+      {/* biome-ignore lint/a11y/noStaticElementInteractions: a press on empty space, and Tab at an end. */}
+      <div
+        className="pg-dialog-viewport"
+        role="presentation"
+        data-size={size}
+        data-open={open ? "" : undefined}
+        data-closed={closed}
+        data-ending-style={closed}
+        onMouseDown={(event) => {
+          pressed.current = event.target === event.currentTarget && isTop();
+          keepFocus(event);
+        }}
+        onClick={(event) => {
+          if (!closeOnOutside || busy || !open || !pressed.current) return;
+          if (event.target === event.currentTarget) onClose("outside");
+        }}
+        onKeyDown={(event) => holdTab(event, popup.current)}
+      >
+        {/* biome-ignore lint/a11y/useAriaPropsSupportedByRole: both roles take a name. */}
+        <div
+          ref={setPopup}
+          className={cx("pg-dialog", className)}
+          role={alert ? "alertdialog" : "dialog"}
+          tabIndex={-1}
+          aria-labelledby={titleId}
+          aria-describedby={isGiven(description) ? descriptionId : undefined}
           data-size={size}
-          onMouseDown={keepFocus}
-          onClick={(event) => {
-            // Base UI never closes an alert dialog from the outside, and a question may.
-            if (!alert || !closeOnOutside || busy) return;
-            if (event.target === event.currentTarget) onClose("outside");
-          }}
+          data-padding={padding}
+          data-scrolls={scrolls || undefined}
+          aria-busy={busy || undefined}
+          data-open={open ? "" : undefined}
+          data-closed={closed}
+          data-ending-style={closed}
         >
-          <Dialog.Popup
-            ref={setPopup}
-            className={cx("pg-dialog", className)}
-            data-size={size}
-            data-padding={padding}
-            data-scrolls={scrolls || undefined}
-            aria-busy={busy || undefined}
-            initialFocus={() => initialFocus?.current ?? popup.current}
-            finalFocus={false}
-          >
-            <FieldContext value={null}>
-              <div className="pg-dialog-head">
-                {isGiven(icon) ? <span className="pg-dialog-icon">{icon}</span> : null}
-                <div className="pg-dialog-words">
-                  <Dialog.Title className="pg-dialog-title">{text(title)}</Dialog.Title>
-                  {isGiven(description) ? (
-                    <Dialog.Description className="pg-dialog-description" render={<div />}>
-                      {text(description)}
-                    </Dialog.Description>
-                  ) : null}
-                </div>
-                {alert ? null : (
-                  <IconButton
-                    className="pg-dialog-close"
-                    label={labels.close}
-                    icon={<IconX size={16} />}
-                    disabled={busy}
-                    onClick={() => onClose("close-button")}
-                  />
-                )}
+          <FieldContext value={null}>
+            <div className="pg-dialog-head">
+              {isGiven(icon) ? <span className="pg-dialog-icon">{icon}</span> : null}
+              <div className="pg-dialog-words">
+                <h2 className="pg-dialog-title" id={titleId}>
+                  {text(title)}
+                </h2>
+                {isGiven(description) ? (
+                  <div className="pg-dialog-description" id={descriptionId}>
+                    {text(description)}
+                  </div>
+                ) : null}
               </div>
-              {isGiven(children) ? (
-                <div className="pg-dialog-body" ref={setBody} tabIndex={scrolls ? 0 : undefined}>
-                  {children}
-                </div>
-              ) : null}
-              {isGiven(status) ? <div className="pg-dialog-status">{status}</div> : null}
-              {isGiven(footer) ? <div className="pg-dialog-footer">{footer}</div> : null}
-            </FieldContext>
-          </Dialog.Popup>
-        </Dialog.Viewport>
-      </Dialog.Portal>
-    </Root>
+              {alert ? null : (
+                <IconButton
+                  className="pg-dialog-close"
+                  label={labels.close}
+                  icon={<IconX size={16} />}
+                  disabled={busy}
+                  onClick={() => onClose("close-button")}
+                />
+              )}
+            </div>
+            {isGiven(children) ? (
+              <div className="pg-dialog-body" ref={setBody} tabIndex={scrolls ? 0 : undefined}>
+                {children}
+              </div>
+            ) : null}
+            {isGiven(status) ? <div className="pg-dialog-status">{status}</div> : null}
+            {isGiven(footer) ? <div className="pg-dialog-footer">{footer}</div> : null}
+          </FieldContext>
+        </div>
+      </div>
+    </Portal>
   );
 }

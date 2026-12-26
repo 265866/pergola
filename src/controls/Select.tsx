@@ -1,8 +1,9 @@
-import { Select as BaseSelect } from "@base-ui/react/select";
 import {
   type KeyboardEvent,
   type ReactElement,
   type ReactNode,
+  type RefObject,
+  useId,
   useLayoutEffect,
   useRef,
   useState,
@@ -12,10 +13,20 @@ import { cx } from "../lib/cx";
 import { IconCheck, IconChevronDown } from "../lib/icons";
 import type { ControlSize } from "../lib/types";
 import { useLabels } from "../provider/context";
-import { useLayer } from "../provider/layers";
 import { useText } from "../provider/text";
 import { FieldContext, isGiven, useField } from "./field";
-import { toGroups } from "./options";
+import { type OptionGroup, toGroups } from "./options";
+import {
+  type OpenedBy,
+  Portal,
+  useFirstFocus,
+  useFocusBack,
+  useItems,
+  usePlace,
+  usePopupLayer,
+  usePress,
+  useTypeahead,
+} from "./popup";
 
 export interface SelectOption<Value extends string = string> {
   value: Value;
@@ -81,7 +92,14 @@ export function Select<Value extends string = string>({
   const field = useField();
   const touch = useMediaQuery(TOUCH_QUERY, true);
   const [open, setOpen] = useState(false);
-  useLayer(open);
+  const [by, setBy] = useState<OpenedBy>("pointer");
+  const trigger = useRef<HTMLButtonElement>(null);
+  const listId = useId();
+  const typeahead = useTypeahead();
+  const press = usePress(open, (next, how) => {
+    setBy(how);
+    setOpen(next);
+  });
   const box = useRef<HTMLSpanElement>(null);
   const hadFocus = useRef(false);
 
@@ -184,90 +202,164 @@ export function Select<Value extends string = string>({
   }
 
   return (
-    <span className="pg-select" data-width={wide} ref={box}>
-      <BaseSelect.Root<string>
-        value={value}
-        open={open}
-        onOpenChange={(next) => setOpen(next && !disabled)}
-        onValueChange={(next, { reason }) => {
-          // Base UI also reports a value whose option has gone. The app keeps that one.
-          if (reason !== "none") pick(next);
+    // Read after its button, though it is drawn at the end of the page.
+    <span className="pg-select" data-width={wide} ref={box} aria-owns={open ? listId : undefined}>
+      <button
+        {...common}
+        {...press}
+        ref={trigger}
+        type="button"
+        className="pg-select-trigger"
+        role="combobox"
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        aria-controls={open ? listId : undefined}
+        aria-label={field ? undefined : text(cx(label))}
+        aria-labelledby={field?.labelId}
+        onKeyDown={(event) => {
+          press.onKeyDown(event);
+          if (open || disabled || event.defaultPrevented) return;
+          // As in the browser's own: letters choose without opening it.
+          const flat = groups.flatMap((group) => group.items);
+          const names = flat.map(nameToFind(text));
+          const found = typeahead.find(event, names, chosen ? flat.indexOf(chosen) : -1);
+          if (found !== -1) pick(flat[found]?.value ?? null);
+          if (event.key === " " && typeahead.isTyping(event)) event.preventDefault();
         }}
-        name={name}
       >
-        <BaseSelect.Trigger
-          {...common}
-          className="pg-select-trigger"
-          aria-label={field ? undefined : text(cx(label))}
-          aria-labelledby={field?.labelId}
-        >
-          {lead}
-          <span className="pg-select-value">
-            <BaseSelect.Value className="pg-select-text">{() => text(shown)}</BaseSelect.Value>
-            {/* Keeps the width of the longest option, so choosing moves nothing. */}
-            {wide === "content" ? (
-              <span className="pg-select-sizer" aria-hidden="true">
-                {options.map((option) => (
-                  <span
-                    className="pg-select-size"
-                    key={option.value}
-                    data-text={text(option.label)}
-                  />
-                ))}
-              </span>
-            ) : null}
-          </span>
-          <IconChevronDown className="pg-select-arrow" size={14} />
-        </BaseSelect.Trigger>
-        <BaseSelect.Portal className="pg-select-portal">
-          <BaseSelect.Positioner
-            className="pg-select-positioner"
-            align="start"
-            sideOffset={4}
-            collisionPadding={8}
-            alignItemWithTrigger={false}
-          >
-            <BaseSelect.Popup className="pg-select-popup">
-              <FieldContext value={null}>
-                {groups.map((group) => {
-                  const children = group.items.map((option) => (
-                    <BaseSelect.Item
-                      className="pg-select-option"
-                      key={option.value}
-                      value={option.value}
-                      label={text(option.label)}
-                      disabled={isGiven(option.disabledReason)}
-                    >
-                      <span className="pg-select-tick">
-                        <BaseSelect.ItemIndicator className="pg-select-mark">
-                          <IconCheck size={14} />
-                        </BaseSelect.ItemIndicator>
-                      </span>
-                      <span className="pg-select-words">
-                        <BaseSelect.ItemText className="pg-select-label" render={<span />}>
-                          {option.content ?? text(option.label)}
-                        </BaseSelect.ItemText>
-                        {isGiven(option.disabledReason) ? (
-                          <span className="pg-select-reason"> {text(option.disabledReason)}</span>
-                        ) : null}
-                      </span>
-                    </BaseSelect.Item>
-                  ));
-                  if (group.name === null) return children;
-                  return (
-                    <BaseSelect.Group className="pg-select-group" key={group.name}>
-                      <BaseSelect.GroupLabel className="pg-select-heading">
-                        {text(group.name)}
-                      </BaseSelect.GroupLabel>
-                      {children}
-                    </BaseSelect.Group>
-                  );
-                })}
-              </FieldContext>
-            </BaseSelect.Popup>
-          </BaseSelect.Positioner>
-        </BaseSelect.Portal>
-      </BaseSelect.Root>
+        {lead}
+        <span className="pg-select-value">
+          <span className="pg-select-text">{text(shown)}</span>
+          {/* Keeps the width of the longest option, so choosing moves nothing. */}
+          {wide === "content" ? (
+            <span className="pg-select-sizer" aria-hidden="true">
+              {options.map((option) => (
+                <span
+                  className="pg-select-size"
+                  key={option.value}
+                  data-text={text(option.label)}
+                />
+              ))}
+            </span>
+          ) : null}
+        </span>
+        <IconChevronDown className="pg-select-arrow" size={14} />
+      </button>
+      {name !== undefined && value !== null ? (
+        <input
+          type="hidden"
+          className="pg-select-sent"
+          name={name}
+          value={value}
+          disabled={disabled}
+        />
+      ) : null}
+      {open ? (
+        <Portal className="pg-select-portal">
+          <List
+            id={listId}
+            groups={groups}
+            value={value}
+            by={by}
+            opener={trigger}
+            close={() => setOpen(false)}
+            pick={(next) => {
+              setOpen(false);
+              pick(next);
+            }}
+          />
+        </Portal>
+      ) : null}
     </span>
+  );
+}
+
+const nameToFind = (text: (label: string) => string) => (option: SelectOption) =>
+  isGiven(option.disabledReason) ? "" : text(option.label);
+
+interface ListProps {
+  id: string;
+  groups: readonly OptionGroup<SelectOption>[];
+  value: string | null;
+  by: OpenedBy;
+  opener: RefObject<HTMLButtonElement | null>;
+  close: () => void;
+  pick: (value: string) => void;
+}
+
+/** The open list. */
+function List({ id, groups, value, by, opener, close, pick }: ListProps): ReactElement {
+  const text = useText();
+  const positioner = useRef<HTMLDivElement>(null);
+  const popup = useRef<HTMLDivElement>(null);
+  usePopupLayer(true, close);
+  usePlace(opener, positioner, { align: "start", modal: true });
+  useFirstFocus(popup, by);
+  useFocusBack(popup, opener);
+  const names = groups.flatMap((group) => group.items.map(nameToFind(text)));
+  const keys = useItems({ popup, opener, names, loop: false, close });
+  return (
+    <div className="pg-select-positioner" ref={positioner} role="presentation">
+      <div
+        className="pg-popup-outside"
+        aria-hidden="true"
+        onMouseDown={(event) => event.preventDefault()}
+        onClick={close}
+      />
+      <div {...keys} ref={popup} id={id} className="pg-select-popup" role="listbox" tabIndex={-1}>
+        <FieldContext value={null}>
+          {groups.map((group, index) => {
+            const children = group.items.map((option) => {
+              const selected = option.value === value;
+              const blocked = isGiven(option.disabledReason);
+              return (
+                // biome-ignore lint/a11y/useKeyWithClickEvents: the list answers for the keys of all its options.
+                <div
+                  className="pg-select-option"
+                  key={option.value}
+                  role="option"
+                  tabIndex={-1}
+                  aria-selected={selected}
+                  data-selected={selected ? "" : undefined}
+                  aria-disabled={blocked || undefined}
+                  data-disabled={blocked ? "" : undefined}
+                  onClick={blocked ? undefined : () => pick(option.value)}
+                >
+                  <span className="pg-select-tick">
+                    {selected ? (
+                      <span className="pg-select-mark" aria-hidden="true">
+                        <IconCheck size={14} />
+                      </span>
+                    ) : null}
+                  </span>
+                  <span className="pg-select-words">
+                    <span className="pg-select-label">{option.content ?? text(option.label)}</span>
+                    {blocked ? (
+                      <span className="pg-select-reason"> {text(option.disabledReason)}</span>
+                    ) : null}
+                  </span>
+                </div>
+              );
+            });
+            if (group.name === null) return children;
+            const headingId = `${id}${index}`;
+            return (
+              // biome-ignore lint/a11y/useSemanticElements: a fieldset inside a list is not a group of options.
+              <div
+                className="pg-select-group"
+                key={group.name}
+                role="group"
+                aria-labelledby={headingId}
+              >
+                <div className="pg-select-heading" id={headingId} aria-hidden="true">
+                  {text(group.name)}
+                </div>
+                {children}
+              </div>
+            );
+          })}
+        </FieldContext>
+      </div>
+    </div>
   );
 }

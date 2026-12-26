@@ -7,9 +7,14 @@
     transition: opacity var(--pg-move) var(--pg-ease);
   }
 
-  .pg-dialog-backdrop[data-starting-style],
   .pg-dialog-backdrop[data-ending-style] {
     opacity: 0;
+  }
+
+  @starting-style {
+    .pg-dialog-backdrop {
+      opacity: 0;
+    }
   }
 
   /* The space under the box is at least as tall as the toasts, so they never cover its buttons. */
@@ -63,10 +68,16 @@
     max-width: 960px;
   }
 
-  .pg-dialog[data-starting-style],
   .pg-dialog[data-ending-style] {
     opacity: 0;
     transform: translateY(6px);
+  }
+
+  @starting-style {
+    .pg-dialog {
+      opacity: 0;
+      transform: translateY(6px);
+    }
   }
 
   .pg-dialog-head {
@@ -172,10 +183,16 @@
       border-radius: 12px 12px 0 0;
     }
 
-    .pg-dialog[data-starting-style],
     .pg-dialog[data-ending-style] {
       opacity: 1;
       transform: translateY(100%);
+    }
+
+    @starting-style {
+      .pg-dialog {
+        opacity: 1;
+        transform: translateY(100%);
+      }
     }
 
     .pg-dialog-head {

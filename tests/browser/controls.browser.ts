@@ -22,6 +22,8 @@ const box = async (locator: Locator) => {
   return found;
 };
 
+const right = ({ x, width }: { x: number; width: number }) => x + width;
+
 /** What has focus, as a person would name it. */
 const focus = (page: Page) =>
   page.evaluate(() => {
@@ -32,7 +34,7 @@ const focus = (page: Page) =>
     return name || activeElement.tagName;
   });
 
-/** Waits for focus to arrive, because Base UI moves it a frame after it opens something. */
+/** Waits for focus to arrive. */
 const focusBecomes = async (page: Page, expected: string) => {
   const until = Date.now() + 2000;
   let now = await focus(page);
@@ -377,6 +379,119 @@ describe("a menu", () => {
     }
     await page.touchscreen.tap(200, 100);
     await gone(menu);
+  });
+});
+
+describe("lists that open beside a control", () => {
+  const actions = "Actions for example/tools";
+
+  test("one press of the mouse opens a menu, moves to an item and chooses it", async () => {
+    const { page } = await open({ part: "Menu", state: "Opens a dialog" });
+    const from = await box(button(page, actions));
+    await page.mouse.move(from.x + 5, from.y + 5);
+    await page.mouse.down();
+    const item = page.getByRole("menuitem", { name: "Delete" });
+    const to = await box(item);
+    await page.waitForTimeout(250);
+    await page.mouse.move(to.x + 20, to.y + 8, { steps: 4 });
+    expect(await focus(page)).toBe("Delete");
+    await page.mouse.up();
+    await question(page).waitFor();
+  });
+
+  test("a quick click leaves the menu open, and a second one closes it", async () => {
+    const { page } = await open({ part: "Menu" });
+    const trigger = await box(button(page, actions));
+    await page.mouse.click(trigger.x + 5, trigger.y + 5);
+    await page.getByRole("menu").waitFor();
+    await page.mouse.click(trigger.x + 5, trigger.y + 5);
+    await gone(page.getByRole("menu"));
+    await focusBecomes(page, actions);
+  });
+
+  test("Tab leaves a menu for what is after its button", async () => {
+    const { page } = await open({ part: "Menu" });
+    await button(page, actions).focus();
+    await page.keyboard.press("ArrowUp");
+    expect(await focus(page)).toBe("Delete");
+    await page.keyboard.press("Tab");
+    await gone(page.getByRole("menu"));
+    await focusBecomes(page, "Actions");
+  });
+
+  test("a held Enter opens a menu and presses nothing in it", async () => {
+    const { page } = await open({ part: "Menu", state: "Opens a dialog" });
+    await button(page, "Actions for example/emulator").focus();
+    for (let repeat = 0; repeat < 6; repeat += 1) await page.keyboard.down("Enter");
+    await page.keyboard.up("Enter");
+    expect(await page.getByRole("menu").isVisible()).toBe(true);
+    expect(await question(page).count()).toBe(0);
+  });
+
+  test("letters choose in a closed select, and pass over a blocked option", async () => {
+    const { page } = await open({ part: "Select" });
+    const select = page.locator('[data-state="Chosen"]').getByRole("combobox");
+    await select.focus();
+    await page.keyboard.press("e");
+    expect(await select.textContent()).toContain("Every day");
+    await page.waitForTimeout(800);
+    await page.keyboard.press("a");
+    expect(await select.textContent()).toContain("Every day");
+    await page.waitForTimeout(800);
+    await page.keyboard.type("once a");
+    expect(await select.textContent()).toContain("Once a month");
+    expect(await page.getByRole("listbox").count()).toBe(0);
+  });
+
+  test("stays beside its control when the page scrolls, in a page read from the right too", async () => {
+    const { page } = await open({ part: "Combobox", height: 500 });
+    for (const direction of ["ltr", "rtl"]) {
+      await page.evaluate((dir) => {
+        document.documentElement.dir = dir;
+        scrollTo(0, 0);
+      }, direction);
+      const trigger = page.locator('[data-state="Picks from a list"]').getByRole("combobox");
+      await trigger.click();
+      const popup = page.locator(".pg-combobox-popup");
+      await popup.waitFor();
+      for (const scrolled of [0, 24]) {
+        await page.evaluate((top) => scrollTo(0, top), scrolled);
+        await page.waitForTimeout(50);
+        const [list, control] = [await box(popup), await box(trigger)];
+        expect(Math.abs(list.y - control.y - control.height - 4)).toBeLessThan(1);
+        const [near, far] =
+          direction === "ltr" ? [list.x, control.x] : [right(list), right(control)];
+        expect(Math.abs(near - far)).toBeLessThan(1);
+      }
+      await page.keyboard.press("Escape");
+      await gone(popup);
+    }
+  });
+
+  test("a dialog hides the page from screen readers, and leaves it as it was", async () => {
+    const { page } = await stacked();
+    const hidden = () =>
+      page.evaluate(() => [...document.querySelectorAll('[aria-hidden="true"]:not(svg)')].length);
+    const main = page.locator("#pg-main");
+    const covers = () =>
+      main.evaluate((element) => element.closest('[aria-hidden="true"]') !== null);
+    expect(await covers()).toBe(true);
+    const under = await hidden();
+    await button(page, "Delete staging").click();
+    await question(page).waitFor();
+    expect(await dialog(page).count()).toBe(0);
+    await page.keyboard.press("Escape");
+    await gone(question(page));
+    expect(await hidden()).toBe(under);
+    await page.keyboard.press("Escape");
+    await gone(page.locator(".pg-dialog"));
+    expect(await covers()).toBe(false);
+  });
+
+  test("focus that a script sends behind a dialog comes back", async () => {
+    const { page } = await stacked();
+    await page.evaluate(() => document.querySelector<HTMLElement>("#pg-main button")?.focus());
+    expect(await inside(page, ".pg-dialog")).toBe(true);
   });
 });
 

@@ -1,19 +1,29 @@
 @layer pergola {
-  .pg-menu-backdrop {
+  /* Under its menu. Either one takes a press outside, so that it only closes the menu or list. */
+  .pg-menu-backdrop,
+  .pg-popup-outside {
     position: fixed;
     inset: 0;
-    z-index: var(--pg-z-popup);
+    z-index: -1;
+  }
+
+  .pg-menu-backdrop {
     background: var(--pg-overlay);
   }
 
   .pg-menu-positioner {
+    position: fixed;
     z-index: var(--pg-z-popup);
+  }
+
+  .pg-menu-positioner[data-sheet] {
+    inset: auto 0 0;
   }
 
   .pg-menu {
     min-width: 180px;
-    max-width: min(340px, var(--available-width));
-    max-height: var(--available-height);
+    max-width: min(340px, calc(100vw - 16px));
+    max-height: var(--available-height, 100dvh);
     padding: 4px;
     border: 1px solid var(--pg-line-hover);
     border-radius: var(--pg-radius);
@@ -30,8 +40,10 @@
     outline: none;
   }
 
-  .pg-menu[data-starting-style] {
-    opacity: 0;
+  @starting-style {
+    .pg-menu {
+      opacity: 0;
+    }
   }
 
   .pg-menu-item {

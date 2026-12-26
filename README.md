@@ -63,7 +63,7 @@ function AppLink({ scroll = "top", href, ...rest }: LinkProps) {
 ```
 
 `PergolaProvider` also takes `formatText` (to hide email addresses, for example), `labels`, `now` for a
-server's clock, `locale`, `timeZone`, `hour12`, `byteUnit`, `theme` and `nonce`.
+server's clock, `locale`, `timeZone`, `hour12`, `byteUnit` and `theme`.
 
 ### With Tailwind
 
@@ -144,8 +144,7 @@ cards. Link it, or put it inline.
 ## Copy instead of install
 
 A build that cannot install from GitHub can keep a copy of a release. Copy the folder and point an alias
-at it. Import paths stay the same. The app then depends on `@base-ui/react` itself, at the version in
-Pergola's `package.json`.
+at it. Import paths stay the same.
 
 ```json
 { "paths": { "pergola": ["./vendor/pergola"], "pergola/*": ["./vendor/pergola/*"] } }

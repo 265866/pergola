@@ -9,9 +9,6 @@ import { isBuilt, PARTS } from "../../contract/parts";
  */
 const ROOT = join(import.meta.dir, "../..");
 
-/** Base UI's combobox needs Intl.Collator to draw, though not to load. */
-const NEEDS_INTL = new Set(["Combobox"]);
-
 async function bundle(source: string): Promise<string> {
   const result = await Bun.build({
     entrypoints: ["/entry.tsx"],
@@ -68,7 +65,7 @@ test("the whole package loads", async () => {
 test("every built part renders to a string", async () => {
   const slugs: string[] = [];
   for (const part of PARTS) {
-    if (!NEEDS_INTL.has(part.slug) && (await isBuilt(part))) slugs.push(part.slug);
+    if (await isBuilt(part)) slugs.push(part.slug);
   }
   const pages = slugs.map(
     (slug, index) =>

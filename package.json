@@ -48,9 +48,6 @@
     "stubs": "bun run tools/stubs.ts",
     "bench": "bun run bench/run.ts"
   },
-  "dependencies": {
-    "@base-ui/react": "1.10.0"
-  },
   "peerDependencies": {
     "react": "^19.0.0",
     "react-dom": "^19.0.0"

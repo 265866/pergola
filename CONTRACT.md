@@ -81,15 +81,15 @@ tests its own logic with a passed-in value and lists the wait in its report.
     written on the page. A tooltip is never the only place for a fact.
 12. **Fingers.** Anything pressed answers to 44px where the pointer is coarse. Inputs use
     `--pg-fs-input`, which is 16px there. Nothing makes the page scroll sideways at 320px.
-13. **Popups** from Base UI register with `useLayer(open)`, use the `--pg-z-*` tokens and carry `pg-`
-    classes. A key pressed in a popup closes only the top layer.
+13. **Popups** are built on `src/controls/popup.tsx`, use the `--pg-z-*` tokens and carry `pg-` classes.
+    A key pressed in a popup closes only the top layer.
 14. **Text is never cut unless a prop asks for it.** Addresses, hashes and keys are never shortened,
     recased, regrouped or linked, and no rule may match them through `code`, `td`, `dd` or `[title]`.
 15. **Motion** uses `--pg-press` and `--pg-move`, which reduced motion turns off.
 16. **Two breakpoints**, 768px and 1192px. 1024px is only for `phoneBelow`. Parts inside a page follow
     the width of `@container pg-content`, not the window.
-17. **Base UI only under popups**: Dialog, ConfirmDialog, Menu, Select, Combobox. Everything else is
-    plain HTML.
+17. **No dependency but React.** Focus, placement, keys and typing ahead for Dialog, ConfirmDialog, Menu,
+    Select and Combobox are in `popup.tsx`. Everything else is plain HTML.
 
 ## Colors and sizes
 
@@ -581,7 +581,7 @@ Shades are worked out on the root, so setting `--pg-page` on an element lower do
 ### Menu (built)
 
 - **States:** closed, open; actions, links, downloads, choices, headings, notes; danger, busy, blocked.
-- Base UI Menu. Arrows, Home, End, typing ahead, Escape. Blocked items take focus and show their reason
+- Arrows, Home, End, typing ahead, Escape. Blocked items take focus and show their reason
   under the label. Focus returns to the trigger before an action runs, so an action can open a dialog.
   A link item is a real anchor.
 - **Phone:** a sheet from the bottom with 48px rows and a scrim. `data-sheet` marks it.
@@ -591,7 +591,7 @@ Shades are worked out on the root, so setting `--pg-page` on an element lower do
 ### Dialog (built)
 
 - **States:** open, busy, scrolling, with status; four sizes.
-- Base UI Dialog, always controlled. Escape, the close button and, if allowed, an outside press call
+- Always controlled. Escape, the close button and, if allowed, an outside press call
   `onClose` with the reason, and nothing closes until `open` is false. A press on a toast is not outside.
   `busy` blocks all three.
 - Focus starts on the dialog, or on `initialFocus`, never on a footer button. It goes back as soon as the
@@ -609,7 +609,7 @@ Shades are worked out on the root, so setting `--pg-page` on an element lower do
 ### ConfirmDialog (built)
 
 - **States:** normal, danger, busy, failed, tell only, type to confirm; facts, changes, a warning.
-- Base UI AlertDialog. Focus starts on Cancel. Escape and an outside press cancel, except while busy.
+- An `alertdialog`. Focus starts on Cancel. Escape and an outside press cancel, except while busy.
   With `onConfirm` it stays open and busy, shows what was thrown, and allows another try.
 - `confirm()` works outside React and resolves once. A second call cancels the first. The text stays
   while it closes. `cancelConfirm()` is for a forced sign-out. Without a `ConfirmHost`, `confirm()`
@@ -631,8 +631,7 @@ Shades are worked out on the root, so setting `--pg-page` on an element lower do
 - Above dialogs, and usable while one is open. Publishes `--pg-toast-height` for pages that need it.
 - **Phone:** under the strip, or at the very top while a dialog is open.
 - **Classes:** `pg-toasts`, `pg-toast`, `-icon`, `-words`, `-title`, `-detail`, `-action`, `-close`.
-- **Settled:** a store of the library's own, because Base UI's limit makes the oldest inert, errors
-  included.
+- **Settled:** no toast is ever made inert by the limit, errors included.
 
 ### FormField (built)
 
@@ -676,7 +675,7 @@ Shades are worked out on the root, so setting `--pg-page` on an element lower do
 ### Select (built)
 
 - **States:** chosen, placeholder, a value that is not listed, blocked options, invalid, disabled.
-- `native="touch"` draws the browser's `<select>` where the pointer is coarse and Base UI's elsewhere.
+- `native="touch"` draws the browser's `<select>` where the pointer is coarse and a popup elsewhere.
   On a server it is the native one. The change keeps focus and value.
 - The trigger shows a label, never the raw value. New options keep the value. The popup opens over
   dialogs, turns up when there is no room, and is as wide as its longest option.
@@ -686,7 +685,7 @@ Shades are worked out on the root, so setting `--pg-page` on an element lower do
 ### Combobox (built)
 
 - **States:** closed, open, filtering, no match, loading, a value that is not listed, create, free text.
-- Base UI Combobox with the library's own match, so typing needs no `Intl`. Arrows, Enter, Escape. Home
+- The library's own match, so typing needs no `Intl`. Arrows, Enter, Escape. Home
   and End move in the text, as in any field. Keys are ignored while a character is being composed. "No
   match" is announced.
 - Enter takes the first match, except with `mode="free"`, where it keeps the text as typed. A suggestion
@@ -695,8 +694,6 @@ Shades are worked out on the root, so setting `--pg-page` on an element lower do
 - **Phone:** 44px options, the full width.
 - **Classes:** `pg-combobox`, `-trigger`, `-box`, `-input`, `-popup`, `-search`, `-list`, `-heading`,
   `-option`, `-label`, `-detail`, `-reason`, `-hint`, `-create`, `-none`, `-loading`.
-- **Known limit:** Base UI's combobox builds an `Intl.Collator` when drawn, so it cannot be drawn in an
-  engine without `Intl`. It loads there. `tests/unit/engine.test.ts` leaves only this part out.
 
 ### Switch (built)
 

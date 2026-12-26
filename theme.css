@@ -218,8 +218,8 @@
 
   @media (prefers-reduced-motion: reduce) {
     :root {
-      --pg-press: 0.01ms;
-      --pg-move: 0.01ms;
+      --pg-press: 0s;
+      --pg-move: 0s;
     }
   }
 }

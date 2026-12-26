@@ -1,8 +1,10 @@
-import { Menu as BaseMenu } from "@base-ui/react/menu";
 import {
-  type CSSProperties,
+  cloneElement,
+  type HTMLAttributes,
   type ReactElement,
   type ReactNode,
+  type Ref,
+  type RefObject,
   useId,
   useMemo,
   useRef,
@@ -14,13 +16,23 @@ import { PHONE_QUERY, useMediaQuery } from "../hooks/useMediaQuery";
 import { IconCheck, IconChevronDown, IconEllipsis, IconExternalLink } from "../lib/icons";
 import type { ActionItem, ControlSize } from "../lib/types";
 import { useLabels } from "../provider/context";
-import { useLayer } from "../provider/layers";
 import { Link } from "../provider/link";
 import { useText } from "../provider/text";
 import { Button } from "./Button";
 import { FieldContext, isGiven } from "./field";
 import { markPlace, returnTo } from "./focus";
 import { IconButton } from "./IconButton";
+import {
+  type OpenedBy,
+  Portal,
+  useFirstFocus,
+  useFocusBack,
+  useItems,
+  usePlace,
+  usePopupLayer,
+  usePress,
+} from "./popup";
+import { useBothRefs } from "./refs";
 
 export interface MenuSeparator {
   kind: "separator";
@@ -67,16 +79,6 @@ export interface MenuProps {
   defaultOpen?: boolean | undefined;
 }
 
-/** Replaces the place Base UI works out beside the trigger, because its styles are inline. */
-const AT_THE_BOTTOM: CSSProperties = {
-  position: "fixed",
-  top: "auto",
-  right: 0,
-  bottom: 0,
-  left: 0,
-  transform: "none",
-};
-
 const isAction = (entry: MenuEntry): entry is ActionItem => !("kind" in entry);
 
 interface MenuSection {
@@ -120,33 +122,22 @@ export function Menu({
   onOpenChange,
   defaultOpen = false,
 }: MenuProps): ReactElement {
-  const text = useText();
   const [own, setOwn] = useState(defaultOpen);
   const open = given ?? own;
-  const phone = useMediaQuery(PHONE_QUERY);
+  const [by, setBy] = useState<OpenedBy>("pointer");
   const opener = useRef<HTMLButtonElement>(null);
-  const popup = useRef<HTMLDivElement>(null);
-  useLayer(open);
-  const sections = useMemo(() => toSections(items), [items]);
-
-  // One icon or tick gives every row the same column, so the labels line up.
-  const hasIcons = items.some((entry) =>
-    isAction(entry) ? entry.busy || isGiven(entry.icon) : entry.kind === "choice",
-  );
+  const id = useId();
 
   const setOpen = (next: boolean) => {
     setOwn(next);
     onOpenChange?.(next);
   };
+  const press = usePress(open, (next, how) => {
+    setBy(how);
+    setOpen(next);
+  });
 
-  /** Closes, gives focus back, and only then acts, so that an action can open a dialog. */
-  const act = (run: (() => void) | undefined) => {
-    flushSync(() => setOpen(false));
-    returnTo(markPlace(opener.current));
-    run?.();
-  };
-
-  let button: ReactElement;
+  let button: ReactElement<TriggerProps>;
   if (trigger === "icon") {
     button = <IconButton label={label} size={size} icon={<IconEllipsis size={16} />} />;
   } else if (trigger === "button") {
@@ -155,59 +146,175 @@ export function Menu({
         {label}
       </Button>
     );
-  } else button = trigger;
+  } else button = trigger as ReactElement<TriggerProps>;
+  const { onMouseDown, onClick, onKeyDown, ref } = button.props;
+  const setOpener = useBothRefs<HTMLButtonElement>(opener, ref);
 
   return (
-    <BaseMenu.Root open={open} onOpenChange={setOpen}>
-      <BaseMenu.Trigger ref={opener} render={button} />
-      <BaseMenu.Portal className="pg-menu-portal">
-        {phone ? <BaseMenu.Backdrop className="pg-menu-backdrop" /> : null}
-        <BaseMenu.Positioner
-          className="pg-menu-positioner"
-          align={align}
-          sideOffset={4}
-          collisionPadding={8}
-          {...(phone ? { style: AT_THE_BOTTOM } : {})}
-        >
-          <BaseMenu.Popup
-            ref={popup}
-            className="pg-menu"
-            data-sheet={phone || undefined}
-            aria-label={text(label)}
-            finalFocus={() => {
-              const { activeElement } = document;
-              const lost = activeElement === null || activeElement === document.body;
-              return lost || popup.current?.contains(activeElement) ? opener.current : false;
-            }}
-          >
-            <FieldContext value={null}>
-              {sections.map((section) => (
-                <BaseMenu.Group className="pg-menu-group" key={section.id}>
-                  {section.divided ? <BaseMenu.Separator className="pg-menu-separator" /> : null}
-                  {section.heading ? (
-                    <BaseMenu.GroupLabel className="pg-menu-heading">
-                      {text(section.heading.label)}
-                    </BaseMenu.GroupLabel>
-                  ) : null}
-                  {section.entries.map((entry) => {
-                    if (isAction(entry))
-                      return <Action key={entry.id} item={entry} hasIcons={hasIcons} act={act} />;
-                    if (entry.kind === "choice") {
-                      return <Choice key={entry.id} choice={entry} act={act} />;
-                    }
-                    return (
-                      <div className="pg-menu-note" key={entry.id}>
-                        {text(entry.content)}
-                      </div>
-                    );
-                  })}
-                </BaseMenu.Group>
-              ))}
-            </FieldContext>
-          </BaseMenu.Popup>
-        </BaseMenu.Positioner>
-      </BaseMenu.Portal>
-    </BaseMenu.Root>
+    <>
+      {cloneElement(button, {
+        ref: setOpener,
+        "aria-haspopup": "menu",
+        "aria-expanded": open,
+        "aria-controls": open ? id : undefined,
+        onMouseDown(event) {
+          onMouseDown?.(event);
+          press.onMouseDown(event);
+        },
+        onClick(event) {
+          onClick?.(event);
+          press.onClick(event);
+        },
+        onKeyDown(event) {
+          onKeyDown?.(event);
+          press.onKeyDown(event);
+        },
+      })}
+      {open ? (
+        <Portal className="pg-menu-portal">
+          <Popup
+            id={id}
+            items={items}
+            label={label}
+            align={align}
+            by={by}
+            opener={opener}
+            setOpen={setOpen}
+          />
+        </Portal>
+      ) : null}
+    </>
+  );
+}
+
+type TriggerProps = HTMLAttributes<HTMLButtonElement> & {
+  ref?: Ref<HTMLButtonElement> | undefined;
+};
+
+interface PopupProps extends Required<Pick<MenuProps, "items" | "label">> {
+  id: string;
+  align: "start" | "end";
+  by: OpenedBy;
+  opener: RefObject<HTMLButtonElement | null>;
+  setOpen: (open: boolean) => void;
+}
+
+/** The open menu. */
+function Popup({ id, items, label, align, by, opener, setOpen }: PopupProps): ReactElement {
+  const text = useText();
+  const phone = useMediaQuery(PHONE_QUERY);
+  const positioner = useRef<HTMLDivElement>(null);
+  const popup = useRef<HTMLDivElement>(null);
+  const sections = useMemo(() => toSections(items), [items]);
+  const close = () => setOpen(false);
+  usePopupLayer(true, close);
+  usePlace(opener, positioner, { align, beside: !phone, modal: true });
+  useFirstFocus(popup, by);
+  useFocusBack(popup, opener);
+  const names = sections.flatMap(({ entries }) =>
+    entries.flatMap((entry) => {
+      if (isAction(entry)) return text(entry.label);
+      return entry.kind === "choice" ? entry.options.map((option) => text(option.label)) : [];
+    }),
+  );
+  const keys = useItems({ popup, opener, names, loop: true, close });
+
+  // One icon or tick gives every row the same column, so the labels line up.
+  const hasIcons = items.some((entry) =>
+    isAction(entry) ? entry.busy || isGiven(entry.icon) : entry.kind === "choice",
+  );
+
+  /** Closes, gives focus back, and only then acts, so that an action can open a dialog. */
+  const act = (run: (() => void) | undefined) => {
+    flushSync(close);
+    returnTo(markPlace(opener.current));
+    run?.();
+  };
+
+  return (
+    <div
+      className="pg-menu-positioner"
+      ref={positioner}
+      data-sheet={phone || undefined}
+      role="presentation"
+    >
+      <div
+        className={phone ? "pg-menu-backdrop" : "pg-popup-outside"}
+        aria-hidden="true"
+        onMouseDown={(event) => event.preventDefault()}
+        onClick={close}
+      />
+      <div
+        {...keys}
+        ref={popup}
+        id={id}
+        className="pg-menu"
+        role="menu"
+        tabIndex={-1}
+        data-sheet={phone || undefined}
+        aria-label={text(label)}
+      >
+        <FieldContext value={null}>
+          {sections.map((section) => (
+            <Group
+              key={section.id}
+              className="pg-menu-group"
+              heading={section.heading ? text(section.heading.label) : null}
+              divided={section.divided}
+            >
+              {section.entries.map((entry) => {
+                if (isAction(entry)) {
+                  return (
+                    <Action
+                      key={entry.id}
+                      item={entry}
+                      hasIcons={hasIcons}
+                      act={act}
+                      close={close}
+                    />
+                  );
+                }
+                if (entry.kind === "choice") {
+                  return <Choice key={entry.id} choice={entry} act={act} />;
+                }
+                return (
+                  <div className="pg-menu-note" key={entry.id}>
+                    {text(entry.content)}
+                  </div>
+                );
+              })}
+            </Group>
+          ))}
+        </FieldContext>
+      </div>
+    </div>
+  );
+}
+
+/** Items with a name over them, which a screen reader says once, on the way in. */
+function Group({
+  className,
+  heading,
+  divided = false,
+  children,
+}: {
+  className: string;
+  heading: string | null;
+  divided?: boolean | undefined;
+  children: ReactNode;
+}): ReactElement {
+  const id = useId();
+  return (
+    // biome-ignore lint/a11y/useSemanticElements: a fieldset inside a menu is not a group of items.
+    <div className={className} role="group" aria-labelledby={heading === null ? undefined : id}>
+      {divided ? <hr className="pg-menu-separator" /> : null}
+      {heading === null ? null : (
+        <div className="pg-menu-heading" id={id} aria-hidden="true">
+          {heading}
+        </div>
+      )}
+      {children}
+    </div>
   );
 }
 
@@ -235,6 +342,8 @@ function Words({
   );
 }
 
+const BLOCKED = { "aria-disabled": true, "data-disabled": "" };
+
 /** Names an item by its label alone, and describes it by its reason. */
 const named = (id: string, reason: string | undefined) =>
   isGiven(reason)
@@ -245,13 +354,14 @@ function Action({
   item,
   hasIcons,
   act,
+  close,
 }: {
   item: ActionItem;
   hasIcons: boolean;
   act: (run: (() => void) | undefined) => void;
+  close: () => void;
 }): ReactElement {
   const labels = useLabels();
-  const text = useText();
   const id = useId();
   const { label, icon, danger, busy, disabledReason, href, external, download } = item;
   const blocked = busy || isGiven(disabledReason);
@@ -265,24 +375,23 @@ function Action({
   );
   const looks = {
     className: "pg-menu-item",
-    label: text(label),
     "data-danger": danger || undefined,
     "aria-busy": busy || undefined,
     ...named(id, disabledReason),
   };
   if (href !== undefined && !blocked) {
     return (
-      <BaseMenu.LinkItem
+      <Link
         {...looks}
-        closeOnClick
-        render={
-          <Link
-            href={href}
-            external={external}
-            {...(download === undefined ? {} : { download })}
-            onClick={() => item.onSelect?.()}
-          />
-        }
+        role="menuitem"
+        tabIndex={-1}
+        href={href}
+        external={external}
+        {...(download === undefined ? {} : { download })}
+        onClick={() => {
+          item.onSelect?.();
+          close();
+        }}
       >
         {content}
         {external ? (
@@ -291,13 +400,20 @@ function Action({
             <IconExternalLink className="pg-menu-item-end" size={13} />
           </>
         ) : null}
-      </BaseMenu.LinkItem>
+      </Link>
     );
   }
   return (
-    <BaseMenu.Item {...looks} disabled={blocked} onClick={() => act(item.onSelect)}>
+    // biome-ignore lint/a11y/useKeyWithClickEvents: the menu answers for the keys of all its items.
+    <div
+      {...looks}
+      role="menuitem"
+      tabIndex={-1}
+      {...(blocked ? BLOCKED : {})}
+      onClick={blocked ? undefined : () => act(item.onSelect)}
+    >
       {content}
-    </BaseMenu.Item>
+    </div>
   );
 }
 
@@ -311,26 +427,33 @@ function Choice({
   const text = useText();
   const id = useId();
   return (
-    <BaseMenu.RadioGroup className="pg-menu-choice" value={choice.value}>
-      <BaseMenu.GroupLabel className="pg-menu-heading">{text(choice.label)}</BaseMenu.GroupLabel>
-      {choice.options.map((option, index) => (
-        <BaseMenu.RadioItem
-          className="pg-menu-item"
-          key={option.value}
-          value={option.value}
-          label={text(option.label)}
-          disabled={isGiven(option.disabledReason)}
-          onClick={() => act(() => choice.onChange(option.value))}
-          {...named(`${id}${index}`, option.disabledReason)}
-        >
-          <span className="pg-menu-item-icon">
-            <BaseMenu.RadioItemIndicator className="pg-menu-item-tick">
-              <IconCheck size={14} />
-            </BaseMenu.RadioItemIndicator>
-          </span>
-          <Words id={`${id}${index}`} label={option.label} reason={option.disabledReason} />
-        </BaseMenu.RadioItem>
-      ))}
-    </BaseMenu.RadioGroup>
+    <Group className="pg-menu-choice" heading={text(choice.label)}>
+      {choice.options.map((option, index) => {
+        const blocked = isGiven(option.disabledReason);
+        const chosen = option.value === choice.value;
+        return (
+          // biome-ignore lint/a11y/useKeyWithClickEvents: the menu answers for the keys of all its items.
+          <div
+            className="pg-menu-item"
+            key={option.value}
+            role="menuitemradio"
+            tabIndex={-1}
+            aria-checked={chosen}
+            {...(blocked ? BLOCKED : {})}
+            onClick={blocked ? undefined : () => act(() => choice.onChange(option.value))}
+            {...named(`${id}${index}`, option.disabledReason)}
+          >
+            <span className="pg-menu-item-icon">
+              {chosen ? (
+                <span className="pg-menu-item-tick" aria-hidden="true">
+                  <IconCheck size={14} />
+                </span>
+              ) : null}
+            </span>
+            <Words id={`${id}${index}`} label={option.label} reason={option.disabledReason} />
+          </div>
+        );
+      })}
+    </Group>
   );
 }

@@ -1,0 +1,503 @@
+import {
+  type FocusEvent,
+  type KeyboardEvent,
+  type PointerEvent,
+  type ReactElement,
+  type ReactNode,
+  type RefObject,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useSyncExternalStore,
+} from "react";
+import { createPortal } from "react-dom";
+import { useLayer } from "../provider/layers";
+
+/** What dialogs, menus and lists share: where they are drawn, what closes them, and their keys. */
+
+const never = () => () => {};
+
+/** False on a server and while hydrating, where there is no page to draw a popup in. */
+export const useInBrowser = (): boolean =>
+  useSyncExternalStore(
+    never,
+    () => true,
+    () => false,
+  );
+
+/** Draws at the end of the page, over anything that clips. A server draws nothing. */
+export function Portal({
+  className,
+  children,
+}: {
+  className: string;
+  children: ReactNode;
+}): ReactElement | null {
+  return useInBrowser()
+    ? createPortal(<div className={className}>{children}</div>, document.body)
+    : null;
+}
+
+interface Closable {
+  isTop: () => boolean;
+  close: () => void;
+}
+
+const closables = new Set<Closable>();
+
+/** One listener for all, because a layer that closes makes the next one the top at once. */
+function closeTop(event: globalThis.KeyboardEvent): void {
+  if (event.key !== "Escape" || event.defaultPrevented || event.isComposing) return;
+  for (const layer of closables) {
+    if (!layer.isTop()) continue;
+    event.preventDefault();
+    layer.close();
+    return;
+  }
+}
+
+/** Registers an open popup, and calls `onEscape` for the key when nothing is above it. */
+export function usePopupLayer(open: boolean, onEscape: () => void): { isTop: () => boolean } {
+  const layer = useLayer(open);
+  const { isTop } = layer;
+  const latest = useRef(onEscape);
+  useLayoutEffect(() => {
+    latest.current = onEscape;
+  });
+  useEffect(() => {
+    if (!open) return;
+    const closable = { isTop, close: () => latest.current() };
+    if (closables.size === 0) document.addEventListener("keydown", closeTop);
+    closables.add(closable);
+    return () => {
+      closables.delete(closable);
+      if (closables.size === 0) document.removeEventListener("keydown", closeTop);
+    };
+  }, [open, isTop]);
+  return layer;
+}
+
+let locks = 0;
+let unlock = () => {};
+
+/** Stops the page behind from scrolling, and keeps the room its scrollbar takes. */
+function lockScroll(): () => void {
+  locks += 1;
+  if (locks === 1) {
+    const { documentElement: html, body } = document;
+    // The window scrolls by whichever of the two sets `overflow`. The other would break `sticky`.
+    const byBody =
+      getComputedStyle(html).overflowY === "visible" &&
+      getComputedStyle(body).overflowY !== "visible";
+    const { style } = byBody ? body : html;
+    const { overflow } = style;
+    const { scrollbarGutter } = html.style;
+    if (window.innerWidth > html.clientWidth) html.style.scrollbarGutter = "stable";
+    style.overflow = "hidden";
+    unlock = () => {
+      style.overflow = overflow;
+      html.style.scrollbarGutter = scrollbarGutter;
+    };
+  }
+  return () => {
+    locks -= 1;
+    if (locks === 0) unlock();
+  };
+}
+
+/** What dialogs have hidden from screen readers, and how many of them did. */
+const covered = new Map<Element, number>();
+
+/** Hides the page around a dialog, except for what speaks, such as toasts. */
+function cover(dialog: Element): () => void {
+  const hidden: Element[] = [];
+  const visit = (parent: Element) => {
+    for (const child of parent.children) {
+      if (child === dialog || child.matches("[aria-live], script, style")) continue;
+      if (child.querySelector("[aria-live]")) visit(child);
+      else if (covered.has(child) || child.getAttribute("aria-hidden") !== "true") {
+        covered.set(child, (covered.get(child) ?? 0) + 1);
+        child.setAttribute("aria-hidden", "true");
+        hidden.push(child);
+      }
+    }
+  };
+  visit(document.body);
+  return () => {
+    for (const element of hidden) {
+      const others = (covered.get(element) ?? 1) - 1;
+      if (others > 0) covered.set(element, others);
+      else {
+        covered.delete(element);
+        element.removeAttribute("aria-hidden");
+      }
+    }
+  };
+}
+
+const isCovered = (element: Element | null): boolean => {
+  for (let node = element; node; node = node.parentElement) if (covered.has(node)) return true;
+  return false;
+};
+
+const TAB_STOPS =
+  'a[href], button, input, select, textarea, summary, iframe, audio[controls], video[controls], [contenteditable=""], [contenteditable="true"], [tabindex]';
+
+function tabStops(box: HTMLElement): HTMLElement[] {
+  return [...box.querySelectorAll<HTMLElement>(TAB_STOPS)].filter(
+    (element) =>
+      element.tabIndex >= 0 &&
+      !element.matches(':disabled, [type="hidden"]') &&
+      element.getClientRects().length > 0,
+  );
+}
+
+/** Tab at either end of a dialog goes on at the other end. */
+export function holdTab(event: KeyboardEvent, box: HTMLElement | null): void {
+  if (event.key !== "Tab" || event.defaultPrevented || !box) return;
+  const stops = tabStops(box);
+  const { activeElement } = document;
+  const [first, last] = [stops[0], stops[stops.length - 1]];
+  const edge = event.shiftKey ? first : last;
+  if (activeElement !== edge && !(event.shiftKey && activeElement === box) && edge) return;
+  event.preventDefault();
+  (event.shiftKey ? last : first)?.focus();
+}
+
+/** Keeps the reader in a dialog: moves focus in, hides the page around it, and holds the page still. */
+export function useModal(
+  open: boolean,
+  box: RefObject<HTMLElement | null>,
+  initialFocus: RefObject<HTMLElement | null> | undefined,
+): void {
+  useLayoutEffect(() => (open ? lockScroll() : undefined), [open]);
+  useLayoutEffect(() => {
+    const { current: dialog } = box;
+    if (!open || !dialog) return;
+    // Focus first: a browser refuses to hide what has focus.
+    (initialFocus?.current ?? dialog).focus({ preventScroll: true });
+    const portal = [...document.body.children].find((child) => child.contains(dialog));
+    const uncover = cover(portal ?? dialog);
+    const comeBack = ({ target }: globalThis.FocusEvent) => {
+      if (target instanceof Element && isCovered(target) && !isCovered(dialog)) {
+        dialog.focus({ preventScroll: true });
+      }
+    };
+    document.addEventListener("focusin", comeBack);
+    return () => {
+      document.removeEventListener("focusin", comeBack);
+      uncover();
+    };
+  }, [open, box, initialFocus]);
+}
+
+/** The space kept from the edges of the window, and between a control and its popup. */
+const EDGE = 8;
+const GAP = 4;
+
+interface Measured {
+  from: DOMRect;
+  below: number;
+  above: number;
+  width: number;
+  height: number;
+  window: number;
+  rightToLeft: boolean;
+}
+
+/** Reads all that a place depends on, and changes nothing, so that the browser lays out once. */
+function measure(anchor: Element, popup: HTMLElement): Measured {
+  const { clientWidth, clientHeight } = document.documentElement;
+  const from = anchor.getBoundingClientRect();
+  // With a phone's keyboard up, the part of the page in view is smaller than the window.
+  const view = window.visualViewport;
+  const start = view?.offsetTop ?? 0;
+  return {
+    from,
+    below: start + (view?.height ?? clientHeight) - from.bottom - GAP - EDGE,
+    above: from.top - start - GAP - EDGE,
+    width: popup.offsetWidth,
+    height: popup.offsetHeight,
+    window: clientWidth,
+    rightToLeft: getComputedStyle(anchor).direction === "rtl",
+  };
+}
+
+const sharp = (length: number) =>
+  `${Math.round(length * window.devicePixelRatio) / window.devicePixelRatio}px`;
+
+/** Puts a popup under its control, or over it. Says whether that may have changed its size. */
+function put({ style }: HTMLElement, at: Measured, align: "start" | "end", up: boolean): boolean {
+  const { from, below, above, width, height } = at;
+  const room = up ? above : below;
+  style.setProperty("--anchor-width", `${Math.round(from.width)}px`);
+  style.setProperty("--available-height", `${room}px`);
+  const left = (align === "start") === at.rightToLeft ? from.right - width : from.left;
+  style.left = sharp(Math.max(EDGE, Math.min(left, at.window - EDGE - width)));
+  style.top = sharp(up ? from.top - GAP - height : from.bottom + GAP);
+  return height > room || width < from.width;
+}
+
+/**
+ * Keeps a popup beside its control, whatever scrolls or grows. The popup is the last child of `box`.
+ * With `modal`, the page behind does not scroll.
+ */
+export function usePlace(
+  anchor: RefObject<Element | null>,
+  box: RefObject<HTMLElement | null>,
+  {
+    align,
+    beside = true,
+    modal,
+  }: { align: "start" | "end"; beside?: boolean | undefined; modal: boolean },
+): void {
+  useLayoutEffect(() => {
+    const [{ current: from }, { current: positioner }] = [anchor, box];
+    const popup = positioner?.lastElementChild;
+    if (!beside || !from || !positioner || !(popup instanceof HTMLElement)) {
+      return modal ? lockScroll() : undefined;
+    }
+    let up = false;
+    const settle = (now: Measured) => {
+      const { below, above, height } = now;
+      // Once over the control, it stays there while it fits, or it would jump as typing shortens it.
+      up = up && above >= height ? true : height > below && above > below;
+      return put(positioner, now, align, up);
+    };
+    const update = () => {
+      if (settle(measure(from, popup))) settle(measure(from, popup));
+    };
+    const first = measure(from, popup);
+    const release = modal ? lockScroll() : undefined;
+    if (settle(first)) settle(measure(from, popup));
+
+    const view = window.visualViewport;
+    // An observer reports once when it starts, which is the size just measured.
+    let started = false;
+    const observer =
+      typeof ResizeObserver === "function"
+        ? new ResizeObserver(() => {
+            if (started) update();
+            started = true;
+          })
+        : null;
+    observer?.observe(from);
+    observer?.observe(popup);
+    const scrolled = ({ target }: Event) => {
+      if (target instanceof Node && target.contains(from)) update();
+    };
+    document.addEventListener("scroll", scrolled, { capture: true, passive: true });
+    window.addEventListener("resize", update);
+    view?.addEventListener("resize", update);
+    view?.addEventListener("scroll", update);
+    return () => {
+      release?.();
+      observer?.disconnect();
+      document.removeEventListener("scroll", scrolled, { capture: true });
+      window.removeEventListener("resize", update);
+      view?.removeEventListener("resize", update);
+      view?.removeEventListener("scroll", update);
+    };
+  }, [anchor, box, align, beside, modal]);
+}
+
+/** Gives focus back to the control when a popup that had it goes away. */
+export function useFocusBack(
+  popup: RefObject<HTMLElement | null>,
+  opener: RefObject<HTMLElement | null>,
+): void {
+  useLayoutEffect(() => {
+    const { current: box } = popup;
+    return () => {
+      if (!box?.contains(document.activeElement)) return;
+      queueMicrotask(() => {
+        const { activeElement } = document;
+        if (activeElement !== null && activeElement !== document.body) return;
+        opener.current?.focus({ preventScroll: true });
+      });
+    };
+  }, [popup, opener]);
+}
+
+const ITEMS = '[role^="menuitem"], [role="option"]';
+
+export const itemsIn = (list: HTMLElement | null): HTMLElement[] =>
+  list ? [...list.querySelectorAll<HTMLElement>(ITEMS)] : [];
+
+export const itemAt = (target: EventTarget | null): HTMLElement | null =>
+  target instanceof Element ? target.closest<HTMLElement>(ITEMS) : null;
+
+export const isBlocked = (element: Element): boolean =>
+  element.getAttribute("aria-disabled") === "true";
+
+/** The place a key moves to from `at`, where -1 is nowhere. Null when the key does not move. */
+export function moveTo(key: string, at: number, count: number, loop: boolean): number | null {
+  if (count === 0) return null;
+  if (key === "Home") return 0;
+  if (key === "End") return count - 1;
+  if (key !== "ArrowDown" && key !== "ArrowUp") return null;
+  if (at === -1) return key === "ArrowDown" ? 0 : count - 1;
+  const next = at + (key === "ArrowDown" ? 1 : -1);
+  return loop ? (next + count) % count : Math.max(0, Math.min(next, count - 1));
+}
+
+const PAUSE = 750;
+
+/** Finds an item by its first letters. One letter again and again goes through all that have it. */
+export function useTypeahead(): {
+  isTyping: (event: KeyboardEvent) => boolean;
+  find: (event: KeyboardEvent, names: readonly string[], at: number) => number;
+} {
+  const typed = useRef({ text: "", at: 0 });
+  const isTyping = (event: KeyboardEvent) =>
+    typed.current.text !== "" && event.timeStamp - typed.current.at < PAUSE;
+  return {
+    isTyping,
+    find(event, names, at) {
+      const { key } = event;
+      if ([...key].length !== 1 || event.ctrlKey || event.metaKey || event.altKey) return -1;
+      const text = (isTyping(event) ? typed.current.text : "") + key.toLowerCase();
+      if (text === " ") return -1;
+      typed.current = { text, at: event.timeStamp };
+      const starts = (what: string, from: number) => {
+        for (let step = 0; step < names.length; step += 1) {
+          const index = (Math.max(from, 0) + step) % names.length;
+          if (names[index]?.toLowerCase().startsWith(what)) return index;
+        }
+        return -1;
+      };
+      const first = [...text][0] ?? "";
+      const found = starts(text, text === first ? at + 1 : at);
+      if (found !== -1 || [...text].some((letter) => letter !== first)) return found;
+      typed.current.text = first;
+      return starts(first, at + 1);
+    },
+  };
+}
+
+/** Moves real focus to an item and brings it into view. */
+export function focusItem(item: HTMLElement | undefined): void {
+  item?.focus({ preventScroll: true });
+  item?.scrollIntoView?.({ block: "nearest" });
+}
+
+/** How long a press that opened a list must last before letting go chooses. */
+const DRAG = 200;
+
+export type OpenedBy = "pointer" | "ArrowUp" | "key";
+
+interface PressProps {
+  onMouseDown: (event: React.MouseEvent<HTMLElement>) => void;
+  onClick: (event: React.MouseEvent<HTMLElement>) => void;
+  onKeyDown: (event: KeyboardEvent<HTMLElement>) => void;
+}
+
+/**
+ * Opens a list as the mouse goes down, so that one press can open it, move and choose. A click
+ * without a press is the keyboard, or a screen reader.
+ */
+export function usePress(open: boolean, toggle: (open: boolean, by: OpenedBy) => void): PressProps {
+  const pressed = useRef(false);
+  return {
+    onMouseDown(event) {
+      if (event.button !== 0 || event.ctrlKey || isBlocked(event.currentTarget)) return;
+      // The browser would move focus back to the button after the list has taken it.
+      event.preventDefault();
+      pressed.current = true;
+      if (!open) {
+        const began = event.timeStamp;
+        const letGo = ({ timeStamp, target }: globalThis.MouseEvent) => {
+          if (timeStamp - began > DRAG) itemAt(target)?.click();
+        };
+        document.addEventListener("mouseup", letGo, { once: true });
+      }
+      toggle(!open, "pointer");
+    },
+    onClick(event) {
+      const again = pressed.current && event.detail !== 0;
+      pressed.current = false;
+      if (!again && !isBlocked(event.currentTarget)) toggle(!open, "key");
+    },
+    onKeyDown(event) {
+      if (open || event.defaultPrevented || isBlocked(event.currentTarget)) return;
+      if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+      event.preventDefault();
+      toggle(true, event.key === "ArrowUp" ? "ArrowUp" : "key");
+    },
+  };
+}
+
+/** Focuses the item a list should start on, or the list when a mouse opened it. */
+export function useFirstFocus(popup: RefObject<HTMLElement | null>, by: OpenedBy): void {
+  const opened = useRef(by);
+  useLayoutEffect(() => {
+    const all = itemsIn(popup.current);
+    const free = all.filter((item) => !isBlocked(item));
+    const chosen = all.find((item) => item.getAttribute("aria-selected") === "true");
+    const start = opened.current === "ArrowUp" ? free[free.length - 1] : (free[0] ?? all[0]);
+    const target = chosen ?? (opened.current === "pointer" ? undefined : start);
+    if (target) focusItem(target);
+    else popup.current?.focus({ preventScroll: true });
+  }, [popup]);
+}
+
+const light = (event: FocusEvent, on: boolean) =>
+  itemAt(event.target)?.toggleAttribute("data-highlighted", on);
+
+/**
+ * The keys and the pointer of a menu or a list whose items take focus. The highlight is an attribute
+ * set here and not a state, so moving through a long list draws nothing again.
+ */
+export function useItems({
+  popup,
+  opener,
+  names,
+  loop,
+  close,
+}: {
+  popup: RefObject<HTMLElement | null>;
+  opener: RefObject<HTMLElement | null>;
+  /** What typing finds each item by, in order. Empty for one it skips. */
+  names: readonly string[];
+  loop: boolean;
+  close: () => void;
+}) {
+  const typeahead = useTypeahead();
+  return {
+    onFocus: (event: FocusEvent) => light(event, true),
+    onBlur: (event: FocusEvent) => light(event, false),
+    onPointerMove(event: PointerEvent) {
+      const item = itemAt(event.target);
+      if (event.pointerType !== "touch" && item && item !== document.activeElement) {
+        item.focus({ preventScroll: true });
+      }
+    },
+    onPointerLeave(event: PointerEvent) {
+      if (event.pointerType !== "touch") popup.current?.focus({ preventScroll: true });
+    },
+    onKeyDown(event: KeyboardEvent) {
+      const { key } = event;
+      const items = itemsIn(popup.current);
+      const item = itemAt(event.target);
+      const at = item ? items.indexOf(item) : -1;
+      if (key === "Tab") {
+        // From the control, so that the key goes on to what is beside it.
+        opener.current?.focus({ preventScroll: true });
+        close();
+        return;
+      }
+      if (key === "Enter" || (key === " " && !typeahead.isTyping(event))) {
+        // A held key must not press what it has just opened.
+        if (event.repeat) event.preventDefault();
+        else if (item && !(key === "Enter" && item instanceof HTMLAnchorElement)) {
+          event.preventDefault();
+          item.click();
+        }
+        return;
+      }
+      const next = moveTo(key, at, items.length, loop) ?? typeahead.find(event, names, at);
+      if (next !== -1) focusItem(items[next]);
+      if (next !== -1 || key === " ") event.preventDefault();
+    },
+  };
+}

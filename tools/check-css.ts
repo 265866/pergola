@@ -72,7 +72,7 @@ for (const file of files) {
       if (/#[\w-]/.test(selector)) report(line, `no ids in selectors: ${selector}`);
       const bare = selector.replace(/\[[^\]]*\]|"[^"]*"/g, "");
       for (const [, name = ""] of bare.matchAll(/\.([\w-]+)/g)) {
-        if (!name.startsWith("pg-") && !name.startsWith("base-ui-")) {
+        if (!name.startsWith("pg-")) {
           report(line, `.${name} needs the pg- prefix`);
         }
       }

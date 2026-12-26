@@ -114,12 +114,7 @@ try {
 
   const copied = join(work, "copied");
   await writeApp(copied, {
-    dependencies: {
-      "@base-ui/react": (await Bun.file(join(ROOT, "package.json")).json()).dependencies[
-        "@base-ui/react"
-      ],
-      ...react,
-    },
+    dependencies: react,
   });
   await run(["tar", "-xzf", archive], work);
   await cp(join(work, "pergola"), join(copied, "vendor/pergola"), { recursive: true });

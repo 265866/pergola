@@ -221,8 +221,8 @@
 
   @media (prefers-reduced-motion: reduce) {
     :root {
-      --pg-press: 0.01ms;
-      --pg-move: 0.01ms;
+      --pg-press: 0s;
+      --pg-move: 0s;
     }
   }
 }
@@ -314,15 +314,6 @@
   .pg-stub-inline {
     display: inline-block;
     padding: 0 var(--pg-space-1);
-  }
-
-  /* Base UI's own rules. The provider turns its style tags off, so a strict policy can hold. */
-  .base-ui-disable-scrollbar {
-    scrollbar-width: none;
-  }
-
-  .base-ui-hide-native-reveal::-ms-reveal {
-    display: none;
   }
 }
 

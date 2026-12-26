@@ -1,10 +1,14 @@
-import { Autocomplete } from "@base-ui/react/autocomplete";
-import { Combobox as BaseCombobox } from "@base-ui/react/combobox";
 import {
+  type ChangeEvent,
   type KeyboardEvent,
+  type PointerEvent,
   type ReactElement,
   type ReactNode,
   type Ref,
+  type RefObject,
+  useEffect,
+  useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -15,11 +19,20 @@ import { cx } from "../lib/cx";
 import { IconCheck, IconChevronDown, IconPlus, IconSearch } from "../lib/icons";
 import type { ControlSize } from "../lib/types";
 import { useLabels } from "../provider/context";
-import { useLayer } from "../provider/layers";
 import { useText } from "../provider/text";
 import { FieldContext, isGiven, useField } from "./field";
 import { markPlace, returnTo } from "./focus";
 import { type OptionGroup, toGroups } from "./options";
+import {
+  itemAt,
+  itemsIn,
+  moveTo,
+  Portal,
+  useFocusBack,
+  usePlace,
+  usePopupLayer,
+  usePress,
+} from "./popup";
 import { useBothRefs } from "./refs";
 
 export interface ComboboxOption {
@@ -96,15 +109,12 @@ function matches(option: ComboboxOption, query: string): boolean {
 /** The last option, which makes a new one. No option of the app has this value. */
 const CREATE = "\u0000create";
 
-const sameValue = (one: ComboboxOption | null, other: ComboboxOption | null) =>
-  one?.value === other?.value;
-
-const labelOf = (option: ComboboxOption | null) => option?.label ?? "";
-
 /** A choice from a long list, found by typing. */
 export function Combobox(props: ComboboxProps): ReactElement {
   return props.mode === "free" ? <Free {...props} /> : <Pick {...props} />;
 }
+
+type Choices = ReturnType<typeof useChoices>;
 
 /** What both kinds share: the query, the options it leaves, and the link to a field. */
 function useChoices(props: ComboboxBase, filter = matches) {
@@ -113,7 +123,8 @@ function useChoices(props: ComboboxBase, filter = matches) {
   const [open, setOpen] = useState(props.defaultOpen ?? false);
   // Null until someone types. A closed field always shows what is chosen.
   const [typed, setTyped] = useState<string | null>(null);
-  useLayer(open);
+  const popup = useRef<HTMLDivElement>(null);
+  const listId = useId();
   const { options, disabled, invalid, label } = props;
   const wanted = (typed ?? "").trim();
   const found = useMemo(
@@ -131,6 +142,10 @@ function useChoices(props: ComboboxBase, filter = matches) {
     typed,
     setTyped,
     groups,
+    popup,
+    listId,
+    // Read after its field, though it is drawn at the end of the page.
+    owns: open ? `${listId}popup` : undefined,
     name: field ? { "aria-labelledby": field.labelId } : { "aria-label": text(cx(label)) },
     control: {
       id: field?.control.id,
@@ -171,7 +186,6 @@ function Pick(props: ComboboxPickProps): ReactElement {
           } satisfies OptionGroup<ComboboxOption>,
         ]
       : groups;
-  const flat = useMemo(() => shown.flatMap((group) => group.items), [shown]);
   const searches = options.length >= searchFrom || onCreate !== undefined;
 
   const create = () => {
@@ -182,81 +196,105 @@ function Pick(props: ComboboxPickProps): ReactElement {
     onCreate?.(name);
   };
 
-  const input = (
-    <BaseCombobox.Input
-      className="pg-combobox-input"
-      placeholder={text(trigger === "input" ? placeholder : undefined)}
-      autoComplete="off"
-      {...choices.name}
-      {...(trigger === "input"
-        ? {
-            ...choices.control,
-            ref: setControl,
-            readOnly: disabled,
-            onKeyDown: keepText(open),
-            onBlur: () => setTyped(null),
-          }
-        : { readOnly: !searches })}
+  const choose = (option: ComboboxOption) => {
+    if (disabled) return;
+    if (option.value === CREATE) create();
+    else {
+      setOpen(false);
+      if (option.value !== value) onChange(option.value);
+    }
+  };
+  const byFinger = useRef(false);
+  const press = usePress(open, setOpen);
+  const type = (event: ChangeEvent<HTMLInputElement>) => {
+    setOpen(true);
+    setTyped(event.currentTarget.value);
+  };
+
+  const list = (
+    <List
+      {...props}
+      choices={choices}
+      groups={shown}
+      chosen={value}
+      opener={control}
+      choose={choose}
+      typed={typed}
+      byFinger={byFinger}
+      head={
+        trigger === "input"
+          ? null
+          : (input) => (
+              <div className={searches ? "pg-combobox-search" : "pg-sr-only"}>
+                <IconSearch className="pg-combobox-glass" size={14} />
+                <input
+                  {...PLAIN}
+                  role="combobox"
+                  {...choices.name}
+                  {...input}
+                  className="pg-combobox-input"
+                  aria-expanded
+                  value={typed ?? ""}
+                  readOnly={!searches}
+                  onChange={type}
+                />
+              </div>
+            )
+      }
     />
   );
 
-  return (
-    <span className="pg-combobox" data-trigger={trigger}>
-      <BaseCombobox.Root<ComboboxOption>
-        filteredItems={flat}
-        value={chosen}
-        open={open}
-        onOpenChange={setOpen}
-        onValueChange={(option, details) => {
-          details.cancel();
-          if (option === null || disabled) return;
-          if (option.value === CREATE) create();
-          else {
-            setOpen(false);
-            if (option.value !== value) onChange(option.value);
-          }
-        }}
-        inputValue={typed ?? (trigger === "input" ? text(labelOf(chosen)) : "")}
-        onInputValueChange={(next, { reason }) => {
-          setTyped(reason === "input-change" ? next : null);
-        }}
-        itemToStringLabel={labelOf}
-        isItemEqualToValue={sameValue}
-        autoHighlight
-      >
-        {trigger === "input" ? (
-          <span className="pg-combobox-box" data-size={props.size ?? "md"}>
-            {input}
-            <IconChevronDown className="pg-combobox-arrow" size={14} />
-          </span>
-        ) : (
-          <BaseCombobox.Trigger
+  if (trigger === "input") {
+    return (
+      <span className="pg-combobox" data-trigger={trigger} aria-owns={choices.owns}>
+        <span className="pg-combobox-box" data-size={props.size ?? "md"}>
+          <input
+            {...PLAIN}
+            role="combobox"
             {...choices.control}
             {...choices.name}
-            ref={setControl as Ref<HTMLButtonElement>}
-            className="pg-combobox-trigger"
-            data-placeholder={(chosen === null && !isGiven(display)) || undefined}
-          >
-            <span className="pg-combobox-value">
-              {display ?? text(chosen?.label ?? placeholder ?? "")}
-            </span>
-            <IconChevronDown className="pg-combobox-arrow" size={14} />
-          </BaseCombobox.Trigger>
-        )}
-        <List
-          {...props}
-          groups={shown}
-          name={choices.name}
-          head={
-            trigger === "input" ? null : (
-              <div className={searches ? "pg-combobox-search" : "pg-sr-only"}>
-                <IconSearch className="pg-combobox-glass" size={14} />
-                {input}
-              </div>
-            )
-          }
-        />
-      </BaseCombobox.Root>
+            ref={setControl as Ref<HTMLInputElement>}
+            className="pg-combobox-input"
+            placeholder={text(placeholder)}
+            aria-expanded={open}
+            aria-controls={open ? choices.listId : undefined}
+            value={typed ?? text(chosen?.label ?? "")}
+            readOnly={disabled}
+            onChange={type}
+            onClick={() => setOpen(true)}
+            onKeyDown={(event) => keys(event, choices)}
+            onBlur={() => setOpen(false)}
+          />
+          <IconChevronDown className="pg-combobox-arrow" size={14} />
+        </span>
+        {open ? list : null}
+      </span>
+    );
+  }
+  return (
+    <span className="pg-combobox" data-trigger={trigger} aria-owns={choices.owns}>
+      <button
+        {...choices.control}
+        {...choices.name}
+        {...press}
+        ref={setControl as Ref<HTMLButtonElement>}
+        type="button"
+        className="pg-combobox-trigger"
+        role="combobox"
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        aria-controls={choices.owns}
+        data-placeholder={(chosen === null && !isGiven(display)) || undefined}
+        onPointerDown={({ pointerType }) => {
+          byFinger.current = pointerType === "touch";
+        }}
+      >
+        <span className="pg-combobox-value">
+          {display ?? text(chosen?.label ?? placeholder ?? "")}
+        </span>
+        <IconChevronDown className="pg-combobox-arrow" size={14} />
+      </button>
+      {open ? list : null}
     </span>
   );
 }
@@ -264,150 +302,334 @@ function Pick(props: ComboboxPickProps): ReactElement {
 function Free(props: ComboboxFreeProps): ReactElement {
   const { ref, value, onChange, onPick, placeholder, filter, disabled = false } = props;
   const text = useText();
+  const control = useRef<HTMLElement>(null);
+  const setControl = useBothRefs<HTMLElement>(control, ref);
   const choices = useChoices(props, filter);
-  const { open, setOpen, setTyped, groups } = choices;
-  const flat = useMemo(() => groups.flatMap((group) => group.items), [groups]);
+  const { open, setOpen, typed, setTyped, groups } = choices;
   return (
-    <span className="pg-combobox" data-trigger="input">
-      <Autocomplete.Root<ComboboxOption>
-        filteredItems={flat}
-        value={value}
-        open={open}
-        onOpenChange={setOpen}
-        onValueChange={(next, { reason }) => {
-          if (reason === "input-change" || reason === "item-press") onChange(next);
-          setTyped(reason === "input-change" ? next : null);
-        }}
-        itemToStringValue={(option) => option.value}
-        openOnInputClick
-      >
-        <span className="pg-combobox-box" data-size={props.size ?? "md"}>
-          <Autocomplete.Input
-            {...choices.control}
-            {...choices.name}
-            ref={ref as Ref<HTMLInputElement>}
-            className="pg-combobox-input"
-            placeholder={text(placeholder)}
-            autoComplete="off"
-            spellCheck={props.mono ? false : undefined}
-            autoCapitalize={props.mono ? "none" : undefined}
-            readOnly={disabled}
-            onKeyDown={keepText(open)}
-          />
-        </span>
-        <List {...props} groups={groups} name={choices.name} head={null} onPick={onPick} />
-      </Autocomplete.Root>
+    <span className="pg-combobox" data-trigger="input" aria-owns={choices.owns}>
+      <span className="pg-combobox-box" data-size={props.size ?? "md"}>
+        <input
+          {...PLAIN}
+          role="combobox"
+          {...choices.control}
+          {...choices.name}
+          ref={setControl as Ref<HTMLInputElement>}
+          className="pg-combobox-input"
+          placeholder={text(placeholder)}
+          aria-expanded={open}
+          aria-controls={open ? choices.listId : undefined}
+          value={value}
+          spellCheck={props.mono ? false : undefined}
+          autoCorrect={undefined}
+          autoCapitalize={props.mono ? "none" : undefined}
+          readOnly={disabled}
+          onChange={(event) => {
+            setOpen(true);
+            onChange(event.currentTarget.value);
+            setTyped(event.currentTarget.value);
+          }}
+          onClick={() => setOpen(true)}
+          onKeyDown={(event) => keys(event, choices, true)}
+          onBlur={() => setOpen(false)}
+        />
+      </span>
+      {open ? (
+        <List
+          {...props}
+          choices={choices}
+          groups={groups}
+          chosen={value}
+          opener={control}
+          choose={(option) => {
+            setOpen(false);
+            onChange(option.value);
+            onPick?.(option);
+          }}
+          typed={typed}
+          free
+          head={null}
+        />
+      ) : null}
     </span>
   );
 }
 
-/** With the list closed, Escape belongs to whatever is around the field. It never empties it. */
-const keepText =
-  (open: boolean) =>
-  (event: KeyboardEvent<HTMLInputElement> & { preventBaseUIHandler: () => void }) => {
-    if (event.key === "Escape" && !open) event.preventBaseUIHandler();
-  };
+/** What every field here has. The browser's own suggestions would cover the list. */
+const PLAIN = {
+  type: "text",
+  "aria-autocomplete": "list",
+  "aria-haspopup": "listbox",
+  autoComplete: "off",
+  autoCorrect: "off",
+  autoCapitalize: "none",
+  spellCheck: false,
+} as const;
 
-interface ListProps extends ComboboxBase {
-  groups: readonly OptionGroup<ComboboxOption>[];
-  /** A search field. With one, the popup is a dialog and needs the control's name. */
-  head: ReactNode;
-  name: { "aria-label"?: string | undefined; "aria-labelledby"?: string | undefined };
-  onPick?: ((option: ComboboxOption) => void) | undefined;
+const LIT = "data-highlighted";
+
+const litIn = (popup: HTMLElement | null) =>
+  popup?.querySelector<HTMLElement>(`[role="option"][${LIT}]`) ?? null;
+
+/**
+ * Marks one option while focus stays in the field. Only attributes change, so moving through a long
+ * list draws nothing again.
+ */
+function lightUp(popup: HTMLElement | null, option: HTMLElement | null, scroll = true): void {
+  const before = litIn(popup);
+  if (before !== option) {
+    before?.removeAttribute(LIT);
+    option?.setAttribute(LIT, "");
+  }
+  const field = document.activeElement;
+  if (field instanceof HTMLInputElement && field.getAttribute("role") === "combobox") {
+    if (option) field.setAttribute("aria-activedescendant", option.id);
+    else field.removeAttribute("aria-activedescendant");
+  }
+  if (scroll) option?.scrollIntoView?.({ block: "nearest" });
 }
 
-function List({ groups, head, name, loading, empty, mono, onPick }: ListProps): ReactElement {
+/** The keys of a field with a list. In free text, the arrows also stop at the text itself. */
+function keys(
+  event: KeyboardEvent<HTMLInputElement>,
+  { open, setOpen, popup }: Pick<Choices, "open" | "setOpen" | "popup">,
+  free = false,
+): void {
+  const { key, currentTarget: field } = event;
+  if (event.nativeEvent.isComposing || event.defaultPrevented) return;
+  if (!open) {
+    if (key !== "ArrowDown" && key !== "ArrowUp") return;
+    event.preventDefault();
+    setOpen(true);
+    return;
+  }
+  const items = itemsIn(popup.current);
+  const lit = litIn(popup.current);
+  if (key === "Enter") {
+    // Text that is taken as it is may also send the form.
+    if (lit || !free) event.preventDefault();
+    if (lit) lit.click();
+    else setOpen(false);
+    return;
+  }
+  // Home and End move in the text, when there is any.
+  if ((key === "Home" || key === "End") && field.value !== "") return;
+  const at = lit ? items.indexOf(lit) : -1;
+  const leaves = free && at === (key === "ArrowUp" ? 0 : items.length - 1);
+  const next = moveTo(key, at, items.length, true);
+  if (next === null) return;
+  event.preventDefault();
+  lightUp(popup.current, leaves && at !== -1 ? null : (items[next] ?? null));
+}
+
+interface ListProps extends ComboboxBase {
+  choices: Choices;
+  groups: readonly OptionGroup<ComboboxOption>[];
+  /** The value that is chosen now. */
+  chosen: string | null;
+  opener: RefObject<HTMLElement | null>;
+  choose: (option: ComboboxOption) => void;
+  /** What has been typed to find an option. The first match lights up, except in free text. */
+  typed: string | null;
+  free?: boolean | undefined;
+  /** A finger opened it. The search field then waits, or the phone's keyboard would cover the list. */
+  byFinger?: RefObject<boolean> | undefined;
+  /** Draws a search field. With one, the popup is a dialog and needs the control's name. */
+  head: ((input: object) => ReactNode) | null;
+}
+
+function List(props: ListProps): ReactElement {
+  return (
+    <Portal className="pg-combobox-portal">
+      <OpenList {...props} />
+    </Portal>
+  );
+}
+
+function OpenList({
+  choices,
+  groups,
+  chosen,
+  opener,
+  choose,
+  typed,
+  free,
+  byFinger,
+  head,
+  loading,
+  empty,
+  mono,
+}: ListProps): ReactElement {
   const labels = useLabels();
   const text = useText();
+  const positioner = useRef<HTMLDivElement>(null);
+  const field = useRef<HTMLInputElement>(null);
+  const { popup, setOpen, listId, name } = choices;
+  const close = () => setOpen(false);
+  usePopupLayer(true, close);
+  usePlace(opener, positioner, { align: "start", modal: false });
+  useFocusBack(popup, opener);
+
+  useLayoutEffect(() => {
+    const target = byFinger?.current ? popup.current : field.current;
+    target?.focus({ preventScroll: true });
+  }, [popup, byFinger]);
+
+  // After focus has come, and again whenever other options are drawn.
+  const count = groups.reduce((sum, { items }) => sum + items.length, 0);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new query starts at the first match.
+  useLayoutEffect(() => {
+    const items = itemsIn(popup.current);
+    const current = items.find((item) => item.getAttribute("aria-selected") === "true");
+    lightUp(popup.current, (typed?.trim() ? !free && items[0] : current) || null);
+  }, [popup, typed, count, free]);
+
+  const latest = useRef(close);
+  useLayoutEffect(() => {
+    latest.current = close;
+  });
+  useEffect(() => {
+    const leave = ({ target }: MouseEvent) => {
+      if (!(target instanceof Node)) return;
+      if (popup.current?.contains(target) || opener.current?.contains(target)) return;
+      latest.current();
+    };
+    // Last of all, so that a dialog under it knows the press was for the list.
+    document.addEventListener("mousedown", leave);
+    return () => document.removeEventListener("mousedown", leave);
+  }, [popup, opener]);
+
   return (
-    <BaseCombobox.Portal className="pg-combobox-portal">
-      <BaseCombobox.Positioner
-        className="pg-combobox-positioner"
-        align="start"
-        sideOffset={4}
-        collisionPadding={8}
+    <div className="pg-combobox-positioner" ref={positioner} role="presentation">
+      <div
+        ref={popup}
+        id={`${listId}popup`}
+        className="pg-combobox-popup"
+        role={head ? "dialog" : "presentation"}
+        tabIndex={-1}
+        data-mono={mono || undefined}
+        {...(head ? name : {})}
       >
-        <BaseCombobox.Popup
-          className="pg-combobox-popup"
-          data-mono={mono || undefined}
-          {...(head === null ? {} : name)}
-        >
-          <FieldContext value={null}>
-            {head}
-            <BaseCombobox.Status className="pg-combobox-status">
-              {loading ? (
-                <span className="pg-combobox-loading">
-                  <Spinner size={13} /> {labels.loading}
-                </span>
-              ) : null}
-            </BaseCombobox.Status>
-            <BaseCombobox.Empty className="pg-combobox-empty">
-              {loading ? null : (
-                <span className="pg-combobox-none">
-                  {isGiven(empty) ? text(empty) : labels.noMatch}
-                </span>
-              )}
-            </BaseCombobox.Empty>
-            <BaseCombobox.List className="pg-combobox-list">
-              {groups.map((group) => {
-                const rows = group.items.map((option) => (
-                  <Option key={option.value} option={option} onPick={onPick} />
-                ));
-                if (group.name === null) return rows;
-                return (
-                  <BaseCombobox.Group className="pg-combobox-group" key={group.name}>
-                    <BaseCombobox.GroupLabel className="pg-combobox-heading">
-                      {text(group.name)}
-                    </BaseCombobox.GroupLabel>
-                    {rows}
-                  </BaseCombobox.Group>
-                );
-              })}
-            </BaseCombobox.List>
-          </FieldContext>
-        </BaseCombobox.Popup>
-      </BaseCombobox.Positioner>
-    </BaseCombobox.Portal>
+        <FieldContext value={null}>
+          {head?.({
+            ref: field,
+            "aria-controls": listId,
+            onKeyDown(event: KeyboardEvent<HTMLInputElement>) {
+              if (event.key === "Tab") {
+                // From the control, so that the key goes on to what is beside it.
+                opener.current?.focus({ preventScroll: true });
+                close();
+              } else keys(event, { open: true, setOpen, popup });
+            },
+          })}
+          <div className="pg-combobox-status" role="status">
+            {loading ? (
+              <span className="pg-combobox-loading">
+                <Spinner size={13} /> {labels.loading}
+              </span>
+            ) : null}
+          </div>
+          <div className="pg-combobox-empty" role="status">
+            {loading || count > 0 ? null : (
+              <span className="pg-combobox-none">
+                {isGiven(empty) ? text(empty) : labels.noMatch}
+              </span>
+            )}
+          </div>
+          <div
+            id={listId}
+            className="pg-combobox-list"
+            role="listbox"
+            tabIndex={-1}
+            {...name}
+            // A press here must not take focus from the field.
+            onMouseDown={(event) => event.preventDefault()}
+            onPointerMove={(event: PointerEvent) => {
+              const option = itemAt(event.target);
+              if (event.pointerType !== "touch" && option) lightUp(popup.current, option, false);
+            }}
+            onPointerLeave={() => lightUp(popup.current, null)}
+          >
+            {groups.map((group, index) => {
+              const rows = group.items.map((option) => (
+                <Option
+                  key={option.value}
+                  id={`${listId}${option.value}`}
+                  option={option}
+                  selected={option.value === chosen}
+                  choose={choose}
+                />
+              ));
+              if (group.name === null) return rows;
+              const headingId = `${listId}${index}`;
+              return (
+                // biome-ignore lint/a11y/useSemanticElements: a fieldset inside a list is not a group of options.
+                <div
+                  className="pg-combobox-group"
+                  key={group.name}
+                  role="group"
+                  aria-labelledby={headingId}
+                >
+                  <div className="pg-combobox-heading" id={headingId} aria-hidden="true">
+                    {text(group.name)}
+                  </div>
+                  {rows}
+                </div>
+              );
+            })}
+          </div>
+        </FieldContext>
+      </div>
+    </div>
   );
 }
 
 function Option({
+  id,
   option,
-  onPick,
+  selected,
+  choose,
 }: {
+  id: string;
   option: ComboboxOption;
-  onPick: ((option: ComboboxOption) => void) | undefined;
+  selected: boolean;
+  choose: (option: ComboboxOption) => void;
 }): ReactElement {
   const text = useText();
   const creates = option.value === CREATE;
+  const blocked = isGiven(option.disabledReason);
   return (
-    <BaseCombobox.Item
+    // biome-ignore lint/a11y/useKeyWithClickEvents: the field answers for the keys of the whole list.
+    // biome-ignore lint/a11y/useFocusableInteractive: focus stays in the field, which names this one.
+    <div
+      id={id}
       className={cx("pg-combobox-option", creates && "pg-combobox-create")}
-      value={option}
-      disabled={isGiven(option.disabledReason)}
-      onClick={() => {
-        if (!isGiven(option.disabledReason)) onPick?.(option);
-      }}
+      role="option"
+      aria-selected={selected}
+      data-selected={selected ? "" : undefined}
+      aria-disabled={blocked || undefined}
+      data-disabled={blocked ? "" : undefined}
+      onClick={blocked ? undefined : () => choose(option)}
     >
       <span className="pg-combobox-tick">
         {creates ? (
           <IconPlus size={14} />
-        ) : (
-          <BaseCombobox.ItemIndicator className="pg-combobox-mark">
+        ) : selected ? (
+          <span className="pg-combobox-mark" aria-hidden="true">
             <IconCheck size={14} />
-          </BaseCombobox.ItemIndicator>
-        )}
+          </span>
+        ) : null}
       </span>
       <span className="pg-combobox-words">
         <span className="pg-combobox-label">{option.content ?? text(option.label)}</span>
         {isGiven(option.detail) ? (
           <span className="pg-combobox-detail"> {text(option.detail)}</span>
         ) : null}
-        {isGiven(option.disabledReason) ? (
+        {blocked ? (
           <span className="pg-combobox-reason"> {text(option.disabledReason)}</span>
         ) : null}
       </span>
       {isGiven(option.hint) ? <span className="pg-combobox-hint"> {text(option.hint)}</span> : null}
-    </BaseCombobox.Item>
+    </div>
   );
 }

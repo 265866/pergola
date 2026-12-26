@@ -40,7 +40,7 @@ for await (const file of new Bun.Glob("src/**/*.{ts,tsx}").scan(ROOT)) {
       const from = (node.moduleSpecifier as ts.StringLiteral).text;
       if (/\.(?:css|json)$/.test(from)) report(node, "a part never imports a stylesheet");
       if (/\.tsx?$/.test(from)) report(node, "import without the file extension");
-      if (!from.startsWith(".") && !/^(?:react|react-dom|@base-ui\/react)(?:\/|$)/.test(from)) {
+      if (!from.startsWith(".") && !/^(?:react|react-dom)(?:\/|$)/.test(from)) {
         report(node, `${from} is not a dependency of the library`);
       }
     }

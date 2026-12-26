@@ -1,4 +1,3 @@
-import { CSPProvider } from "@base-ui/react/csp-provider";
 import {
   type ReactElement,
   type ReactNode,
@@ -29,13 +28,6 @@ export interface PergolaProviderProps extends FormatSettings {
   serverNow?: number | undefined;
   /** Where the theme choice is kept, and what it starts as. */
   theme?: ThemeOptions | undefined;
-  /** A nonce for the page's security policy, passed to Base UI. */
-  nonce?: string | undefined;
-  /**
-   * Lets Base UI add its own `<style>` tags. Off by default, because styles.css already holds those
-   * rules and a policy of `style-src 'self'` blocks the tags.
-   */
-  allowStyleElements?: boolean | undefined;
   children?: ReactNode | undefined;
 }
 
@@ -53,7 +45,7 @@ function ThemeKeeper(): null {
 export function PergolaProvider(props: PergolaProviderProps): ReactElement {
   const { link = PlainLink, formatText, labels, now = browserNow, serverNow, children } = props;
   const { locale, timeZone, hour12, byteUnit, dateText } = props;
-  const { theme: themeOptions = NO_THEME_OPTIONS, nonce, allowStyleElements = false } = props;
+  const { theme: themeOptions = NO_THEME_OPTIONS } = props;
   const [clock] = useState(() => createClock(now, serverNow));
   const [theme] = useState(() => createThemeStore(themeOptions));
 
@@ -75,9 +67,7 @@ export function PergolaProvider(props: PergolaProviderProps): ReactElement {
   return (
     <PergolaContext value={value}>
       <ThemeKeeper />
-      <CSPProvider nonce={nonce} disableStyleElements={!allowStyleElements}>
-        {children}
-      </CSPProvider>
+      {children}
     </PergolaContext>
   );
 }

@@ -9,7 +9,7 @@ and says so here.
 
 - The theme: `--pg-*` tokens for dark and light, six variables an app may set, and shades that follow.
 - `pergola-theme-check`, and `checkTheme()` in `pergola/theme-check`.
-- `PergolaProvider`: link component, text changes, labels, clock, formats, theme and security policy.
+- `PergolaProvider`: link component, text changes, labels, clock, formats and theme.
 - `isLayerOpen()`, `useIsLayerOpen()` and `useLayer()`, for shortcuts that must wait for a dialog.
 - A script that sets the theme before the first paint, inline or as a file.
 - `static.css` for pages without JavaScript, and `shadcn.css` for shadcn/ui color names.
@@ -38,3 +38,10 @@ and says so here.
 - Labels: `blockedOption`, `keyNames`, `keyNamesMac`, `numberTooLarge` and `unsavedChanges`.
 - Parts: DataTable with `sortRows()`, FilterBar, SearchField, Pagination and LoadMore.
 - The `sortAscending` and `sortDescending` labels start with a capital, because they are written on a button.
+- Dialogs, menus, selects and comboboxes are the library's own code. React is the only dependency, and a page
+  with them downloads 38 to 45 KB less. A combobox also draws without `Intl`.
+
+### Removed
+
+- `nonce` and `allowStyleElements` on `PergolaProvider`. The library adds no style or script tag, so
+  `style-src 'self'` needs neither.
