@@ -1,10 +1,25 @@
-import { useEffect, useRef, useSyncExternalStore } from "react";
+import { useLayoutEffect, useRef, useSyncExternalStore } from "react";
+
+/** A popup of the library. It knows what to do with the others, and `open` which of them is above. */
+export interface OpenPopup {
+  /** For Escape, when nothing is above it. */
+  close: () => void;
+  box: Element | null;
+  /** A dialog covers all that is under it. A list covers nothing. */
+  isDialog: boolean;
+}
+
+interface Layer {
+  id: symbol;
+  popup: OpenPopup | null;
+}
 
 /**
- * Which dialogs, menus and drawers are open, newest last. A page shortcut asks here before it acts,
+ * Which dialogs, menus and drawers are open, newest last. Escape, focus and what a dialog covers all follow
+ * this one order. A page shortcut asks here before it acts,
  * because these are not `<dialog>` elements that a selector could find.
  */
-const open: symbol[] = [];
+const open: Layer[] = [];
 const listeners = new Set<() => void>();
 
 const announce = () => {
@@ -32,12 +47,23 @@ export function useIsLayerOpen(watch = true): boolean {
   );
 }
 
+/** The popups that are open, newest last. */
+export const openPopups = (): OpenPopup[] => open.flatMap(({ popup }) => popup ?? []);
+
+/** The popup that is above everything, or null when that is no popup, or there is none. */
+export const topPopup = (): OpenPopup | null => open[open.length - 1]?.popup ?? null;
+
 /** Marks a layer as open until the returned function is called. */
-export function openLayer(id: symbol = Symbol("layer")): () => void {
-  open.push(id);
+export const openLayer = (id: symbol = Symbol("layer")): (() => void) => enter(id, null);
+
+export const openPopup = (popup: OpenPopup): (() => void) => enter(Symbol("popup"), popup);
+
+function enter(id: symbol, popup: OpenPopup | null): () => void {
+  const layer = { id, popup };
+  open.push(layer);
   announce();
   return () => {
-    const index = open.lastIndexOf(id);
+    const index = open.lastIndexOf(layer);
     if (index === -1) return;
     open.splice(index, 1);
     announce();
@@ -52,9 +78,10 @@ export function useLayer(isOpen: boolean): { isTop: () => boolean } {
   const layer = useRef<{ id: symbol; isTop: () => boolean } | null>(null);
   if (layer.current === null) {
     const id = Symbol("layer");
-    layer.current = { id, isTop: () => open[open.length - 1] === id };
+    layer.current = { id, isTop: () => open[open.length - 1]?.id === id };
   }
   const { id, isTop } = layer.current;
-  useEffect(() => (isOpen ? openLayer(id) : undefined), [isOpen, id]);
+  // A layout effect, so that layers which open together are in the order in which they take focus.
+  useLayoutEffect(() => (isOpen ? openLayer(id) : undefined), [isOpen, id]);
   return { isTop };
 }

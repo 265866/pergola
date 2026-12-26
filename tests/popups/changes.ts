@@ -36,6 +36,35 @@ for (const scene of ["other-menu", "other-item"]) {
     { query: `scene=${scene}` },
   );
 }
+for (const [scene, chosen] of [
+  ["held-replaced", []],
+  ["held-renamed", []],
+  ["held-moved", []],
+  ["held-redrawn", ["Retry"]],
+] as const) {
+  test(
+    `${scene}-under-pointer`,
+    "pointer",
+    1,
+    "Hold a menu button → move onto Retry → the items are drawn anew → release without moving",
+    async (l) => {
+      const { page, button, menu, role, results, settle } = l;
+      const from = await rect(button("Actions"));
+      await page.mouse.move(from.x + 5, from.y + 5);
+      await page.mouse.down();
+      await menu.waitFor();
+      const item = await rect(role("menuitem", "Retry"));
+      await page.mouse.move(item.x + 20, item.y + 8, { steps: 4 });
+      await page.waitForTimeout(260);
+      await change(l);
+      await settle();
+      await page.mouse.up();
+      await settle();
+      equal(await results(), chosen, "Choice");
+    },
+    { query: `scene=${scene}` },
+  );
+}
 test(
   "held-cancelled",
   "pointer",
@@ -193,6 +222,127 @@ test(
     equal(await results(), ["Parade"], "Choice");
   },
   { query: "scene=server-moves" },
+);
+for (const part of ["combo", "select"] as const) {
+  test(
+    `${part}-regrouped`,
+    part,
+    1,
+    "Go to Parade, the last → it moves up to another group → Enter",
+    async (l) => {
+      const { role, key, settle, results } = l;
+      if (part === "combo") {
+        await role("combobox", "Search").pressSequentially("par");
+        await key("ArrowUp");
+      } else {
+        await role("combobox", "Fruit").focus();
+        await key("ArrowDown", "End");
+      }
+      equal(await current(l), "Parade", "Before the change");
+      await change(l);
+      await settle();
+      equal(await current(l), "Parade", "After it moved");
+      await key("Enter");
+      equal(await results(), ["a"], "Choice");
+    },
+    { query: `scene=${part === "combo" ? "regrouped" : "regrouped-select"}` },
+  );
+}
+for (const [scene, first, second] of [
+  ["two-dialogs", "Dialog 1", "Dialog 2"],
+  ["dialog-question", "Dialog 1", "Question 2"],
+] as const) {
+  test(
+    `${scene}-at-once`,
+    "layer",
+    1,
+    "Two dialogs side by side are open from the start → Escape → Escape",
+    async (l) => {
+      const { page, key, settle, results } = l;
+      const box = (name: string) => page.locator(`[role$="dialog"]`, { hasText: name });
+      const state = (name: string) =>
+        box(name).evaluate((e) => ({
+          focus: e.contains(document.activeElement),
+          hidden: e.closest('[aria-hidden="true"]') !== null,
+        }));
+      await box(second).waitFor();
+      await settle();
+      equal(await state(second), { focus: true, hidden: false }, "The upper one");
+      equal(await state(first), { focus: false, hidden: true }, "The lower one");
+      await key("Escape");
+      await box(second).waitFor({ state: "detached" });
+      await settle();
+      equal(await results(), ["2"], "First Escape");
+      equal(await state(first), { focus: true, hidden: false }, "The lower one, alone");
+      await key("Escape");
+      equal(await results(), ["2", "1"], "Second Escape");
+    },
+    { query: `scene=${scene}` },
+  );
+}
+test(
+  "lower-dialog-closes",
+  "layer",
+  1,
+  "Two dialogs side by side are open → the lower one closes → Escape",
+  async (l) => {
+    const { page, dialog, key, settle, results } = l;
+    const upper = page.getByRole("dialog", { name: "Dialog 2" });
+    const hidden = () =>
+      page.evaluate(() => document.querySelector("main")?.closest('[aria-hidden="true"]') !== null);
+    await upper.waitFor();
+    await change(l);
+    await settle();
+    check((await dialog.count()) === 0, "Unexpected editor");
+    check(
+      await upper.evaluate(
+        (e) => e.contains(document.activeElement) && !e.closest('[aria-hidden="true"]'),
+      ),
+      "The upper dialog lost focus or is hidden",
+    );
+    check(await hidden(), "The page behind can be read");
+    await key("Escape");
+    await upper.waitFor({ state: "detached" });
+    equal(await results(), ["2"], "Escape");
+    check(!(await hidden()), "The page stayed hidden");
+  },
+  { query: "scene=lower-closes" },
+);
+for (const scene of ["menu-question", "question-menu"]) {
+  test(
+    `${scene}-at-once`,
+    "layer",
+    1,
+    "A menu and a question side by side are open from the start → press Cancel once",
+    async (l) => {
+      const { page, button, menu, confirm, results, settle } = l;
+      await confirm.waitFor();
+      await settle();
+      const cancel = await rect(button("Cancel"));
+      await page.mouse.click(cancel.x + cancel.width / 2, cancel.y + cancel.height / 2);
+      await confirm.waitFor({ state: "detached" });
+      equal((await results()).length, 1, "Answers");
+      check((await menu.count()) === 0, "The menu is still open");
+    },
+    { query: `scene=${scene}` },
+  );
+}
+test(
+  "menu-in-redrawn-dialog",
+  "layer",
+  1,
+  "Open a menu in a dialog → down to Three → the dialog is drawn again",
+  async (l) => {
+    const { button, menu, key, settle } = l;
+    await button("Actions").focus();
+    await key("ArrowDown", "End");
+    equal(await current(l), "Three", "Before");
+    await change(l);
+    await settle();
+    check(await menu.isVisible(), "The menu closed");
+    equal(await current(l), "Three", "After");
+  },
+  { query: "scene=menu-in-dialog" },
 );
 test(
   "nested-at-once",

@@ -1,8 +1,9 @@
-import { type ReactElement, StrictMode, useEffect, useRef, useState } from "react";
+import { createRef, type ReactElement, StrictMode, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import {
   Combobox,
   type ComboboxOption,
+  ConfirmDialog,
   ConfirmHost,
   confirm,
   Dialog,
@@ -32,7 +33,75 @@ const Replaced =
       />
     );
 
+/** The menu stays, and what it offers second becomes something else. */
+const Offers =
+  (...later: { id: string; label: string }[]): Scene =>
+  ({ log, changed }) => (
+    <Menu
+      label="Actions"
+      trigger="button"
+      items={(changed ? later : [OPEN, RETRY]).map(({ id, label }) => ({
+        id,
+        label,
+        onSelect: () => log(label),
+      }))}
+    />
+  );
+const OPEN = { id: "open", label: "Open" };
+const RETRY = { id: "retry", label: "Retry" };
+
+type Kind = "dialog" | "question" | "menu";
+
+/** Two things that are open from the start, side by side. */
+function Pair({
+  kinds,
+  log,
+  closes,
+}: {
+  kinds: readonly [Kind, Kind];
+  log: Log;
+  closes?: boolean;
+}) {
+  const [open, setOpen] = useState<readonly string[]>(["1", "2"]);
+  const leave = (which: string) => {
+    log(which);
+    setOpen((now) => now.filter((one) => one !== which));
+  };
+  const parts = kinds.map((kind, index) => {
+    const which = `${index + 1}`;
+    if (kind === "menu") {
+      const items = [{ id: "one", label: "One", onSelect: () => log("One") }];
+      return <Menu key={which} label="Actions" trigger="button" defaultOpen items={items} />;
+    }
+    const isOpen = open.includes(which) && !(closes && index === 0);
+    if (kind === "question") {
+      return (
+        <ConfirmDialog
+          key={which}
+          title={`Question ${which}`}
+          action="Go on"
+          open={isOpen}
+          onResult={() => leave(which)}
+        />
+      );
+    }
+    return (
+      <Dialog key={which} title={`Dialog ${which}`} open={isOpen} onClose={() => leave(which)}>
+        <button type="button">In {which}</button>
+      </Dialog>
+    );
+  });
+  return <>{parts}</>;
+}
+
 const FEW = words("One", "Two", "Three");
+
+const regrouped = (changed: boolean) =>
+  [
+    { value: "p", label: "Paris", group: "First" },
+    { value: "a", label: "Parade", group: changed ? "First" : "Second" },
+    { value: "k", label: "Park", group: "First" },
+  ] satisfies ComboboxOption[];
 
 const scenes: Record<string, Scene> = {
   "other-menu": Replaced((log) => (
@@ -115,6 +184,44 @@ const scenes: Record<string, Scene> = {
       options={changed ? words("Pardubice", "Park", "Parade") : words("Parting", "Parade", "Park")}
     />
   ),
+  // One option goes to another group. Values, labels and order stay.
+  regrouped: ({ log, changed }) => (
+    <Combobox
+      trigger="input"
+      label="Search"
+      value={null}
+      onChange={log}
+      options={regrouped(changed)}
+    />
+  ),
+  "regrouped-select": ({ log, changed }) => (
+    <Select label="Fruit" native="never" value={null} onChange={log} options={regrouped(changed)} />
+  ),
+  "held-replaced": Offers(OPEN, { id: "delete", label: "Delete" }),
+  "held-renamed": Offers(OPEN, { id: "retry", label: "Delete" }),
+  "held-moved": Offers(RETRY, OPEN),
+  "held-redrawn": Offers(OPEN, RETRY),
+  "two-dialogs": ({ log }) => <Pair kinds={["dialog", "dialog"]} log={log} />,
+  "lower-closes": ({ log, changed }) => (
+    <Pair kinds={["dialog", "dialog"]} log={log} closes={changed} />
+  ),
+  "dialog-question": ({ log }) => <Pair kinds={["dialog", "question"]} log={log} />,
+  "menu-question": ({ log }) => <Pair kinds={["menu", "question"]} log={log} />,
+  "question-menu": ({ log }) => <Pair kinds={["question", "menu"]} log={log} />,
+  "menu-in-dialog": ({ log, changed }) => {
+    // An app may well make a new ref each time.
+    const first = createRef<HTMLInputElement>();
+    return (
+      <Dialog title="Outer" open onClose={() => log("outer")} initialFocus={first}>
+        <input aria-label="First" ref={first} data-drawn={changed} />
+        <Menu
+          label="Actions"
+          trigger="button"
+          items={FEW.map((one) => ({ id: one.value, ...one }))}
+        />
+      </Dialog>
+    );
+  },
   nested: function Nested({ log }) {
     const [outer, setOuter] = useState(true);
     const [inner, setInner] = useState(true);

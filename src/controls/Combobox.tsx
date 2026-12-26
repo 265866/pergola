@@ -30,7 +30,7 @@ import {
   moveTo,
   Portal,
   useFocusBack,
-  usePopupLayer,
+  useListLayer,
   usePlace,
   usePress,
   useRelease,
@@ -507,7 +507,7 @@ function OpenList({
   const field = useRef<HTMLInputElement>(null);
   const { popup, drawn, setOpen, listId, name } = choices;
   const close = () => setOpen(false);
-  usePopupLayer(true, close);
+  useListLayer(popup, opener, close);
   useRelease(popup, held);
   usePlace(opener, positioner, { align: "start", modal: false });
   useFocusBack(popup, opener);

@@ -146,6 +146,10 @@ export function useReturnFocus(
   const place = useRef<Place | null>(null);
   const holder = useRef<Holder | null>(null);
   const isOpen = useRef(false);
+  const latest = useRef(final);
+  useLayoutEffect(() => {
+    latest.current = final;
+  });
 
   // Before any layout effect, because the popup moves focus in one of those.
   useInsertionEffect(() => {
@@ -166,7 +170,7 @@ export function useReturnFocus(
         const { activeElement } = document;
         const lost = activeElement === null || activeElement === document.body;
         if (!lost && !held?.element.contains(activeElement)) return;
-        const chosen = final?.current ?? null;
+        const chosen = latest.current?.current ?? null;
         returnTo(
           chosen
             ? { element: chosen, name: "", holder: place.current?.holder ?? null }
@@ -174,7 +178,7 @@ export function useReturnFocus(
         );
       });
     };
-  }, [open, final]);
+  }, [open]);
 
   return useCallback((element: HTMLElement | null) => {
     if (element) holder.current = hold(element, place.current);

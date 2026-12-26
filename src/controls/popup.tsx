@@ -14,7 +14,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import { createPortal } from "react-dom";
-import { useLayer } from "../provider/layers";
+import { type OpenPopup, openPopup, openPopups, topPopup } from "../provider/layers";
 import { hold, placeOf, returnTo } from "./focus";
 import { markModal, reachOverDialogs } from "./overDialog";
 
@@ -60,51 +60,60 @@ export function Portal({
     : null;
 }
 
-interface Closable {
-  isTop: () => boolean;
-  close: () => void;
-  isList: boolean;
-}
-
-const closables = new Set<Closable>();
-
 /** One listener for all, because a layer that closes makes the next one the top at once. */
 function closeTop(event: globalThis.KeyboardEvent): void {
   if (event.key !== "Escape" || event.defaultPrevented || event.isComposing) return;
-  for (const layer of closables) {
-    if (!layer.isTop()) continue;
-    event.preventDefault();
-    layer.close();
-    return;
-  }
+  const top = topPopup();
+  if (!top) return;
+  event.preventDefault();
+  top.close();
 }
 
-/**
- * Registers an open popup, and calls `onEscape` for the key when nothing is above it. A menu or a list also
- * closes when a dialog opens, which it would otherwise lie over.
- */
-export function usePopupLayer(
-  open: boolean,
-  onEscape: () => void,
-  isList = true,
-): { isTop: () => boolean } {
-  const layer = useLayer(open);
-  const { isTop } = layer;
-  const latest = useRef(onEscape);
+/** The newest dialog, with whatever has opened over it, from the bottom up. */
+function fromTopDialog(): OpenPopup[] {
+  const all = openPopups();
+  const at = all.map(({ isDialog }) => isDialog).lastIndexOf(true);
+  return at === -1 ? [] : all.slice(at);
+}
+
+/** Focus that lands behind the top dialog goes back into it. */
+function comeBack({ target }: globalThis.FocusEvent): void {
+  const box = fromTopDialog()[0]?.box;
+  if (!(box instanceof HTMLElement) || !(target instanceof Element)) return;
+  if (isCovered(target) && !box.contains(target)) box.focus({ preventScroll: true });
+}
+
+function enter(popup: OpenPopup): () => void {
+  if (openPopups().length === 0) {
+    document.addEventListener("keydown", closeTop);
+    document.addEventListener("focusin", comeBack);
+  }
+  const leave = openPopup(popup);
+  return () => {
+    leave();
+    if (openPopups().length > 0) return;
+    document.removeEventListener("keydown", closeTop);
+    document.removeEventListener("focusin", comeBack);
+  };
+}
+
+/** Registers the open menu or list of a control. Escape closes it, and so does a dialog that opens. */
+export function useListLayer(
+  box: RefObject<Element | null>,
+  opener: RefObject<Element | null>,
+  onClose: () => void,
+): void {
+  const latest = useRef(onClose);
   useLayoutEffect(() => {
-    latest.current = onEscape;
+    latest.current = onClose;
   });
-  useEffect(() => {
-    if (!open) return;
-    const closable = { isTop, close: () => latest.current(), isList };
-    if (closables.size === 0) document.addEventListener("keydown", closeTop);
-    closables.add(closable);
-    return () => {
-      closables.delete(closable);
-      if (closables.size === 0) document.removeEventListener("keydown", closeTop);
-    };
-  }, [open, isTop, isList]);
-  return layer;
+  useLayoutEffect(() => {
+    const close = () => latest.current();
+    const leave = enter({ close, box: box.current, isDialog: false });
+    // A dialog that opened at the same moment covers the control, and the list would lie over it.
+    if (isCovered(opener.current)) close();
+    return leave;
+  }, [box, opener]);
 }
 
 let locks = 0;
@@ -135,37 +144,36 @@ function lockScroll(): () => void {
   };
 }
 
-/** What dialogs have hidden from screen readers, and how many of them did. */
-const covered = new Map<Element, number>();
+/** What is hidden from screen readers behind the top dialog. */
+const covered = new Set<Element>();
 
 /** What still speaks from behind a dialog, such as toasts. A combobox there has nothing to say. */
 const LIVE = "[aria-live]:not(.pg-combobox > *)";
 
-/** Hides the page around a dialog, except for what speaks. */
-function cover(dialog: Element): () => void {
-  const hidden: Element[] = [];
+/** Hides all that is under the top dialog, except for what speaks, and shows the rest again. */
+function cover(): void {
+  const above = fromTopDialog();
+  const hidden = new Set<Element>();
   const visit = (parent: Element) => {
     for (const child of parent.children) {
-      if (child === dialog || child.matches(`${LIVE}, script, style`)) continue;
+      if (child.matches(`${LIVE}, script, style`)) continue;
+      if (above.some(({ box }) => child.contains(box))) continue;
       if (child.querySelector(LIVE)) visit(child);
       else if (covered.has(child) || child.getAttribute("aria-hidden") !== "true") {
-        covered.set(child, (covered.get(child) ?? 0) + 1);
-        child.setAttribute("aria-hidden", "true");
-        hidden.push(child);
+        hidden.add(child);
       }
     }
   };
-  visit(document.body);
-  return () => {
-    for (const element of hidden) {
-      const others = (covered.get(element) ?? 1) - 1;
-      if (others > 0) covered.set(element, others);
-      else {
-        covered.delete(element);
-        element.removeAttribute("aria-hidden");
-      }
-    }
-  };
+  if (above.length > 0) visit(document.body);
+  for (const element of covered) {
+    if (hidden.has(element)) continue;
+    covered.delete(element);
+    element.removeAttribute("aria-hidden");
+  }
+  for (const element of hidden) {
+    covered.add(element);
+    element.setAttribute("aria-hidden", "true");
+  }
 }
 
 const isCovered = (element: Element | null): boolean => {
@@ -197,32 +205,38 @@ export function holdTab(event: KeyboardEvent, box: HTMLElement | null): void {
   (event.shiftKey ? last : first)?.focus();
 }
 
-/** Keeps the reader in a dialog: moves focus in, hides the page around it, and holds the page still. */
+/**
+ * Keeps the reader in a dialog: moves focus in, hides the page under it, closes the lists there, and holds
+ * the page still. All of that happens once, when it opens. Drawing the dialog again changes nothing.
+ */
 export function useModal(
   open: boolean,
   box: RefObject<HTMLElement | null>,
   initialFocus: RefObject<HTMLElement | null> | undefined,
-): void {
+  onEscape: () => void,
+): { isTop: () => boolean } {
+  const latest = useRef({ initialFocus, onEscape });
+  useLayoutEffect(() => {
+    latest.current = { initialFocus, onEscape };
+  });
   useLayoutEffect(() => (open ? lockScroll() : undefined), [open]);
   useLayoutEffect(() => {
     const { current: dialog } = box;
     if (!open || !dialog) return;
+    const lists = openPopups().filter(({ isDialog }) => !isDialog);
+    const leave = enter({ close: () => latest.current.onEscape(), box: dialog, isDialog: true });
+    const unmark = markModal(dialog);
     // Focus first: a browser refuses to hide what has focus.
-    (initialFocus?.current ?? dialog).focus({ preventScroll: true });
-    const portal = [...document.body.children].find((child) => child.contains(dialog));
-    const undo = [cover(portal ?? dialog), markModal(dialog)];
-    for (const layer of closables) if (layer.isList) layer.close();
-    const comeBack = ({ target }: globalThis.FocusEvent) => {
-      if (target instanceof Element && isCovered(target) && !isCovered(dialog)) {
-        dialog.focus({ preventScroll: true });
-      }
-    };
-    document.addEventListener("focusin", comeBack);
+    (latest.current.initialFocus?.current ?? dialog).focus({ preventScroll: true });
+    cover();
+    for (const list of lists) list.close();
     return () => {
-      document.removeEventListener("focusin", comeBack);
-      for (const run of undo) run();
+      unmark();
+      leave();
+      cover();
     };
-  }, [open, box, initialFocus]);
+  }, [open, box]);
+  return { isTop: () => topPopup()?.box === box.current };
 }
 
 /** The space kept from the edges of the window, and between a control and its popup. */

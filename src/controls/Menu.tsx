@@ -29,8 +29,8 @@ import {
   useFirstFocus,
   useFocusBack,
   useItems,
+  useListLayer,
   usePlace,
-  usePopupLayer,
   usePress,
   useRelease,
 } from "./popup";
@@ -211,7 +211,7 @@ function Popup({ id, items, label, align, by, held, opener, setOpen }: PopupProp
   const popup = useRef<HTMLDivElement>(null);
   const sections = useMemo(() => toSections(items), [items]);
   const close = () => setOpen(false);
-  usePopupLayer(true, close);
+  useListLayer(popup, opener, close);
   usePlace(opener, positioner, { align, beside: !phone, modal: true });
   useRelease(popup, held);
   useFirstFocus(popup, by);

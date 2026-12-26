@@ -24,8 +24,8 @@ import {
   useFirstFocus,
   useFocusBack,
   useItems,
+  useListLayer,
   usePlace,
-  usePopupLayer,
   usePress,
   useRelease,
   useTypeahead,
@@ -298,7 +298,7 @@ function List({ id, name, groups, value, by, held, opener, close, pick }: ListPr
   const text = useText();
   const positioner = useRef<HTMLDivElement>(null);
   const popup = useRef<HTMLDivElement>(null);
-  usePopupLayer(true, close);
+  useListLayer(popup, opener, close);
   usePlace(opener, positioner, { align: "start", modal: true });
   useRelease(popup, held);
   useFirstFocus(popup, by);

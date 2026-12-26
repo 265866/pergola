@@ -17,15 +17,7 @@ import type { DialogProps } from "./Dialog";
 import { FieldContext, isGiven } from "./field";
 import { useReturnFocus } from "./focus";
 import { IconButton } from "./IconButton";
-import {
-  AroundContext,
-  holdTab,
-  Portal,
-  useAfterAround,
-  useInBrowser,
-  useModal,
-  usePopupLayer,
-} from "./popup";
+import { AroundContext, holdTab, Portal, useAfterAround, useInBrowser, useModal } from "./popup";
 import { useBothRefs } from "./refs";
 
 export interface DialogFrameProps extends DialogProps {
@@ -130,15 +122,10 @@ function Frame({
   const titleId = useId();
   const descriptionId = useId();
   useGone(open, popup, onGone);
-  const { isTop } = usePopupLayer(
-    open,
-    () => {
-      if (!busy && closeOnEscape) onClose("escape");
-    },
-    false,
-  );
   const isShown = useInBrowser() && open;
-  useModal(isShown, popup, initialFocus);
+  const { isTop } = useModal(isShown, popup, initialFocus, () => {
+    if (!busy && closeOnEscape) onClose("escape");
+  });
   const isOpen = useRef(false);
   useLayoutEffect(() => {
     isOpen.current = isShown;
