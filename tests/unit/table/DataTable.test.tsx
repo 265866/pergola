@@ -63,6 +63,23 @@ describe("DataTable", () => {
     }
   });
 
+  test("placeholders stay the same elements while it waits, and follow what they are made of", () => {
+    const waiting = { rows: [], loading: true, loadingRows: 2 };
+    const view = show(table(waiting));
+    const rows = () => [...view.container.querySelectorAll("tbody tr")];
+    const [first] = rows();
+    view.rerender(table(waiting));
+    expect(rows()).toHaveLength(2);
+    expect(rows()[0] === first).toBe(true);
+    view.rerender(table({ ...waiting, loadingRows: 4 }));
+    expect(rows()).toHaveLength(4);
+    view.rerender(table({ ...waiting, columns: columns.slice(0, 2) }));
+    expect(rows()[0]?.children).toHaveLength(2);
+    view.rerender(table());
+    expect(names()).toEqual(["beta", "alpha", "gamma"]);
+    expect(view.container.querySelector(".pg-skeleton")).toBeNull();
+  });
+
   test("the first click sorts the column's own way, and the next turns it around", async () => {
     const onSortChange = mock((_: TableSort) => {});
     const view = show(table({ onSortChange }));

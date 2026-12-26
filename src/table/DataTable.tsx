@@ -593,19 +593,15 @@ function WideRow({ span, children }: { span: number; children: ReactNode }): Rea
 
 const PLACEHOLDER_WIDTHS = ["72%", "54%", "63%", "46%"];
 
-function PlaceholderRows<Row>({
-  count,
-  columns,
-  places,
-}: {
-  count: number;
-  columns: readonly TableColumn<Row>[];
-  places: readonly PlacedCell[];
-}): ReactElement[] {
+function drawPlaceholders<Row>(
+  count: number,
+  columns: readonly TableColumn<Row>[],
+  places: readonly PlacedCell[],
+): ReactElement[] {
   return Array.from({ length: count }, (_, row) => (
     // biome-ignore lint/suspicious/noArrayIndexKey: placeholders are identical and never move.
     // biome-ignore lint/a11y/noAriaHiddenOnFocusable: a placeholder row takes no focus.
-    <tr key={row} className="pg-table-row" data-mode="cells" aria-hidden="true">
+    <tr key={`wait:${row}`} className="pg-table-row" data-mode="cells" aria-hidden="true">
       {columns.map(({ id, kind = "text", priority }, index) => (
         <td
           key={id}
@@ -615,10 +611,11 @@ function PlaceholderRows<Row>({
           data-line={places[index]?.line}
           data-side={places[index]?.side}
         >
-          <Skeleton
-            className="pg-table-placeholder"
-            width={PLACEHOLDER_WIDTHS[(row + index) % PLACEHOLDER_WIDTHS.length]}
-          />
+          {/* Called, not drawn as a part of its own: a page starts with one in every cell. */}
+          {Skeleton({
+            className: "pg-table-placeholder",
+            width: PLACEHOLDER_WIDTHS[(row + index) % PLACEHOLDER_WIDTHS.length],
+          })}
         </td>
       ))}
     </tr>
@@ -741,10 +738,16 @@ export function DataTable<Row>({
   const waiting = total === 0 && loading && !failed;
   const showsGroups = total > 0 || (!failed && !waiting && !filtered && (groups?.length ?? 0) > 0);
 
+  // The same elements as long as it waits, so an app that draws itself again meanwhile draws none of them.
+  const placeholders = useMemo(
+    () => (waiting ? drawPlaceholders(loadingRows, columns, places) : []),
+    [waiting, loadingRows, columns, places],
+  );
+
   // One flat list in one body: a row that moves to another group keeps its element, and so its text.
   let list: readonly ReactNode[] = [];
   if (waiting) {
-    list = [<PlaceholderRows key="wait" count={loadingRows} columns={columns} places={places} />];
+    list = placeholders;
   } else if (groups && showsGroups) {
     list = groups.flatMap((group) => [
       <GroupRow key={`group:${group.id}`} group={group} columns={columns} places={places} />,
