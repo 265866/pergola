@@ -54,7 +54,13 @@ describe("the columns", () => {
 
   test("fill the row even when each has a width", () => {
     expect(columnTracks([{ width: "40%" }, { width: "90px" }], false)["--pg-table-columns-4"]).toBe(
-      "minmax(0, 1fr) minmax(0, 90px)",
+      "minmax(72px, 1fr) minmax(0, 90px)",
     );
+  });
+
+  test("never leave one without room that takes a share, however wide the others are", () => {
+    expect(
+      columnTracks([{ width: "1.4fr" }, { width: "900px" }], false)["--pg-table-columns-4"],
+    ).toBe("minmax(72px, 1.4fr) minmax(0, 900px)");
   });
 });

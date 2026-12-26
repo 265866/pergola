@@ -505,7 +505,7 @@ Shades are worked out on the root, so setting `--pg-page` on an element lower do
   changes, or when a row moves to another group.
 - **Layout:** each row is a grid, and custom properties on the table hold the columns. So a width is a
   length, a percentage or a share such as `2fr`, never `auto`. Give `actions` a width that fits its
-  buttons. Columns without a width share the rest.
+  buttons. Columns without a width share the rest. One with a share keeps 72px, and the others give way.
 - **States:** rows, groups, first load, failed, failed over old rows, stale, nothing yet, no match; per
   row selected, muted, fresh, edited, removed with Undo, a line below. Groups fold, and a folded group's
   rows are not in the page.

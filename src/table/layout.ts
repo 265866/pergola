@@ -7,9 +7,14 @@ type AnyColumn = Pick<TableColumn<never>, "kind" | "width" | "wrap" | "priority"
 
 const stays = (column: AnyColumn, level: number) => (column.priority ?? 1) <= level;
 
-/** One column of the grid. Every row is a grid of its own, so no track may depend on content. */
-function track({ kind, width }: AnyColumn): string {
-  if (width === undefined) return "minmax(72px, 1fr)";
+const isShare = (width: string | undefined) => width === undefined || width.endsWith("fr");
+
+/**
+ * One column of the grid. Every row is a grid of its own, so no track may depend on content. Columns with a
+ * length give way before one with a share has no room.
+ */
+function track({ kind, width = "1fr" }: AnyColumn): string {
+  if (isShare(width)) return `minmax(72px, ${width})`;
   return kind === "actions" ? width : `minmax(0, ${width})`;
 }
 
@@ -27,12 +32,12 @@ export function columnTracks(
   const tracks: Record<string, string> = {};
   for (const level of LEVELS) {
     const shown = columns.filter((column) => stays(column, level));
-    const fills = shown.some(({ width }) => width === undefined || width.endsWith("fr"));
+    const fills = shown.some(({ width }) => isShare(width));
     tracks[`--pg-table-columns-${level}`] = shown
       .map((column, index) => {
         if (sideways) return wideTrack(column);
         // With a width on every column, the first one takes what is left over.
-        return !fills && index === 0 ? "minmax(0, 1fr)" : track(column);
+        return track(!fills && index === 0 ? {} : column);
       })
       .join(" ");
   }
