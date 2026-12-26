@@ -17,7 +17,7 @@ const watch = (listener: () => void) => {
 };
 
 /** How long each page takes to have something to show. */
-const WAIT: Readonly<Record<string, number>> = { "#/late": 400, "#/kept": 400 };
+const WAIT: Readonly<Record<string, number>> = { "#/late": 400, "#/kept": 600 };
 
 const NAV: readonly NavItem[] = [
   { label: "Start", href: "#/" },
