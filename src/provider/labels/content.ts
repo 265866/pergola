@@ -1,0 +1,27 @@
+/** Words used by group B: status, sections and content. */
+export const CONTENT_LABELS = {
+  loading: "Loading",
+  loadFailed: "Could not load",
+  loadFailedBecause: (reason: string) => `Could not load: ${reason}`,
+  retry: "Retry",
+  stale: "Stale",
+  statusUnknown: "Status unknown",
+  needsYou: "Needs you",
+  nothingNeeded: "Nothing needs you right now",
+  more: (count: number) => `+${count} more`,
+  fewer: "Show fewer",
+  showAll: "Show all",
+  showLess: "Show less",
+  crashed: "This part of the page stopped working",
+  severity: {
+    blocking: "Blocking",
+    "at-risk": "At risk",
+    overdue: "Overdue",
+    waiting: "Waiting",
+    critical: "Critical",
+    warning: "Warning",
+    info: "Info",
+    recovered: "Recovered",
+    ok: "OK",
+  },
+};
