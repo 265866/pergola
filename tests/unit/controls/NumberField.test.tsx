@@ -276,6 +276,30 @@ describe("NumberField", () => {
     expect(input().value).toBe(end);
   });
 
+  test.each([1e-104, 5e-324])(
+    "a step of %p leaves the field alone, and is not zero",
+    async (step) => {
+      const small = `0.${"0".repeat(103)}4`;
+      for (const start of [small, `-${small}`, ""]) {
+        for (const key of ["{ArrowUp}", "{ArrowDown}"]) {
+          const onCommit = mock();
+          const view = show(<Field start={start} step={step} onCommit={onCommit} />);
+          const field = screen.getByRole<HTMLInputElement>("spinbutton");
+          await userEvent.type(field, `${key}{Enter}`);
+          expect([field.value, onCommit.mock.calls]).toEqual([start, []]);
+          view.unmount();
+        }
+      }
+    },
+  );
+
+  test("a limit too small to write out is not zero either", async () => {
+    show(<Field start="" min={1e-104} />);
+    await userEvent.click(input());
+    await userEvent.keyboard("{ArrowDown}");
+    expect(input().value).toBe("");
+  });
+
   test("a step is committed when the field is left, and Escape takes it back", async () => {
     const onCommit = mock();
     show(<Field savedValue="60" onCommit={onCommit} />);

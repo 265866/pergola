@@ -26,9 +26,12 @@ const placesOf = (number: number) => {
   return Math.max(0, (digits.split(".")[1] ?? "").length - Number(power));
 };
 
+/** The most decimal places that `toFixed` writes. With more it rounds, down to zero. */
+const PLACES = 100;
+
 /**
- * One step from what is typed, as text, or null when that is no number. Outside the limits it goes to the
- * nearest one, and an empty field starts from zero.
+ * One step from what is typed, as text, or null when that is no number, or the next one has more places
+ * than can be written out. Outside the limits it goes to the nearest one, and an empty field starts from zero.
  */
 export function stepNumber(
   text: string,
@@ -38,16 +41,18 @@ export function stepNumber(
   const from = text.trim() === "" ? 0 : readNumber(text, {}).number;
   if (from === null) return null;
   // Without the rest that 0.1 + 0.2 has.
-  const places = Math.min(100, Math.max(placesOf(from), placesOf(by)));
+  const places = Math.max(placesOf(from), placesOf(by));
+  if (places > PLACES) return null;
   let next = Number((from + by).toFixed(places));
   if (integer) next = by > 0 ? Math.floor(next) : Math.ceil(next);
-  const end = plain(Math.max(min, Math.min(next, max)));
-  return readNumber(end, {}).number === null ? null : end;
+  const end = Math.max(min, Math.min(next, max));
+  const written = plain(end);
+  return readNumber(written, {}).number === end ? written : null;
 }
 
 /** Without an exponent, which nobody can type here. */
 const plain = (number: number) =>
-  `${number}`.includes("e") ? number.toFixed(Math.min(100, placesOf(number))) : `${number}`;
+  `${number}`.includes("e") ? number.toFixed(Math.min(PLACES, placesOf(number))) : `${number}`;
 
 /** Reads a number as a person types it. No separators and no exponent, so nothing is guessed. */
 export function readNumber(text: string, { min, max, integer }: NumberLimits): NumberReading {
