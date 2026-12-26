@@ -18,7 +18,7 @@ const nothing = { data: undefined, updatedAt: null, error: null };
 /** What a sign-out and a write to everything have in common: nothing older comes onto a screen. */
 const CUTS: [string, (cache: PollCache) => void][] = [
   ["a sign-out", (cache) => cache.clear()],
-  ["a write to all", (cache) => cache.invalidate(null)],
+  ["a write to all", (cache) => void cache.invalidate(null)],
 ];
 
 describe("a part that shows another key's data", () => {
@@ -160,7 +160,7 @@ test("a write leaves what is on the screen until the new answer comes", async ()
   const live = poll({ read, cache, ...once });
   await last().answer("before");
   const paused = poll({ read: null, cache, ...once });
-  await act(async () => cache.invalidate("a"));
+  await act(async () => void cache.invalidate("a"));
   expect(live.result.current).toMatchObject({ data: "before", refreshing: true });
   expect(paused.result.current).toMatchObject({ data: "before", refreshing: false });
   // The one that appears now has no such screen.
@@ -264,7 +264,7 @@ test("a part that appears while another tab reads waits for that answer", async 
   expect(next.reads).toHaveLength(1);
   say("b");
   await deliver();
-  await act(async () => here.invalidate(null));
+  await act(async () => void here.invalidate(null));
   const { length } = next.reads;
   poll({ read: next.read, cache: here, ...once, key: "b" });
   expect(next.reads).toHaveLength(length + 1);

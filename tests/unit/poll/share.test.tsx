@@ -126,7 +126,7 @@ test("a read that was heard to begin before a write is old, whatever the clock o
   others.postMessage({ key: "a", startedAt, wait: 20_000 });
   await deliver();
   await pass(100);
-  act(() => cache.invalidate("a"));
+  act(() => void cache.invalidate("a"));
   await pass(100);
   others.postMessage({ key: "a", startedAt, data: "before the write" });
   await deliver();

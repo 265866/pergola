@@ -235,14 +235,10 @@ export class PollEntry {
   reload(reader: Reader): Promise<void> {
     // Paused, or gone.
     if (reader.read === null || !this.readers.has(reader)) return Promise.resolve();
-    const promise = new Promise<void>((resolve, reject) => {
-      const waiter = { resolve, reject };
+    return promised((waiter) => {
       if (this.run) this.queued = [...(this.queued ?? []), waiter];
       else this.start([waiter]);
     });
-    // The state already holds the error, so a caller may ignore the promise.
-    promise.catch(() => {});
-    return promise;
   }
 
   /** Takes what another tab read, unless this one knows better. */
@@ -259,9 +255,18 @@ export class PollEntry {
   }
 
   /** After a write. What began before it does not count any more, and who waits for it gets what is read now. */
-  invalidate(): void {
+  invalidate(): Promise<void> {
     this.wroteAt = this.home.moment();
-    this.restart();
+    return promised((waiter) => this.restart(waiter));
+  }
+
+  /** Takes what a write answered with, which is newer than all that began before now. */
+  write(data: unknown): void {
+    this.wroteAt = this.home.moment();
+    const startedAt = this.home.moment();
+    this.followed = false;
+    this.home.peers?.ended(this.key, startedAt, { data });
+    this.take(data, startedAt, 0, elapsed(), this.now());
   }
 
   /** After a sign-out, which the cache has noted. Reads again for whoever is still here. */
@@ -272,9 +277,9 @@ export class PollEntry {
     this.restart();
   }
 
-  private restart(): void {
+  private restart(...more: Waiter[]): void {
     this.stale = true;
-    const waiters = this.dropAll();
+    const waiters = [...this.dropAll(), ...more];
     if (this.pick()) this.start(waiters);
     else {
       settle(waiters);
@@ -503,6 +508,13 @@ function settle(waiters: readonly Waiter[]): void {
   for (const waiter of waiters) waiter.resolve();
 }
 
+/** The state already holds the error, so a caller may ignore the promise. */
+function promised(begin: (waiter: Waiter) => void): Promise<void> {
+  const promise = new Promise<void>((resolve, reject) => begin({ resolve, reject }));
+  promise.catch(() => {});
+  return promise;
+}
+
 export class Cache implements PollCache {
   private last = NEVER;
   /** The last sign-out. */
@@ -564,11 +576,12 @@ export class Cache implements PollCache {
     });
   }
 
-  invalidate(key: string | null): void {
+  invalidate(key: string | null): Promise<void> {
     if (key === null) this.wroteAt = this.moment();
     // A key that nobody has used gets an entry too, which refuses what began before the write.
     const entries = key === null ? [...this.entries.values()] : [this.entry(key)];
-    for (const entry of entries) entry.invalidate();
+    const reads = entries.map((entry) => entry.invalidate());
+    return promised((waiter) => Promise.all(reads).then(() => waiter.resolve(), waiter.reject));
   }
 
   /** What another tab read for this key, if it is in use here. */

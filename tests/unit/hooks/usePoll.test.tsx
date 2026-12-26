@@ -438,7 +438,7 @@ describe("pausing", () => {
     act(() => {
       close = openLayer();
     });
-    act(() => result.current.invalidate());
+    act(() => void result.current.invalidate());
     expect(reads).toHaveLength(2);
     act(() => close());
   });
@@ -569,7 +569,7 @@ describe("data that is already here", () => {
     rerender({ key: "b" });
     await pass(0);
     rerender({ key: "a" });
-    await act(async () => cache.invalidate("a"));
+    await act(async () => void cache.invalidate("a"));
     expect(seen).toEqual([undefined, "A"]);
     unmount();
     await pass(15_000);
@@ -734,12 +734,12 @@ describe("a shared cache", () => {
     gone.unmount();
     poll({ read, cache, key: "here" });
     await last().answer("here");
-    act(() => cache.invalidate(null));
+    act(() => void cache.invalidate(null));
     expect(reads).toHaveLength(3);
     await last().answer("here again");
     poll({ read, cache, key: "gone" });
     expect(reads).toHaveLength(4);
-    act(() => cache.invalidate("unknown"));
+    act(() => void cache.invalidate("unknown"));
     expect(reads).toHaveLength(4);
   });
 
@@ -748,7 +748,7 @@ describe("a shared cache", () => {
     const cache = createPollCache();
     const first = poll({ read, cache });
     await last().answer("one");
-    act(() => cache.invalidate("a"));
+    act(() => void cache.invalidate("a"));
     first.unmount();
     await act(async () => {});
     expect(last().signal.aborted).toBe(true);

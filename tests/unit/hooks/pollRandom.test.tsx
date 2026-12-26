@@ -119,15 +119,15 @@ async function world(seed: number, steps: number): Promise<void> {
   const settleOne = (works: boolean) => {
     if (live().length > 0) settle(one(live()), works);
   };
-  const reload = (part: Part) => {
-    const entry = { is: "waiting" };
+  const waitFor = (promise: Promise<void> | undefined) => {
+    const entry = { is: promise ? "waiting" : "ended" };
     reloads.push(entry);
     const end = () => {
       entry.is = "ended";
     };
-    part.poll?.reload().then(end, end);
-    if (!part.poll) end();
+    promise?.then(end, end);
   };
+  const reload = (part: Part) => waitFor(part.poll?.reload());
   const fresh = (key: string) => {
     const now = { turn: next(), at: Date.now() };
     moments.push(now);
@@ -245,11 +245,17 @@ async function world(seed: number, steps: number): Promise<void> {
       const [tab, key] = [one(tabs), one([...KEYS, null])];
       if (key === null) tab.written = next();
       else tab.writes[key] = next();
-      return act(async () => tab.cache.invalidate(key));
+      return act(async () => waitFor(tab.cache.invalidate(key)));
     },
     writeOfPart: withPart((part) => {
       part.tab.writes[part.pollKey] = next();
-      return act(async () => part.poll?.invalidate());
+      return act(async () => waitFor(part.poll?.invalidate()));
+    }),
+    set: withPart((part) => {
+      const key = part.pollKey;
+      part.tab.writes[key] = next();
+      const data = { key, turn: next(), at: Date.now(), isFromApp: false };
+      return act(async () => part.poll?.set(data));
     }),
     clear: () => {
       const tab = one(tabs);
@@ -310,7 +316,8 @@ async function world(seed: number, steps: number): Promise<void> {
       await act(async () => {});
     }),
   };
-  const often = "mount mount pass answer answer answer message messages key seed away clear write";
+  const often =
+    "mount mount pass answer answer answer message messages key seed away clear write set";
   const names = [...Object.keys(events), ...often.split(" ")];
 
   /** After these a paused part may show less. A part that was away returns after a sign-out, too. */
@@ -385,7 +392,7 @@ async function world(seed: number, steps: number): Promise<void> {
   }
   must(
     reloads.every(({ is }) => is === "ended"),
-    "a reload never ended",
+    "a reload or a write never ended",
   );
   for (const { props, poll } of parts) {
     if (props.isPaused) continue;

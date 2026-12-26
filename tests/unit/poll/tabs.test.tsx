@@ -102,7 +102,7 @@ test("another name is another person, and a write here beats an older read there
   const again = tab("robin", 60_000, () => "after the write");
   await wait(40);
   const early = performance.timeOrigin + performance.now();
-  act(() => again.cache.invalidate("a"));
+  act(() => void again.cache.invalidate("a"));
   await wait(20);
   channel.postMessage({ key: "a", data: "before the write", startedAt: early });
   channel.postMessage("noise");

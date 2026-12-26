@@ -50,10 +50,10 @@ describe.each([
     await pass(0);
     expect(reads).toHaveLength(150);
     reads = [];
-    await act(async () => cache.invalidate("0"));
+    await act(async () => void cache.invalidate("0"));
     expect(reads).toEqual(["0"]);
     reads = [];
-    await act(async () => cache.invalidate(null));
+    await act(async () => void cache.invalidate(null));
     expect(reads.toSorted()).toEqual(names(150).toSorted());
   });
 
@@ -104,7 +104,7 @@ test("a part that comes back after its key was forgotten shares it again", async
   expect(reads).toEqual([]);
   expect(shown(page.container)).toEqual(["kept", "kept"]);
   version = " again";
-  await act(async () => cache.invalidate("kept"));
+  await act(async () => void cache.invalidate("kept"));
   version = "";
   expect(reads).toEqual(["kept"]);
   expect(shown(page.container)).toEqual(["kept again", "kept again"]);

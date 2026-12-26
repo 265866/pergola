@@ -40,8 +40,9 @@ export interface PollCache {
   /**
    * Marks results that started before now as out of date, after a write, and reads them again where
    * they are on screen. They stay there until then, and appear nowhere else. Null means every key.
+   * Resolves once those reads have ended, and rejects if one failed. The promise may be ignored.
    */
-  invalidate(key: string | null): void;
+  invalidate(key: string | null): Promise<void>;
   /** Reads ahead, such as when the pointer is over a link. */
   prefetch<T>(key: string, read: (context: PollContext<T>) => Promise<T>): void;
   /** Forgets everything, such as when the person signs out. What is on screen is read again. */
@@ -100,8 +101,16 @@ export interface Poll<T> {
    * if it failed. While `read` is null it does nothing. The promise may be ignored.
    */
   reload: () => Promise<void>;
-  /** Drops any read that started before now, because a write has changed the data, then reads. */
-  invalidate: () => void;
+  /**
+   * Drops any read that started before now, because a write has changed the data, then reads. The promise
+   * is like that of `reload`, so a button can stay busy until the new data is there.
+   */
+  invalidate: () => Promise<void>;
+  /**
+   * Takes new data without a read, such as what a write answered with. It counts as read now, for every part
+   * and tab with this key, and drops any read that started before. A paused part keeps its own screen.
+   */
+  set: (data: T) => void;
 }
 
 /** What a part asks for. */
@@ -264,6 +273,7 @@ export function usePoll<T>(options: PollOptions<T>): Poll<T> {
       reload: () => entry.reload(reader),
       // By the key, because the cache may have forgotten this entry.
       invalidate: () => home.invalidate(key),
+      set: (data: T) => home.entry(key).write(data),
     }),
     [entry, reader, home, key],
   );

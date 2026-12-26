@@ -86,6 +86,78 @@ describe("data from the app", () => {
   });
 });
 
+describe("after a write", () => {
+  test("the promise ends with the read that has the new data", async () => {
+    const cache = createPollCache();
+    for (const write of ["part", "cache", "all"]) {
+      const { read, last } = server();
+      const { result, unmount } = poll({ read, cache, key: write, ...once });
+      await last().answer("old");
+      let ended = outcome(Promise.resolve());
+      await act(async () => {
+        const { invalidate } = result.current;
+        ended = outcome(
+          write === "part" ? invalidate() : cache.invalidate(write === "all" ? null : write),
+        );
+      });
+      expect(ended.is).toBe("waiting");
+      await last().answer("new");
+      expect([ended.is, result.current.data]).toEqual(["resolved", "new"]);
+      unmount();
+    }
+    await cache.invalidate("nobody uses it");
+  });
+
+  test("the promise fails with the read, and may be ignored", async () => {
+    const { read, last } = server();
+    const { result } = poll({ read, ...once });
+    await last().answer("old");
+    let ended = outcome(Promise.resolve());
+    await act(async () => {
+      void result.current.invalidate();
+      ended = outcome(result.current.invalidate());
+    });
+    await last().fail(new Error("offline"));
+    expect(ended.is).toBe("offline");
+  });
+
+  test("its answer shows at once in every part, over a read that runs and one that comes late", async () => {
+    const { reads, read, at, last } = server();
+    const cache = createPollCache();
+    const [one, two] = [poll({ read, cache, ...once }), poll({ read, cache, ...once })];
+    await last().answer("old");
+    await pass(1000);
+    act(() => void one.result.current.reload());
+    expect(reads).toHaveLength(2);
+    act(() => one.result.current.set("saved"));
+    const saved = { data: "saved", updatedAt: START + 1000, refreshing: false, error: null };
+    expect(one.result.current).toMatchObject(saved);
+    expect(two.result.current).toMatchObject(saved);
+    expect(at(1).signal.aborted).toBe(true);
+    await at(1).answer("late");
+    expect(one.result.current.data).toBe("saved");
+    // Right after an `invalidate` too, whose read is then not needed.
+    act(() => {
+      void one.result.current.invalidate();
+      one.result.current.set("saved again");
+    });
+    await last().answer("late");
+    expect(one.result.current.data).toBe("saved again");
+  });
+
+  test("the next read is one interval after it", async () => {
+    const { reads, read, last } = server();
+    const { result } = poll({ read, every: 10_000 });
+    await last().answer("old");
+    await pass(9000);
+    act(() => result.current.set("saved"));
+    await pass(9000);
+    expect(reads).toHaveLength(1);
+    await pass(1000);
+    expect(reads).toHaveLength(2);
+  });
+});
+
 describe("a reload always ends", () => {
   const seeded = { ...once, initial: { data: "seed", at: START } };
 
