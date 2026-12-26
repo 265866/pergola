@@ -48,6 +48,7 @@ and says so here.
   holds has changed. So never change either in place.
 - `<html>` has `data-pg-settling` for up to a second after a table of more than 150 rows was sorted.
 - `pergola-css`, a command that writes only the styles an app uses.
+- [LOADING.md](LOADING.md), steps for loading fast on a slow phone.
 - `drawPage()` in `pergola/page` draws a page ahead, so the frame comes with the first answer of the server.
   It works under `style-src 'self'`.
 - `fonts.css`: small copies of Inter and JetBrains Mono, 30 KB for English instead of 85. Until they come,

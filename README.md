@@ -7,6 +7,8 @@ keeps its own router, data and server.
 - Plain CSS in one cascade layer, with `pg-` class names.
 - Dark, light, or whatever the system uses. The dark page is pure black.
 - Works under `style-src 'self'`, makes no requests, and loads in an engine without a browser.
+- No dependency but React. Dialogs, menus, lists and toasts are the library's own, and are tested by keyboard,
+  pointer, touch and accessibility tree in Chromium, Firefox and WebKit.
 
 > **Status:** 0.1 is being built. `bun run stubs` lists the parts that have an API but no code yet.
 
@@ -196,12 +198,12 @@ others follow. Call what it returns when the person signs out.
 **Slow down when nobody looks.** `every: useWatched() ? 15_000 : 120_000`. It reads at once when somebody
 comes back.
 
-**Compress and cache.** Serve scripts, styles and fonts with Brotli and
-`Cache-Control: public, max-age=31536000, immutable` under names that change with their content. Compress
-API answers too: a table of 500 rows shrinks to about a tenth.
+**Compress.** Send API answers with Brotli or gzip: a table of 500 rows shrinks to about a tenth.
 
-**Send the first answer with the page.** Pass data that is already in the page as `initial`, and the first
-read waits for its turn.
+## Loading fast
+
+[LOADING.md](LOADING.md) has the steps for an app and its server that make the first visit fast on a slow
+phone: caching, fewer styles, data before script, and the frame in the first answer.
 
 ## Pages without JavaScript
 
