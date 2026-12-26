@@ -742,6 +742,7 @@
 
   .pg-code[data-overflow="middle"] {
     display: inline-block;
+    overflow: clip;
     max-width: 100%;
     vertical-align: bottom;
   }
@@ -763,10 +764,13 @@
     word-break: break-all;
   }
 
-  /* A whole number of letters, so no gap opens between the two halves. */
+  /*
+   * A whole number of letters, so no gap opens between the two halves. The half pixels are for
+   * rounding: text that fits exactly must not lose a letter.
+   */
   @supports (width: round(down, 100%, 1ch)) {
     .pg-code-start {
-      max-width: calc(round(down, 100% - var(--pg-code-tail) - 1px, 1ch) + 0.5px);
+      max-width: calc(round(down, 100% - var(--pg-code-tail) + 0.5px, 1ch) + 0.5px);
     }
   }
 
