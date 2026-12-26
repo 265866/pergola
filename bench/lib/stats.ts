@@ -88,6 +88,9 @@ export type Verdict =
   | "inconclusive: does not repeat"
   | "inconclusive: only one side has it";
 
+/** The smallest share a time can move by and be news. Identical copies differ by up to 1.2%. */
+const FLOOR = 0.02;
+
 /** What B is against A, by the benchmark checklist. For every number here, less is better. */
 export function judge(a: Row | undefined, b: Row | undefined): Verdict {
   if (!a || !b) return "inconclusive: only one side has it";
@@ -100,6 +103,7 @@ export function judge(a: Row | undefined, b: Row | undefined): Verdict {
   if (Math.min(a.values.length, b.values.length) < 5) return "ballpark only";
   const spreads = [a.summary.high - a.summary.low, b.summary.high - b.summary.low];
   const size = Math.abs(gap);
+  if (size < FLOOR * a.summary.median) return "no measurable difference";
   if (size === 0 || size < Math.min(...spreads)) return "no measurable difference";
   if (size > Math.max(...spreads)) return side;
   return rankSum(a.values, b.values) < 0.01 ? side : "no measurable difference";

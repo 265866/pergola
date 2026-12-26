@@ -27,7 +27,8 @@ interface File {
   headers: Record<string, string>;
 }
 
-const hash = (data: string | Uint8Array) => Bun.hash(data).toString(36);
+/** Always as long, so a tag never changes how many bytes an answer has. */
+const hash = (data: string | Uint8Array) => Bun.hash(data).toString(36).padStart(13, "0");
 
 const page = (name: string, scripts: string[], styles: string[]) => `<!doctype html>
 <html lang="en">

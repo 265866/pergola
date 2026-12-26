@@ -21,6 +21,12 @@ test("a gap is judged against both ranges", () => {
   );
 });
 
+test("a time that hardly moved is no news, however steady it is", () => {
+  const before = rows([17, 17, 17, 17, 17]);
+  expect(judge(before, rows([17.2, 17.2, 17.2, 17.2, 17.2]))).toBe("no measurable difference");
+  expect(judge(before, rows([18, 18, 18, 18, 18]))).toBe("more");
+});
+
 test("one outlier leaves the choice to the ranks", () => {
   const before = rows([10, 11, 10, 11, 60]);
   expect(judge(before, rows([30, 31, 32, 30, 31]))).toBe("no measurable difference");

@@ -215,7 +215,7 @@ export const load: Part = {
             metrics[`${at}.style-layout`] = about(style + layout, "ms", "style and layout");
             metrics[`${at}.main-thread`] = about(task, "ms", "the page's one thread");
             metrics[`${at}.blocking`] = about(one.blocking, "ms", "long tasks");
-            metrics[`${at}.layout-shift`] = about(one.shift, "");
+            metrics[`${at}.layout-shift`] = about(Math.round(one.shift * 1000) / 1000, "");
           }
         }
         return metrics;

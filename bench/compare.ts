@@ -18,7 +18,7 @@ const HELP = `Measures two checkouts in turn, A then B, and says what changed.
 
 "less" and "more" say what B is against A, and less is better for every number. A count is
 "less" or "more" by any amount, because it repeats exactly. A time is only when the gap is
-larger than both ranges, or, between the two, when a rank-sum test gives p < 0.01.`;
+larger than both ranges, or, between the two, when a rank-sum test gives p < 0.01. Less than 2% is no news.`;
 
 const { values: args } = parseArgs({
   options: {

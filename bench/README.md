@@ -26,7 +26,8 @@ of the harness for both sides. Results of two harness versions, printed at the t
 - **Counts repeat exactly.** Bytes, requests, renders, DOM writes, style passes and layouts are the same in every run of the same code, so any difference is real. If one does not repeat, the
   row says so, the run exits with 1, and that number is no evidence.
 - **Times move with the machine.** Use `compare`, which alternates the sides. "less" and "more" need a gap
-  larger than both ranges, or, between the two, a rank-sum test at p < 0.01. Fewer than five rounds is only
+  larger than both ranges, or, between the two, a rank-sum test at p < 0.01. Less than 2% is
+  never news. Fewer than five rounds is only
   a ballpark.
 - `calls` is how many functions ran, for script work without a clock. Up to 0.2% apart counts as the same.
 - `cpu` is the CPU time of the page's main thread. It leaves out waiting, so it is steadier than `paint`.
