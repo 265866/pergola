@@ -43,6 +43,37 @@ describe("signing in", () => {
     expect(document.documentElement.outerHTML).not.toContain("not a secret");
   });
 
+  test("the last refusal goes when the next try begins", async () => {
+    let end: (error?: Error) => void = () => {};
+    const onSubmit = () =>
+      new Promise<void>((resolve, reject) => {
+        end = (error) => (error ? reject(error) : resolve());
+      });
+    const screenOf = (error?: string) => (
+      <SignInScreen
+        brand="Lookout"
+        title="Sign in"
+        fields={field}
+        onSubmit={onSubmit}
+        error={error}
+      />
+    );
+    const { rerender } = show(screenOf("You were signed out"));
+    expect(screen.getByRole("alert").textContent).toBe("You were signed out");
+    const button = screen.getByRole("button");
+    for (const why of ["Not this one", "Not that one"]) {
+      await userEvent.click(button);
+      expect(screen.queryByRole("alert")).toBeNull();
+      await act(async () => end(new Error(why)));
+      expect(screen.getByRole("alert").textContent).toBe(why);
+      expectFocus(screen.getByLabelText("Token"));
+    }
+    rerender(screenOf());
+    await userEvent.click(button);
+    await act(async () => end());
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
   test("names the window as the app says", () => {
     show(<SignInScreen brand="Lookout" title="Sign in" documentTitle="Lookout" fields={field} />);
     expect(document.title).toBe("Lookout");

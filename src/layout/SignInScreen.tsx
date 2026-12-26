@@ -68,7 +68,7 @@ export function SignInScreen({
   const form = useRef<HTMLFormElement>(null);
   const running = useRef(false);
   const [busy, setBusy] = useState(false);
-  const [failure, setFailure] = useState<{ message: string; attempt: number } | null>(null);
+  const [failure, setFailure] = useState<string | null>(null);
   const { name, mark } = toBrand(brand);
   const windowTitle = text(documentTitle ?? (title === name ? name : `${title} · ${name}`));
 
@@ -76,37 +76,33 @@ export function SignInScreen({
     document.title = windowTitle;
   }, [windowTitle]);
 
-  const attempt = failure?.attempt ?? 0;
   useEffect(() => {
-    if (attempt === 0) return;
+    if (failure === null) return;
     const field = form.current?.querySelector<HTMLElement>(FIRST_FIELD);
     field?.focus();
     if (field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement) field.select();
-  }, [attempt]);
+  }, [failure]);
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     if (running.current || waiting !== undefined) return;
     running.current = true;
     setBusy(true);
+    setFailure(null);
     try {
       await onSubmit?.();
-      setFailure(null);
     } catch (thrown) {
       const message = thrown instanceof Error ? thrown.message : String(thrown ?? "");
-      setFailure((last) => ({
-        message: message.trim() ? message : labels.signInFailed,
-        attempt: (last?.attempt ?? 0) + 1,
-      }));
+      setFailure(message.trim() ? message : labels.signInFailed);
     }
     running.current = false;
     setBusy(false);
   };
 
-  const problem = failure?.message ?? error;
+  // Gone during the next try, so the same words are announced again if it fails.
+  const problem = busy ? null : (failure ?? error);
   const alert = problem ? (
-    // A new element each time, so the same words are announced again.
-    <Callout key={attempt} tone="danger" announce="now">
+    <Callout tone="danger" announce="now">
       {text(problem)}
     </Callout>
   ) : null;
