@@ -1,4 +1,4 @@
-import { Cache, DEFAULT_TIMEOUT, elapsed } from "../hooks/pollEntry";
+import { Cache, DEFAULT_TIMEOUT, elapsed, TAB_BLUR } from "../hooks/pollEntry";
 import type { PollCache } from "../hooks/usePoll";
 
 /**
@@ -13,10 +13,12 @@ interface Message {
   data?: unknown;
 }
 
-/** A read of another tab, in moments of this one's clock. */
+/** A read of another tab. */
 interface Theirs {
+  /** Its name: the start by the clock of all tabs. */
+  id: number;
+  /** The start and the longest wait, by this tab's clock. */
   startedAt: number;
-  heardAt: number;
   until: number;
 }
 
@@ -68,27 +70,28 @@ export function shareTabs(cache: PollCache, name: string): () => void {
         say(key, startedAt);
       }
     },
-    hold(key, due) {
+    hold(key, due, cut) {
+      const one = theirs.get(key);
+      if (!one || one.startedAt <= cut) return due;
       // Not past the longest wait either when one tab after the other begins to read.
-      const until = Math.min(theirs.get(key)?.until ?? due, due + PATIENCE);
-      return Math.max(due, until);
+      return Math.max(due, Math.min(one.until, due + PATIENCE));
     },
   };
   channel.onmessage = ({ data: message }: MessageEvent<unknown>) => {
     if (!isMessage(message)) return;
-    const { key, startedAt, wait } = message;
+    const { key, startedAt: id, wait } = message;
     const now = elapsed();
+    // The clock of a tab stands still while the computer sleeps, so another tab's may be ahead.
+    const startedAt = Math.min(id - performance.timeOrigin, now) - TAB_BLUR;
     if (typeof wait === "number") {
-      theirs.set(key, { startedAt, heardAt: now, until: now + Math.min(wait, PATIENCE) });
+      theirs.set(key, { id, startedAt, until: now + Math.min(wait, PATIENCE) });
       return;
     }
     const one = theirs.get(key);
-    const isKnown = one?.startedAt === startedAt;
+    const isKnown = one?.id === id;
     if (isKnown) theirs.delete(key);
     if ("data" in message) {
-      // The clock of a tab stands still while the computer sleeps, so another tab's may be ahead.
-      const latest = isKnown ? one.heardAt : now;
-      cache.receive(key, message.data, Math.min(startedAt - performance.timeOrigin, latest));
+      cache.receive(key, message.data, isKnown ? one.startedAt : startedAt);
     }
     cache.released(key);
   };

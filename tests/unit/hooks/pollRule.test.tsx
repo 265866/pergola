@@ -68,14 +68,14 @@ describe("data from the app", () => {
     expect(result.current).toMatchObject({ data: "read", updatedAt: START + 1000 });
   });
 
-  test("from before a write shows, and is read at once", async () => {
+  test("from before a write does not show, and is read at once", async () => {
     const { reads, read, last } = server();
     const cache = createPollCache();
     await pass(1000);
     cache.invalidate("a");
     const saved = { data: "before the write", at: START + 500 };
     const { result } = poll({ read, cache, ...once, initial: saved });
-    expect(result.current).toMatchObject({ data: "before the write", refreshing: true });
+    expect(result.current).toMatchObject({ data: undefined, loading: true });
     expect(reads).toHaveLength(1);
     await last().answer("after");
     expect(result.current.data).toBe("after");

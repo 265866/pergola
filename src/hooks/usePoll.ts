@@ -1,10 +1,22 @@
-import { useContext, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import {
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useReducer,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { PergolaContext } from "../provider/context";
 import { useIsLayerOpen } from "../provider/layers";
 import {
   Cache,
   DEFAULT_TIMEOUT,
   EMPTY,
+  fromApp,
+  type Given,
+  NEVER,
   PollEntry,
   type PollState,
   type Reader,
@@ -92,38 +104,79 @@ export interface Poll<T> {
   invalidate: () => void;
 }
 
-/** What a part shows for its key, and what it keeps from the key before. */
-interface Place {
+/** What a part asks for. */
+interface Wish {
   key: string;
   cache: PollCache | undefined;
-  entry: PollEntry;
-  held: { data: unknown; updatedAt: number | null } | null;
-  epoch: number;
+  /** Not paused. A paused part shows only what it holds. */
+  isLive: boolean;
+  /** How often it has begun anew. */
+  turn: number;
 }
 
-const epochOf = (cache: PollCache | undefined) => (cache instanceof Cache ? cache.epoch : 0);
+/** Where a part reads, and what it showed itself when it came there. */
+interface Place extends Wish {
+  entry: PollEntry;
+  /** What the entry has must have begun after this: the last write before the part came here. */
+  cut: number;
+  held: PollState;
+  /** The key of the data it holds. */
+  heldKey: string;
+  /** The app's data it was offered last. It belongs to the key it came with. */
+  offered: { key: string; at: number } | null;
+}
 
-function placeAt(key: string, cache: PollCache | undefined, before: Place | null): Place {
-  const entry = cache instanceof Cache ? cache.entry(key) : new PollEntry();
-  const epoch = epochOf(cache);
-  let held: Place["held"] = null;
-  if (before && before.cache === cache) {
-    const last = before.entry.get();
-    if (last.has) held = last;
-    else if (before.epoch === epoch) held = before.held;
+/** What a paused part without a cache follows. */
+const NOTHING = { get: () => 0, subscribe: () => () => {} };
+
+/**
+ * What a part shows: the data of its key, or what it holds until that comes. What it holds was let in
+ * before, so only a sign-out takes it away.
+ */
+function view({ key, entry, isLive, cut, held, heldKey }: Place) {
+  const state = isLive ? entry.get() : EMPTY;
+  const hasLive = entry.shows(state.startedAt, cut);
+  const isNewer = heldKey === key && held.startedAt > state.startedAt;
+  const holds = entry.shows(held.startedAt, NEVER) && (!hasLive || isNewer);
+  const [tried, since] = isLive ? [state, cut] : [held, NEVER];
+  return {
+    shown: holds ? held : hasLive ? state : EMPTY,
+    from: holds ? heldKey : key,
+    tried: entry.shows(tried.triedAt, since) ? tried : EMPTY,
+  };
+}
+
+/** Puts a part at a key, with what it shows until now, or with what the cache has. */
+function placeAt(wish: Wish, before: Place | null, now: number): Place {
+  const { key, cache } = wish;
+  // Only what it showed itself in this turn is on its screen.
+  const last = before && before.cache === cache && before.turn === wish.turn ? before : null;
+  const isSame = last?.key === key;
+  let entry = isSame ? last.entry : new PollEntry();
+  if (cache instanceof Cache) entry = cache.entry(key);
+  let [held, heldKey] = [EMPTY, key];
+  if (last) {
+    const { shown, from, tried } = view(last);
+    const { error, checkedAt, triedAt } = isSame ? tried : EMPTY;
+    held = { ...shown, error, checkedAt, triedAt };
+    heldKey = from;
   }
-  return { key, cache, entry, held, epoch };
+  entry.stamp(now);
+  const state = entry.get();
+  const isNewer = heldKey !== key || state.startedAt > held.startedAt;
+  if (!isSame && isNewer && entry.shows(state.startedAt)) [held, heldKey] = [state, key];
+  return { ...wish, entry, cut: entry.cut, held, heldKey, offered: before?.offered ?? null };
 }
 
-/** What a part goes on showing while it is paused, whatever others with its key read. */
-interface Still {
-  entry: PollEntry;
-  get: () => PollState;
-}
-
-function stand(entry: PollEntry, cache: PollCache | undefined): Still {
-  const [state, epoch] = [entry.get(), epochOf(cache)];
-  return { entry, get: () => (epochOf(cache) === epoch ? state : EMPTY) };
+/** Lets a part hold the app's data, if that may be shown and is newer than what it shows. */
+function offer(place: Place, given: Given): Place {
+  const { key, entry } = place;
+  const { shown, from } = view(place);
+  const isOlder =
+    given.startedAt <= shown.startedAt || given.updatedAt <= (shown.updatedAt ?? NEVER);
+  if (!entry.shows(given.startedAt) || (from === key && isOlder)) return place;
+  const { updatedAt: checkedAt, startedAt: triedAt } = given;
+  return { ...place, held: { ...EMPTY, ...given, has: true, checkedAt, triedAt }, heldKey: key };
 }
 
 /**
@@ -142,31 +195,28 @@ export function usePoll<T>(options: PollOptions<T>): Poll<T> {
   const { clock, labels } = useContext(PergolaContext);
   const paused = useIsLayerOpen(pauseWhenLayerOpen);
 
-  const [kept, setPlace] = useState(() => placeAt(key, cache, null));
+  const isLive = read !== null;
+  const [turn, beginAnew] = useReducer((count: number) => count + 1, 0);
+  const wish = { key, cache, isLive, turn };
+  const [kept, setPlace] = useState(() => placeAt(wish, null, clock.get()));
   let place = kept;
-  if (place.key !== key || place.cache !== cache) {
-    place = placeAt(key, cache, place);
+  if (key !== kept.key || cache !== kept.cache || isLive !== kept.isLive || turn !== kept.turn) {
+    place = placeAt(wish, kept, clock.get());
+  }
+  if (initial && !Object.is(initial.at, place.offered?.at)) {
+    place = { ...place, offered: { key, at: initial.at } };
+  }
+  const given = place.offered?.key === key ? initial : undefined;
+  if (place !== kept) {
+    if (given) place = offer(place, fromApp(given.data, given.at, clock.exact()));
     setPlace(place);
   }
   const { entry } = place;
 
-  // `initial` belongs to the key it came with, and an app may go on passing it after a change.
-  const [seeded, setSeeded] = useState({ key, at: initial?.at });
-  let seed = seeded;
-  if (initial && !Object.is(initial.at, seed.at)) {
-    seed = { key, at: initial.at };
-    setSeeded(seed);
-  }
-  const given = initial && seed.key === key ? initial : undefined;
-
   entry.stamp(clock.get());
-  const [before, setStill] = useState<Still | null>(null);
-  let still = before;
-  if (read !== null) still = null;
-  else if (still?.entry !== entry) still = stand(entry, cache);
-  if (still !== before) setStill(still);
-  const { get } = still ?? entry;
-  const state = useSyncExternalStore(entry.subscribe, get, get);
+  let store: { get: () => unknown; subscribe: PollEntry["subscribe"] } = entry;
+  if (!isLive) store = cache instanceof Cache ? cache : NOTHING;
+  useSyncExternalStore(store.subscribe, store.get, store.get);
 
   const [reader] = useState<Reader>(() => ({
     read: null,
@@ -191,34 +241,46 @@ export function usePoll<T>(options: PollOptions<T>): Poll<T> {
   });
   // biome-ignore lint/correctness/useExhaustiveDependencies: the same moment is the same data.
   useEffect(() => {
-    if (given && entry.seed(given.data, given.at, clock.exact()) && read === null) {
-      setStill(stand(entry, cache));
-    }
-  }, [entry, given?.at]);
+    if (given && isLive) entry.seed(fromApp(given.data, given.at, clock.exact()));
+  }, [entry, given?.at, isLive]);
+
+  // React may hide a part and take away its effects. When they come back, before anything is painted, the
+  // part shows what a new one would, because it did not hear of writes and sign-outs meanwhile.
+  const wasAway = useRef(false);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only when the part returns.
+  useLayoutEffect(() => {
+    if (wasAway.current && cache) beginAnew();
+    return () => {
+      wasAway.current = true;
+    };
+  }, []);
   useEffect(() => {
-    if (!(cache instanceof Cache) || cache.adopt(key, entry)) return entry.join(reader);
-    setPlace((now) => placeAt(key, cache, now));
-    return;
+    if (!(cache instanceof Cache) || cache.entry(key) === entry) return entry.join(reader);
+    // It was forgotten since it was drawn.
+    beginAnew();
+    return undefined;
   }, [entry, reader, cache, key]);
 
   const actions = useMemo(
-    () => ({ reload: () => entry.reload(reader), invalidate: () => entry.invalidate() }),
-    [entry, reader],
+    () => ({
+      reload: () => entry.reload(reader),
+      // By the key, because the cache may have forgotten this entry.
+      invalidate: () => (cache instanceof Cache ? cache.invalidate(key) : entry.invalidate()),
+    }),
+    [entry, reader, cache, key],
   );
 
-  const cleared = place.epoch !== epochOf(cache);
-  let shown: Place["held"] = cleared ? null : place.held;
-  if (state.has) shown = state;
-  else if (given && !cleared) shown = { data: given.data, updatedAt: given.at };
-  const untried = !state.has && state.checkedAt === null && !given;
-  const running = read !== null && (state.running || untried);
+  const { shown, from, tried } = view(place);
+  // Nothing of this key, and no failure: it is asked for, or will be in a moment.
+  const isMissing = (!shown.has || from !== key) && tried.error === null;
+  const running = isLive && (entry.get().running || isMissing);
   return {
-    data: shown?.data as T | undefined,
-    error: state.error,
-    loading: running && shown === null,
-    refreshing: running && shown !== null,
-    updatedAt: shown?.updatedAt ?? null,
-    checkedAt: state.checkedAt ?? shown?.updatedAt ?? null,
+    data: shown.data as T | undefined,
+    error: tried.error,
+    loading: running && !shown.has,
+    refreshing: running && shown.has,
+    updatedAt: shown.updatedAt,
+    checkedAt: tried.checkedAt ?? shown.updatedAt,
     ...actions,
   };
 }
