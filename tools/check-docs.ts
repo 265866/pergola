@@ -400,7 +400,8 @@ ${take("tsx", "startTransition(")}`,
   equal(await page.evaluate(() => (window as { ran?: string[] }).ran), ["react", "app"], "Turns");
   await visit("/dates");
   await page.waitForFunction(() => (window as { made?: number }).made === 1);
-  // Under the strict policy that is meant, with the files that were written.
+  // Under the strict policy that is meant, with the files that were written, and an app that does not load.
+  answers.delete("/assets/app.js");
   const refused: string[] = [];
   page.on("console", (message) => {
     if (/script-src/.test(message.text())) refused.push(message.text());

@@ -19,7 +19,8 @@ export function alike(a: unknown, b: unknown, depth = 0): boolean {
   if (!isElement && names.length !== Object.keys(was).length) return false;
   return names.every((name) => {
     // Each has to be there on both sides. What is missing reads the same as what holds nothing.
-    const [old, now] = [was, is].map((one) => Object.getOwnPropertyDescriptor(one, name));
+    const old = Object.getOwnPropertyDescriptor(was, name);
+    const now = Object.getOwnPropertyDescriptor(is, name);
     return !!old && !!now && !old.get && !now.get && alike(old.value, now.value, depth + 1);
   });
 }
