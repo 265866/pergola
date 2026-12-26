@@ -12,6 +12,7 @@ export const LAYOUT_LABELS = {
   refreshing: "Refreshing",
   refreshFailed: "Could not refresh",
   breadcrumbs: "Breadcrumbs",
+  copyPath: "Copy path",
   theme: "Theme",
   themeDark: "Dark",
   themeLight: "Light",
