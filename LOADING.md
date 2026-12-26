@@ -101,6 +101,7 @@ const { html, hashes } = await drawPage({
 - The security policy needs both hashes: `script-src 'self' <hashes.script>; style-src 'self'
   <hashes.style>`. For `style-src 'self'` alone, give `stylesheets: ["/assets/app.css"]` in place of `css`.
   The first paint then waits for one more request.
+- Until the script has come, a form in the page sends nothing, so an early Enter does not load another page.
 - The page has no `style` attribute. A short script sets those styles before the first paint. React's
   development build compares the attribute's text and warns once. The production build does not.
 - Everyone gets the same page. Never draw a person's name or data into it.

@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { join } from "node:path";
 import type { Browser } from "playwright-core";
+import { createElement } from "react";
 import { renderToString } from "react-dom/server";
 import { drawPage, strictMarkup } from "../../page";
 import { app } from "../fixtures/drawn/app";
@@ -156,6 +157,44 @@ test("styles with the line ends of Windows still have the hash that the browser 
     );
     await page.goto(new URL("/lines", server.url).href);
     expect(await page.locator("p").evaluate((one) => getComputedStyle(one).fontSize)).toBe("45px");
+    await page.close();
+  }
+});
+
+test("a form that is sent before the script has come waits for it, and works after", async () => {
+  const form = createElement(
+    "form",
+    { action: "/sent" },
+    createElement("input", { "aria-label": "Name" }),
+  );
+  const { html, hashes } = await drawPage({ app: form, title: "a", scripts: ["/late.js"] });
+  for (const policy of ["form-action 'none'; ", ""]) {
+    const page = await browser.newPage();
+    let send = () => {};
+    const wanted = new Promise<void>((resolve) => {
+      send = resolve;
+    });
+    await page.route("**/*", async (route) => {
+      if (!route.request().url().endsWith("/late.js")) {
+        return route.fulfill({
+          contentType: "text/html",
+          headers: { "content-security-policy": `${policy}script-src 'self' ${hashes.script}` },
+          body: html,
+        });
+      }
+      await wanted;
+      return route.fulfill({ contentType: "text/javascript", body: "window.started = true;" });
+    });
+    await page.goto(new URL("/early", server.url).href, { waitUntil: "commit" });
+    await page.getByLabel("Name").press("Enter");
+    send();
+    await page.waitForFunction(() => "started" in window);
+    expect(new URL(page.url()).pathname).toBe("/early");
+    // Without an app that answers for the form, the browser sends it again as usual.
+    if (policy === "") {
+      await page.getByLabel("Name").press("Enter");
+      await page.waitForURL("**/sent?");
+    }
     await page.close();
   }
 });

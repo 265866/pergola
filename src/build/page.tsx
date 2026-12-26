@@ -47,6 +47,14 @@ const SET_STYLES =
 /** Written down, because a server may run in an engine that cannot work it out. A test does. */
 const SET_STYLES_HASH = "'sha256-DkWVatrAhliPl5f66oaZw+osm8TB5dv4C73YvSCpL4g='";
 
+/**
+ * A form that is sent before the app's script has come would load another page, or under a policy of
+ * `form-action 'none'` leave this one dead. Module scripts have run once this event comes, and from then on the
+ * app answers for its forms.
+ */
+const HOLD_FORMS =
+  '{const f=e=>e.preventDefault();addEventListener("submit",f);addEventListener("DOMContentLoaded",()=>removeEventListener("submit",f))}';
+
 export interface StrictMarkup {
   /** The markup without a `style` attribute. */
   markup: string;
@@ -116,8 +124,8 @@ export async function drawPage(options: PageOptions): Promise<DrawnPage> {
       `Addresses in the styles have to start with a slash, and "${relative}" does not`,
     );
   }
-  const script = themeScript(theme);
   const { markup, script: setStyles, hash } = strictMarkup(renderToString(app));
+  const script = themeScript(theme) + (markup.includes("<form") ? HOLD_FORMS : "");
   const [first, ...rest] = scripts.map(escaped);
   const lines = [
     `<!doctype html>`,

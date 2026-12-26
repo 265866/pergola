@@ -35,3 +35,17 @@ describe("addresses in the styles of a drawn page", () => {
     expect(page(`a { background: ${address} }`)).rejects.toThrow(`"${named}"`);
   });
 });
+
+test("only a page with a form holds back what is sent too early", async () => {
+  const options = { title: "Hi", scripts: [], css: "" };
+  const plain = await drawPage({ ...options, app: <p>Hi</p> });
+  const form = await drawPage({ ...options, app: <form /> });
+  expect(plain.html).not.toContain('"submit"');
+  expect(form.html).toContain('"submit"');
+  const scripts = [...form.html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(
+    ([, text = ""]) => text,
+  );
+  expect(
+    scripts.map((text) => `'sha256-${createHash("sha256").update(text).digest("base64")}'`),
+  ).toEqual([form.hashes.script]);
+});
