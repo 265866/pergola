@@ -7,13 +7,19 @@ import { type Counts, count } from "./count";
  * the numbers.
  */
 
-/** Script and styles of a page that is built with Bun and with Vite. A build may be 1% larger. */
+/**
+ * Script and styles of a page that is built with Bun and with Vite. A build may be 1% larger.
+ *
+ * The scripts of `overview` and `everything` grew by about 1,000 and 1,300 bytes before 0.1.0. An open popup
+ * now follows a control that moves, hands focus back to one that is there, and leaves the page alone where
+ * it scrolls by its body. A poll decides which of several answers is the newest, across tabs too.
+ */
 const BYTES = {
   button: { bun: 59_978, vite: 60_953, trimmed: 2_772 },
   frame: { bun: 74_510, vite: 73_549, trimmed: 7_796 },
-  overview: { bun: 87_705, vite: 86_263, trimmed: 13_815 },
+  overview: { bun: 88_767, vite: 87_227, trimmed: 13_815 },
   form: { bun: 79_977, vite: 78_640, trimmed: 9_395 },
-  everything: { bun: 109_914, vite: 107_663, trimmed: 18_775 },
+  everything: { bun: 111_169, vite: 108_964, trimmed: 18_775 },
 } as const;
 /** `styles.css`, which is the same for every page. */
 const STYLES = { bun: 18_828, vite: 18_036 } as const;
@@ -36,7 +42,8 @@ const WORK: Record<string, Record<string, number>> = {
   // 70 rows and a poll every 30 seconds.
   "hour-hidden": { wakeups: 0, polls: 0, rendered: 0, domWrites: 0 },
   "hour-visible": { wakeups: 3_246, polls: 120, rendered: 14_885, domWrites: 9_125 },
-  menu: { rendered: 19, commits: 1, domWrites: 9, styles: 5, layouts: 3, calls: 4_234 },
+  // 67 more calls than at first: the popup watches where its control is, and remembers whom to give focus.
+  menu: { rendered: 19, commits: 1, domWrites: 9, styles: 5, layouts: 3, calls: 4_301 },
 };
 
 /** The most that each number may be. */
