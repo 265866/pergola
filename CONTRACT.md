@@ -691,18 +691,29 @@ Shades are worked out on the root, so setting `--pg-page` on an element lower do
 
 ## E. Hooks, formatting and time
 
-### usePoll
+### usePoll (built)
 
 - One read at a time per key. The next starts `every` after the last one ends. A reload during a read
   queues one more. A newer answer is never replaced by an older one. `invalidate` drops reads that began
   before it. A failure keeps `data` and sets `error`. `updatedAt` moves only on success, `checkedAt` on
   every try. A timeout aborts and counts as a failure.
-- Hidden tabs pause and read at once on return. A new `key` keeps the old data until the new arrives, or
-  shows what the cache has. Nothing is set after it unmounts.
+- Hidden tabs pause and read at once on return. A read from before the tab was hidden is replaced then,
+  because the browser may have frozen it. The first read runs in a hidden tab too. A poll that reads
+  once, or whose `every` now says null, does not wake.
+- A new `key` keeps the old data until the new arrives, or shows what the cache has. Nothing is set after
+  it unmounts. Its read is aborted, and a `reload()` that was waiting resolves.
+- `read={null}` drops a running read and keeps the screen. `reload()` does nothing then.
+- `loading` is also true while trying again after a first read that failed. `error` stays until it works.
+- After a failure the wait is at least a second, whatever `every` says.
+- `reload()` and `invalidate()` always read at once, also in a hidden tab or under an open dialog.
+- **Cache:** parts with the same key share one read, at the shortest `every` among them. A part that
+  appears reads again only when the data is older than its `every`, or than 10 seconds without one, or
+  when it was invalidated or had failed. The hundred keys used last are kept.
+- `initial` belongs to the key it came with. A new `at` brings newer data from the app.
 - Writes are the app's own, and never time out here.
 - **Settled:** a push from a server calls `reload`. Paging stays in the app for now.
 
-### useClipboard
+### useClipboard (built)
 
 - Uses the clipboard API where there is one, and the copy event on plain HTTP or after a refusal. Where
   the event needs something selected, it selects a hidden mark inside the open dialog. A promise starts
@@ -724,7 +735,7 @@ Shades are worked out on the root, so setting `--pg-page` on an element lower do
 - `themeScript()` or `theme-init.js` does the same before the first paint. An app that also keeps a
   cookie or a class uses `onChange`.
 
-### useUnsavedGuard
+### useUnsavedGuard (built)
 
 - Any number may be dirty. `confirmLeave()` asks once for all of them and resolves to true at once when
   there are none. `allowLeave()` lets exactly the next one pass. Closing the tab asks with the browser's
@@ -735,7 +746,7 @@ Shades are worked out on the root, so setting `--pg-page` on an element lower do
 - `hasUnsaved("close")` also counts drafts that survive moving between pages, such as before a reload.
 - **Settled:** the router stays in the app. It awaits `confirmLeave()` before each move.
 
-### useShortcuts
+### useShortcuts (built)
 
 - Off in text fields, in editors, while composing, inside `data-pg-keys="own"`, and under a layer,
   unless a shortcut says otherwise. Single letters ignore keys held with Control, Command or Alt. The
@@ -749,7 +760,7 @@ Shades are worked out on the root, so setting `--pg-page` on an element lower do
 - When two parts claim a key, the one drawn later gets it. A page inside a shell counts as later. The
   list leaves out a shortcut whose every key is taken.
 
-### format helpers
+### format helpers (built)
 
 - Pure. `now` and settings come in as arguments. `useFormat()` gives them the provider's.
 - Unknown, unreadable and not-a-number values print a dash, never 0. Negative ones get a true minus sign.
@@ -767,7 +778,7 @@ Shades are worked out on the root, so setting `--pg-page` on an element lower do
 - **Settled:** one byte rule and one percent rule per app. Phone numbers, addresses and token amounts
   stay in the apps.
 
-### RelativeTime
+### RelativeTime (built)
 
 - A `<time datetime>` with the full date and zone in its tooltip. Past and future. Seconds in the first
   minute, then once every 30 seconds. After `dateAfter`, past or future, it is a date.
@@ -777,7 +788,7 @@ Shades are worked out on the root, so setting `--pg-page` on an element lower do
 - Not a live region.
 - **Classes:** `pg-time`.
 
-### UpdatedAgo
+### UpdatedAgo (built)
 
 - **States:** fresh, failed (red, and still says how old), nothing loaded, compact, hidden until old.
 - Keeps its widest width, so nothing beside it moves. Never negative. Not a live region. The error is in
@@ -787,7 +798,7 @@ Shades are worked out on the root, so setting `--pg-page` on an element lower do
 - The spare width is at the end. A parent with `text-align: end` moves it to the start.
 - **Classes:** `pg-updated`, `-text`, `-shown`, `-interval`. `data-state` is `fresh`, `failed` or `none`.
 
-### Countdown
+### Countdown (built)
 
 - **States:** running, warning, danger, over; a verdict from the app.
 - `role="timer"`, named by `label`, silent as it ticks. With `status` its text takes the place of the

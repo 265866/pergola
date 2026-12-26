@@ -191,3 +191,11 @@ test("closing the tab asks only while something is unsaved", async () => {
   await page.reload();
   expect(asked).toHaveLength(1);
 });
+
+test("two parts share each read", async () => {
+  const { page, problems } = await open({ part: "usePoll" });
+  await page.getByText("Answer 1 here and 1 there, after 1 read.").waitFor();
+  await page.getByRole("button", { name: "Read again" }).click();
+  await page.getByText("Answer 2 here and 2 there, after 2 reads.").waitFor();
+  expect(problems).toEqual([]);
+});

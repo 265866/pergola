@@ -1,4 +1,7 @@
-import { notBuilt } from "../lib/stub";
+import { useContext, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { PergolaContext } from "../provider/context";
+import { useIsLayerOpen } from "../provider/layers";
+import { Cache, DEFAULT_TIMEOUT, PollEntry, type Reader } from "./pollEntry";
 
 /** What a read gets to work with. */
 export interface PollContext {
@@ -6,30 +9,45 @@ export interface PollContext {
   signal: AbortSignal;
 }
 
-/** Holds results by key, so two parts share one read and Back shows the last data at once. */
+/**
+ * Holds results by key, so two parts share one read and Back shows the last data at once. A part that
+ * appears reads again only when the result is older than its `every`, or than 10 seconds without one.
+ * The hundred used last are kept.
+ */
 export interface PollCache {
-  /** Marks results that started before now as out of date, after a write. Null means every key. */
+  /**
+   * Marks results that started before now as out of date, after a write, and reads them again where
+   * they are on screen. Null means every key.
+   */
   invalidate(key: string | null): void;
   /** Reads ahead, such as when the pointer is over a link. */
   prefetch<T>(key: string, read: (context: PollContext) => Promise<T>): void;
+  /** Forgets everything, such as when the person signs out. What is on screen is read again. */
   clear(): void;
 }
 
 export interface PollOptions<T> {
   /** Names the data. Changing it reads again and keeps showing the old data until then. */
   key: string;
-  /** The app's own request. Throw to report a failure. Null pauses, and keeps what is on screen. */
+  /**
+   * The app's own request. Throw to report a failure. Null pauses, drops a read that is running, and
+   * keeps what is on screen.
+   */
   read: ((context: PollContext) => Promise<T>) | null;
   /**
    * Milliseconds from the end of one read to the start of the next. Null reads once. A function
-   * decides from the last data, such as faster while a job runs.
+   * decides from the last data, such as faster while a job runs. After a failure it is at least a
+   * second.
    */
   every: number | null | ((data: T | undefined) => number | null);
   /** Data that is already here, such as from the server's HTML. */
   initial?: { data: T; at: number } | undefined;
   /** Gives up on a read after this long, in milliseconds. Defaults to 20000. */
   timeout?: number | undefined;
-  /** Stops while the tab is hidden, and reads at once when it returns. Defaults to true. */
+  /**
+   * Stops while the tab is hidden, and reads at once when it returns. The first read does not wait
+   * for that. Defaults to true.
+   */
   pauseWhenHidden?: boolean | undefined;
   /** Stops while a dialog or menu is open. Defaults to false. */
   pauseWhenLayerOpen?: boolean | undefined;
@@ -52,10 +70,36 @@ export interface Poll<T> {
   updatedAt: number | null;
   /** When the last try ended, whether it worked or not. */
   checkedAt: number | null;
-  /** Reads now. Resolves once that read ends, and rejects if it failed. */
+  /**
+   * Reads now, or once more after the read that is running. Resolves once that read ends, and rejects
+   * if it failed. While `read` is null it does nothing. The promise may be ignored.
+   */
   reload: () => Promise<void>;
   /** Drops any read that started before now, because a write has changed the data, then reads. */
   invalidate: () => void;
+}
+
+/** What a part shows for its key, and what it keeps from the key before. */
+interface Place {
+  key: string;
+  cache: PollCache | undefined;
+  entry: PollEntry;
+  held: { data: unknown; updatedAt: number | null } | null;
+  epoch: number;
+}
+
+const epochOf = (cache: PollCache | undefined) => (cache instanceof Cache ? cache.epoch : 0);
+
+function placeAt(key: string, cache: PollCache | undefined, before: Place | null): Place {
+  const entry = cache instanceof Cache ? cache.entry(key) : new PollEntry();
+  const epoch = epochOf(cache);
+  let held: Place["held"] = null;
+  if (before && before.cache === cache) {
+    const last = before.entry.get();
+    if (last.has) held = last;
+    else if (before.epoch === epoch) held = before.held;
+  }
+  return { key, cache, entry, held, epoch };
 }
 
 /**
@@ -63,9 +107,81 @@ export interface Poll<T> {
  * newer one, and the last good data stays through a failure. It never fetches by itself.
  */
 export function usePoll<T>(options: PollOptions<T>): Poll<T> {
-  return notBuilt("usePoll", options);
+  const { key, read, every, initial, cache } = options;
+  const { timeout = DEFAULT_TIMEOUT, pauseWhenHidden = true } = options;
+  const { pauseWhenLayerOpen = false, onFocus = false } = options;
+  const { clock, labels } = useContext(PergolaContext);
+  const layerOpen = useIsLayerOpen();
+
+  const [kept, setPlace] = useState(() => placeAt(key, cache, null));
+  let place = kept;
+  if (place.key !== key || place.cache !== cache) {
+    place = placeAt(key, cache, place);
+    setPlace(place);
+  }
+  const { entry } = place;
+
+  // `initial` belongs to the key it came with, and an app may go on passing it after a change.
+  const [seeded, setSeeded] = useState({ key, at: initial?.at });
+  let seed = seeded;
+  if (initial && !Object.is(initial.at, seed.at)) {
+    seed = { key, at: initial.at };
+    setSeeded(seed);
+  }
+  const given = initial && seed.key === key ? initial : undefined;
+
+  entry.stamp(clock.get());
+  const state = useSyncExternalStore(entry.subscribe, entry.get, entry.get);
+
+  const [reader] = useState<Reader>(() => ({
+    read: null,
+    every: null,
+    timeout,
+    pauseWhenHidden,
+    onFocus,
+    paused: false,
+    now: clock.get,
+    noAnswer: labels.noAnswer,
+  }));
+  useEffect(() => {
+    reader.read = read;
+    reader.every = typeof every === "function" ? (data) => every(data as T | undefined) : every;
+    reader.timeout = timeout;
+    reader.pauseWhenHidden = pauseWhenHidden;
+    reader.onFocus = onFocus;
+    reader.paused = pauseWhenLayerOpen && layerOpen;
+    reader.now = clock.get;
+    reader.noAnswer = labels.noAnswer;
+    entry.changed();
+  });
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the same moment is the same data.
+  useEffect(() => {
+    if (given) entry.seed(given.data, given.at, clock.get());
+  }, [entry, given?.at]);
+  useEffect(() => entry.join(reader), [entry, reader]);
+
+  const actions = useMemo(
+    () => ({ reload: () => entry.reload(), invalidate: () => entry.invalidate() }),
+    [entry],
+  );
+
+  const cleared = place.epoch !== epochOf(cache);
+  let shown: Place["held"] = cleared ? null : place.held;
+  if (state.has) shown = state;
+  else if (given && !cleared) shown = { data: given.data, updatedAt: given.at };
+  const untried = !state.has && state.checkedAt === null && !given;
+  const running = state.running || (untried && read !== null);
+  return {
+    data: shown?.data as T | undefined,
+    error: state.error,
+    loading: running && shown === null,
+    refreshing: running && shown !== null,
+    updatedAt: shown?.updatedAt ?? null,
+    checkedAt: state.checkedAt ?? shown?.updatedAt ?? null,
+    ...actions,
+  };
 }
 
 export function createPollCache(): PollCache {
-  return notBuilt("createPollCache");
+  return new Cache();
 }

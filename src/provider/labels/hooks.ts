@@ -5,6 +5,7 @@ export const HOOK_LABELS = {
   notLoaded: "Not loaded",
   updateFailed: "refresh failed",
   expired: "Expired",
+  noAnswer: (seconds: number) => `No answer after ${seconds} s`,
   leaveTitle: "Leave without saving?",
   /** Gets what each form would lose, or nothing when one of them does not say. */
   leaveBody: (what: readonly string[]) => {

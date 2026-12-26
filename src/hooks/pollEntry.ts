@@ -1,0 +1,366 @@
+import type { PollCache, PollContext } from "./usePoll";
+
+type Read = (context: PollContext) => Promise<unknown>;
+
+export interface PollState {
+  /** Whether anything was ever read. The data itself may be undefined. */
+  has: boolean;
+  data: unknown;
+  error: Error | null;
+  /** Null with data only for a read ahead that no part has shown yet. */
+  updatedAt: number | null;
+  checkedAt: number | null;
+  running: boolean;
+}
+
+/** One mounted `usePoll`, with what it asked for last. */
+export interface Reader {
+  read: Read | null;
+  every: number | null | ((data: unknown) => number | null);
+  timeout: number;
+  pauseWhenHidden: boolean;
+  onFocus: boolean;
+  /** Waiting for a dialog or menu to close. */
+  paused: boolean;
+  now: () => number;
+  /** Words for a read that took too long. */
+  noAnswer: (seconds: number) => string;
+}
+
+interface Waiter {
+  resolve: () => void;
+  reject: (error: Error) => void;
+}
+
+interface Run {
+  controller: AbortController;
+  startedAt: number;
+  waiters: Waiter[];
+  timer: ReturnType<typeof setTimeout> | undefined;
+}
+
+export const DEFAULT_TIMEOUT = 20_000;
+/** How long a result with no interval of its own is good enough for a part that appears. */
+const FRESH = 10_000;
+/** A failure that comes at once must not be tried again at once, whatever the interval. */
+const AFTER_FAILURE = 1000;
+/** `setTimeout` runs at once for anything longer. */
+const LONGEST = 2 ** 31 - 1;
+const KEPT = 100;
+
+const EMPTY: PollState = {
+  has: false,
+  data: undefined,
+  error: null,
+  updatedAt: null,
+  checkedAt: null,
+  running: false,
+};
+
+/** Runs on while the clock on the wall is set, so an interval keeps its length. */
+const elapsed = () => performance.now();
+
+/** The data of one key, and the only place that reads it. */
+export class PollEntry {
+  private state = EMPTY;
+  private readonly listeners = new Set<() => void>();
+  private readonly readers = new Set<Reader>();
+  private run: Run | null = null;
+  /** Reloads asked for during a read. They share the next one. */
+  private queued: Waiter[] | null = null;
+  private timer: ReturnType<typeof setTimeout> | undefined;
+  private endedAt: number | null = null;
+  private hiddenAt: number | null = null;
+  /** The data is out of date, or a read that was wanted never ended. The next reader reads at once. */
+  private stale = false;
+  /** The data came from the app and not from a read. It is not read again without an interval. */
+  private seeded = false;
+
+  readonly get = (): PollState => this.state;
+
+  readonly subscribe = (listener: () => void): (() => void) => {
+    this.listeners.add(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
+  };
+
+  /** Nobody uses it, so a cache may forget it. */
+  get idle(): boolean {
+    return this.readers.size === 0 && this.run === null;
+  }
+
+  join(reader: Reader): () => void {
+    if (this.readers.size === 0) {
+      document.addEventListener("visibilitychange", this.onVisibility);
+      window.addEventListener("focus", this.onFocus);
+      this.hiddenAt = null;
+      // Coming back to a page: an old failure, or old data that nothing would refresh.
+      const old = !this.seeded && this.endedAt !== null && elapsed() - this.endedAt >= FRESH;
+      if (this.state.error || (old && this.wait(reader) === null)) this.stale = true;
+    }
+    this.readers.add(reader);
+    this.schedule();
+    return () => {
+      this.readers.delete(reader);
+      if (this.readers.size > 0) {
+        this.changed();
+        return;
+      }
+      clearTimeout(this.timer);
+      document.removeEventListener("visibilitychange", this.onVisibility);
+      window.removeEventListener("focus", this.onFocus);
+      // Another part may take over in the same update, and then the read goes on.
+      queueMicrotask(() => {
+        if (this.readers.size > 0) return;
+        this.seeded = false;
+        this.stop();
+      });
+    };
+  }
+
+  /** Call it after a reader asked for something else. */
+  changed(): void {
+    if (this.readers.size === 0) return;
+    if (this.run && !this.pick()) this.stop();
+    this.schedule();
+  }
+
+  /** Takes data the app already has. */
+  seed(data: unknown, at: number, now: number): void {
+    if (this.state.has && this.state.updatedAt !== null && at <= this.state.updatedAt) return;
+    this.endedAt = elapsed() - Math.max(0, now - at);
+    this.stale = false;
+    this.seeded = true;
+    this.set({ has: true, data, error: null, updatedAt: at, checkedAt: at });
+  }
+
+  /** Dates a read ahead by the clock of the part that first shows it. */
+  stamp(now: number): void {
+    if (!this.state.has || this.state.updatedAt !== null || this.endedAt === null) return;
+    const at = now - (elapsed() - this.endedAt);
+    this.state = { ...this.state, updatedAt: at, checkedAt: at };
+  }
+
+  reload(): Promise<void> {
+    if (!this.pick()) return Promise.resolve();
+    const promise = new Promise<void>((resolve, reject) => {
+      const waiter = { resolve, reject };
+      if (this.run) this.queued = [...(this.queued ?? []), waiter];
+      else this.start([waiter]);
+    });
+    // The state already holds the error, so a caller may ignore the promise.
+    promise.catch(() => {});
+    return promise;
+  }
+
+  invalidate(): void {
+    this.stale = true;
+    const waiters = this.drop();
+    if (this.pick()) this.start(waiters);
+    else settle(waiters);
+  }
+
+  prefetch(read: Read): void {
+    const fresh = this.endedAt !== null && elapsed() - this.endedAt < FRESH;
+    if (!this.idle || (this.state.has && fresh && !this.stale)) return;
+    this.begin(read, DEFAULT_TIMEOUT, []);
+  }
+
+  /** Forgets everything, and reads again for whoever is still here. */
+  reset(): void {
+    const waiters = this.drop();
+    this.endedAt = null;
+    this.stale = false;
+    this.set(EMPTY);
+    if (this.pick()) this.start(waiters);
+    else settle(waiters);
+  }
+
+  private set(change: Partial<PollState>): void {
+    this.state = { ...this.state, ...change };
+    for (const listener of [...this.listeners]) listener();
+  }
+
+  /** The reader whose function runs. All of them read the same thing, so the newest will do. */
+  private pick(): (Reader & { read: Read }) | undefined {
+    return [...this.readers]
+      .reverse()
+      .find((reader): reader is Reader & { read: Read } => reader.read !== null);
+  }
+
+  private wait({ every }: Reader): number | null {
+    const wait = typeof every === "function" ? every(this.state.data) : every;
+    return wait !== null && wait >= 0 ? wait : null;
+  }
+
+  private polls(reader: Reader): boolean {
+    const hidden = reader.pauseWhenHidden && document.hidden;
+    return reader.read !== null && !reader.paused && !hidden;
+  }
+
+  private due(reader: Reader): number {
+    if (reader.read === null) return Number.POSITIVE_INFINITY;
+    if (this.stale || this.endedAt === null) return Number.NEGATIVE_INFINITY;
+    const wait = this.polls(reader) ? this.wait(reader) : null;
+    if (wait === null) return Number.POSITIVE_INFINITY;
+    return this.endedAt + (this.state.error ? Math.max(wait, AFTER_FAILURE) : wait);
+  }
+
+  private readonly schedule = (): void => {
+    clearTimeout(this.timer);
+    if (this.run) return;
+    const left = Math.min(...[...this.readers].map((reader) => this.due(reader))) - elapsed();
+    if (left <= 0) this.start([]);
+    else if (left < Number.POSITIVE_INFINITY) {
+      this.timer = setTimeout(this.schedule, Math.min(Math.ceil(left), LONGEST));
+    }
+  };
+
+  private start(waiters: Waiter[]): void {
+    const reader = this.pick();
+    if (reader) this.begin(reader.read, reader.timeout, waiters);
+    else settle(waiters);
+  }
+
+  private begin(read: Read, timeout: number, waiters: Waiter[]): void {
+    clearTimeout(this.timer);
+    const run: Run = {
+      controller: new AbortController(),
+      startedAt: elapsed(),
+      waiters,
+      timer: undefined,
+    };
+    this.run = run;
+    this.stale = false;
+    if (timeout <= LONGEST) {
+      run.timer = setTimeout(() => {
+        const words = [...this.readers].pop()?.noAnswer(timeout / 1000);
+        const error = new Error(words);
+        error.name = "TimeoutError";
+        this.end(run, { error });
+        run.controller.abort(error);
+      }, timeout);
+    }
+    this.set({ running: true });
+    // Async, so a function that throws before its first await is a failed read too.
+    const answer = (async () => read({ signal: run.controller.signal }))();
+    answer.then(
+      (data) => this.end(run, { data }),
+      (error: unknown) =>
+        this.end(run, { error: error instanceof Error ? error : new Error(String(error)) }),
+    );
+  }
+
+  private end(run: Run, result: { data: unknown } | { error: Error }): void {
+    // Timed out, or replaced by a newer read.
+    if (this.run !== run) return;
+    clearTimeout(run.timer);
+    this.run = null;
+    const reader = [...this.readers].pop();
+    const now = reader ? reader.now() : null;
+    if ("data" in result) {
+      this.endedAt = elapsed();
+      const { data } = result;
+      this.set({ has: true, data, error: null, updatedAt: now, checkedAt: now, running: false });
+      settle(run.waiters);
+    } else if (reader) {
+      this.endedAt = elapsed();
+      this.set({ error: result.error, checkedAt: now, running: false });
+      for (const waiter of run.waiters) waiter.reject(result.error);
+    } else {
+      // A read ahead that failed is forgotten. The part that needs it will ask itself.
+      this.stale = true;
+      this.set({ running: false });
+    }
+    const next = this.queued;
+    this.queued = null;
+    if (next) this.start(next);
+    else this.schedule();
+  }
+
+  /** Aborts the read, whose answer no longer counts, and hands over who was waiting. */
+  private drop(): Waiter[] {
+    const { run } = this;
+    const waiters = [...(run?.waiters ?? []), ...(this.queued ?? [])];
+    this.run = null;
+    this.queued = null;
+    if (run) {
+      clearTimeout(run.timer);
+      run.controller.abort();
+    }
+    return waiters;
+  }
+
+  private stop(): void {
+    if (this.run) {
+      const waiters = this.drop();
+      this.stale = true;
+      this.set({ running: false });
+      settle(waiters);
+    }
+  }
+
+  private readonly onVisibility = (): void => {
+    if (document.hidden) {
+      this.hiddenAt = elapsed();
+      this.schedule();
+      return;
+    }
+    const { hiddenAt, run } = this;
+    this.hiddenAt = null;
+    const returns = [...this.readers].some(
+      (reader) => reader.pauseWhenHidden && this.polls(reader) && this.wait(reader) !== null,
+    );
+    if (!returns) this.schedule();
+    else if (!run) this.start([]);
+    // A read from before the tab was hidden may have been frozen half way.
+    else if (hiddenAt !== null && run.startedAt <= hiddenAt) this.start(this.drop());
+  };
+
+  private readonly onFocus = (): void => {
+    const wanted = [...this.readers].some((reader) => reader.onFocus && this.polls(reader));
+    if (wanted && !this.run) this.start([]);
+  };
+}
+
+function settle(waiters: readonly Waiter[]): void {
+  for (const waiter of waiters) waiter.resolve();
+}
+
+export class Cache implements PollCache {
+  /** Goes up when everything is cleared, so a part also lets go of data it kept from another key. */
+  epoch = 0;
+  private readonly entries = new Map<string, PollEntry>();
+
+  /** Oldest use first, so the ones to forget are at the front. */
+  entry(key: string): PollEntry {
+    const entry = this.entries.get(key) ?? new PollEntry();
+    this.entries.delete(key);
+    this.entries.set(key, entry);
+    if (this.entries.size > KEPT) {
+      for (const [name, one] of this.entries) {
+        if (this.entries.size <= KEPT) break;
+        if (one.idle && one !== entry) this.entries.delete(name);
+      }
+    }
+    return entry;
+  }
+
+  invalidate(key: string | null): void {
+    const entries = key === null ? [...this.entries.values()] : [this.entries.get(key)];
+    for (const entry of entries) entry?.invalidate();
+  }
+
+  prefetch<T>(key: string, read: (context: PollContext) => Promise<T>): void {
+    this.entry(key).prefetch(read);
+  }
+
+  clear(): void {
+    this.epoch += 1;
+    for (const [key, entry] of [...this.entries]) {
+      entry.reset();
+      if (entry.idle) this.entries.delete(key);
+    }
+  }
+}
