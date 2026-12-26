@@ -11,11 +11,18 @@ and says so here.
 - DataTable columns: `before`, an icon in front, and `under`, a quieter second line. Both are outside the row's link.
 - `static.css`: `pg-prose` for running text, lists, code and plain tables without a class on each, with `data-page` and
   `pg-prose-wide`. The file grows by 4 KB, or 0.7 KB with brotli.
+- `drawPage`: a page whose first script cannot be loaded says so, with a link that loads it again. `loadFailed` changes
+  the words or turns it off.
+- `drawPage`: a sidebar that the reader folded is folded from the first paint. `sidebarKey` is for an `AppShell` with
+  a `collapsedKey`.
+- `drawPage` also returns `parts`, for a page that the app's own build makes.
 - SettingRow: `controlWidth`, for a field that holds more or less than 220px does.
 
 ### Changed
 
 - PageHeader on a phone: when every action is in the menu, its button stands beside the title, not on a line of its own.
+
+- `drawPage` writes other scripts into the page than before. Take the hashes that it returns, as LOADING.md says.
 
 ### Fixed
 

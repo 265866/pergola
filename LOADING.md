@@ -109,8 +109,14 @@ const { html, hashes } = await drawPage({
   `<input>` of your own, read its value yourself when it is first drawn. A browser may have filled several fields
   by then, and all of them report in one go. So a form kept in one object needs
   `setForm((form) => ({ ...form, [name]: value }))`: with `setForm({ ...form, [name]: value })` only the last one stays.
+- When the first script cannot be loaded, the page says so at its top, with a link that loads it again. `loadFailed`
+  takes the words in the page's language, `{ text, reload }`, or false for a message of your own.
+- The page is drawn as the reader left the sidebar, folded or not. Give `sidebarKey` if the `AppShell` has a
+  `collapsedKey` of its own.
+- For a page that your own build makes, with its own tags for icons and scripts, put `parts.head` first in its
+  `<head>` and `parts.body` first in its `<body>`. The hashes are the same.
 - The page has no `style` attribute. A short script sets those styles before the first paint. React's
-  development build compares the attribute's text and warns once. The production build does not.
+  development build compares the attribute's text and warns once, also of a folded sidebar. The production build does not.
 - Everyone gets the same page. Never draw a person's name or data into it.
 
 ## 6. The last data
