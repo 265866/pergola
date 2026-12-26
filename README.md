@@ -16,7 +16,7 @@ keeps its own router, data and server.
 ## Install
 
 ```sh
-bun add github:265866/pergola#v0.1.0
+bun add github:265866/pergola#v0.1.1
 ```
 
 React 19 and `react-dom` are peer dependencies.
