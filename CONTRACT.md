@@ -96,19 +96,19 @@ tests its own logic with a passed-in value and lists the wait in its report.
 `theme.css` holds every token. An app sets only the six theme variables, on an unlayered `:root`.
 Shades are worked out on the root, so setting `--pg-page` on an element lower down does not change them.
 
-| Use           | Tokens                                                                                                                             |
-| ------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| Theme         | `--pg-accent`, `--pg-on-accent`, `--pg-secondary`, `--pg-on-secondary`, `--pg-page`, `--pg-surface`                                |
-| Text          | `--pg-text`, `--pg-text-muted`, `--pg-text-faint`                                                                                  |
-| Accent shades | `--pg-accent-hover`, `-soft` (a selected row), `-border`, `--pg-focus`                                                             |
-| Fills         | `--pg-band` (a group's line), `--pg-hover`, `--pg-fill` (chips, placeholders), `--pg-surface-hover` (in menus)                     |
-| Lines         | `--pg-line` (between rows), `--pg-line-strong` (frames), `--pg-line-hover`, `--pg-input-border` (3:1)                              |
-| Status        | `--pg-ok`, `-warning`, `-danger`, `-info`, `-neutral`, each with `-text`, `-soft` and `-border`                                    |
-| Filled danger | `--pg-danger-fill`, `--pg-danger-fill-hover`, `--pg-on-danger`                                                                     |
-| Switch        | `--pg-track-off`, `--pg-thumb`; on is the accent with a thumb of `--pg-on-accent`                                                  |
-| Charts        | `--pg-chart-1`, `-2` for one or two series, `--pg-series-1` to `-8` for categories                                                 |
-| Type          | `--pg-fs-tag`, `-small`, `-caption`, `-meta`, `-table`, `-body`, `-input`, `-title`, `-headline`, `-stat`, `-page`                 |
-| Frame         | `--pg-strip-height`, `--pg-phone-bar-height`, `--pg-banner-height`, `--pg-save-bar-height`, `--pg-sticky-top`, `--pg-bottom-inset` |
+| Use           | Tokens                                                                                                                                                 |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Theme         | `--pg-accent`, `--pg-on-accent`, `--pg-secondary`, `--pg-on-secondary`, `--pg-page`, `--pg-surface`                                                    |
+| Text          | `--pg-text`, `--pg-text-muted`, `--pg-text-faint`                                                                                                      |
+| Accent shades | `--pg-accent-hover`, `-soft` (a selected row), `-border`, `--pg-focus`                                                                                 |
+| Fills         | `--pg-band` (a group's line), `--pg-hover`, `--pg-fill` (chips, placeholders), `--pg-surface-hover` (in menus)                                         |
+| Lines         | `--pg-line` (between rows), `--pg-line-strong` (frames), `--pg-line-hover`, `--pg-input-border` (3:1)                                                  |
+| Status        | `--pg-ok`, `-warning`, `-danger`, `-info`, `-neutral`, each with `-text`, `-soft` and `-border`                                                        |
+| Filled danger | `--pg-danger-fill`, `--pg-danger-fill-hover`, `--pg-on-danger`                                                                                         |
+| Switch        | `--pg-track-off`, `--pg-thumb`; on is the accent with a thumb of `--pg-on-accent`                                                                      |
+| Charts        | `--pg-chart-1`, `-2` for one or two series, `--pg-series-1` to `-8` for categories                                                                     |
+| Type          | `--pg-fs-tag`, `-small`, `-caption`, `-meta`, `-table`, `-body`, `-input`, `-title`, `-headline`, `-stat`, `-page`                                     |
+| Frame         | `--pg-strip-height`, `--pg-phone-bar-height`, `--pg-banner-height`, `--pg-tabs-height`, `--pg-save-bar-height`, `--pg-sticky-top`, `--pg-bottom-inset` |
 
 - Faint text never sits on `--pg-surface-hover`. The theme check does not cover that pair.
 - Anything sticky inside a page uses `top: var(--pg-sticky-top)`. Anything fixed at the bottom uses

@@ -177,9 +177,10 @@
     --pg-strip-height: 44px;
     --pg-phone-bar-height: 0px;
     --pg-banner-height: 0px;
+    --pg-tabs-height: 0px;
     --pg-save-bar-height: 0px;
     --pg-toast-height: 0px;
-    --pg-sticky-top: calc(var(--pg-banner-height) + var(--pg-strip-height));
+    --pg-sticky-top: calc(var(--pg-banner-height) + var(--pg-strip-height) + var(--pg-tabs-height));
     --pg-bottom-inset: calc(var(--pg-phone-bar-height) + var(--pg-save-bar-height));
 
     /* Motion. Nothing in the interface moves for longer than 300ms. */

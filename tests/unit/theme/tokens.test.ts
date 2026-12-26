@@ -61,7 +61,7 @@ test("the dark page is pure black", () => {
 
 test("every color in the file can be worked out in both modes", () => {
   const NOT_COLORS =
-    /^--pg-(?:shadow|z-|font|fs-|lh-|space-|gutter|gap|radius|control|row|touch|sidebar|rail|strip|phone|banner|save|toast|sticky|bottom|ease|press|move)/;
+    /^--pg-(?:shadow|z-|font|fs-|lh-|space-|gutter|gap|radius|control|row|touch|sidebar|rail|strip|phone|banner|tabs|save|toast|sticky|bottom|ease|press|move)/;
   const names = new Set(
     declarations.map(({ name }) => name).filter((name) => !NOT_COLORS.test(name)),
   );
