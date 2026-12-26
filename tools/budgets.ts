@@ -30,13 +30,14 @@ const BYTES = {
   frame: { bun: 75_311, vite: 74_332, trimmed: 7_796 },
   overview: { bun: 90_577, vite: 89_143, trimmed: 14_085 },
   form: { bun: 81_800, vite: 80_341, trimmed: 9_395 },
-  everything: { bun: 114_755, vite: 112_375, trimmed: 19_106 },
+  everything: { bun: 114_755, vite: 112_375, trimmed: 19_423 },
 } as const;
 /**
- * `styles.css`, which is the same for every page. In 0.1.2, 240 bytes more, and as many in the trimmed styles of a page
- * with a table: cards beside each other, and what stands before and under a cell.
+ * `styles.css`, which is the same for every page. In 0.1.2 it grew by 650 bytes, and the trimmed styles by what a page
+ * uses of that: cards beside each other, what stands before and under a cell, and the room that a finger needs free
+ * around each small target.
  */
-const STYLES = { bun: 19_163, vite: 18_337 } as const;
+const STYLES = { bun: 19_485, vite: 18_582 } as const;
 
 /**
  * The same in every run. `calls` counts the script functions that ran. A frame that lands elsewhere adds
