@@ -99,6 +99,12 @@ describe("in the page", () => {
     expect(sidebar().getByRole("link", { name: "Mail" }).getAttribute("aria-current")).toBe("page");
   });
 
+  test("a link without an icon has letters for the folded sidebar, which nobody hears", () => {
+    show(<AppShell brand="Lookout" nav={nav} currentPath="/" />);
+    const link = sidebar().getByRole("link", { name: "Overview" });
+    expect(link.querySelector('[aria-hidden="true"]')?.textContent).toBe("Ov");
+  });
+
   test("the brand is a link with a mark", () => {
     show(<AppShell brand={{ name: "Lookout", href: "#top" }} nav={nav} currentPath="/" />);
     expect(sidebar().getByRole("link", { name: "Lookout" }).getAttribute("href")).toBe("#top");

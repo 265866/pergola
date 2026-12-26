@@ -1,4 +1,4 @@
-import { createContext, type ReactNode, useContext } from "react";
+import { createContext, type ReactNode, type RefObject, useContext } from "react";
 
 export interface AppShellState {
   /** The sidebar is only icons. Always false inside the phone drawer. */
@@ -16,6 +16,8 @@ export interface AppShellInternals extends AppShellState {
   attention: number;
   phoneStatus: ReactNode;
   setBarHidden: (hidden: boolean) => void;
+  /** What last opened the drawer, and got focus back when it closed. */
+  menuOpener: RefObject<Element | null>;
 }
 
 export const AppShellContext = createContext<AppShellInternals | null>(null);

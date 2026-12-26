@@ -144,6 +144,13 @@
     height: 16px;
   }
 
+  /* Stands in for a missing icon, only where the word is hidden. */
+  .pg-nav-initials {
+    display: none;
+    font-size: var(--pg-fs-meta);
+    font-weight: 600;
+  }
+
   .pg-nav-label {
     flex: 1;
     overflow: hidden;
@@ -267,6 +274,10 @@
     .pg-nav-link {
       justify-content: center;
       padding: 0;
+    }
+
+    .pg-nav-initials {
+      display: block;
     }
 
     .pg-nav-badge {

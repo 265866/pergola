@@ -84,17 +84,23 @@ export function AppShell({
     else if (layout === "topbar" || links.length === 0) phone = "none";
     else phone = links.length <= MAX_BAR ? "bar" : "menu";
   }
+  // The top bar is on phones too, so there is no menu to slide out.
+  const hasMenu = layout === "sidebar";
+  if (phone === "menu" && !hasMenu) phone = "none";
   const items = phoneItems ?? links;
 
-  const openMenu = useCallback((open: boolean) => {
-    if (open) opener.current = document.activeElement;
-    setMenuOpen(open);
-  }, []);
+  const openMenu = useCallback(
+    (open: boolean) => {
+      if (open && !hasMenu) return;
+      if (open) opener.current = document.activeElement;
+      setMenuOpen(open);
+    },
+    [hasMenu],
+  );
 
   // After the page is no longer inert, or its button could not take focus back.
   useLayoutEffect(() => {
     const target = menuOpen ? panel.current : opener.current;
-    if (!menuOpen) opener.current = null;
     if (target instanceof HTMLElement && target.isConnected) target.focus({ preventScroll: true });
   }, [menuOpen]);
 
@@ -161,6 +167,7 @@ export function AppShell({
       attention,
       phoneStatus,
       setBarHidden,
+      menuOpener: opener,
     }),
     [collapsed, setCollapsed, menuOpen, openMenu, appName, phone, attention, phoneStatus],
   );

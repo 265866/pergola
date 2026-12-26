@@ -115,3 +115,24 @@ test("the app can open the menu itself", () => {
   act(() => screen.getByRole("button", { name: "closed" }).click());
   expect(screen.getByRole("dialog")).toBeTruthy();
 });
+
+test("a top bar has no menu to open, so nothing can block the page behind one", () => {
+  function Opener() {
+    const { setMenuOpen } = useAppShell();
+    return (
+      <button type="button" onClick={() => setMenuOpen(true)}>
+        Open
+      </button>
+    );
+  }
+  show(
+    <AppShell brand="Lookout" nav={nav} currentPath="#0" layout="topbar" phoneNav="menu">
+      <Page title="Overview" />
+      <Opener />
+    </AppShell>,
+  );
+  expect(screen.queryByRole("button", { name: "Open menu" })).toBeNull();
+  act(() => screen.getByRole("button", { name: "Open" }).click());
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(document.querySelector("main")?.hasAttribute("inert")).toBe(false);
+});

@@ -44,5 +44,36 @@ export default {
         </ExampleShell>
       ),
     },
+    {
+      name: "Collapsed, without icons",
+      solo: true,
+      Demo: () => (
+        <ExampleShell
+          defaultCollapsed
+          collapsedKey="gallery.no-icons"
+          currentPath="/servers/north"
+          nav={[
+            { label: "Servers", href: "/servers" },
+            {
+              title: "Servers",
+              items: [
+                {
+                  label: "North",
+                  href: "/servers/north",
+                  badge: { kind: "dot", tone: "ok", label: "up" },
+                },
+                {
+                  label: "South",
+                  href: "/servers/south",
+                  badge: { kind: "dot", tone: "danger", label: "down" },
+                },
+              ],
+            },
+          ]}
+        >
+          <PlainPage title="North" />
+        </ExampleShell>
+      ),
+    },
   ],
 } satisfies GalleryPage;

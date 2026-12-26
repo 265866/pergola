@@ -17,6 +17,7 @@
     top: 0;
     z-index: var(--pg-z-strip);
     grid-area: banner;
+    background: var(--pg-page);
   }
 
   .pg-shell-main {

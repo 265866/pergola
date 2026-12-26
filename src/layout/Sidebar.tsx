@@ -72,7 +72,13 @@ function NavLink({ item, current }: { item: NavItem; current: NavItem | null }):
         data-inside={inside || undefined}
         data-tip={text(item.label)}
       >
-        {item.icon ? <span className="pg-nav-icon">{item.icon}</span> : null}
+        {item.icon ? (
+          <span className="pg-nav-icon">{item.icon}</span>
+        ) : (
+          <span className="pg-nav-initials" aria-hidden="true">
+            {Array.from(text(item.label)).slice(0, 2).join("")}
+          </span>
+        )}
         <span className="pg-nav-label">{text(item.label)}</span>
         {badge ? (
           <>

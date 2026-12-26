@@ -72,8 +72,17 @@ export function PageStrip({
   const menuLabel =
     attention > 0 ? `${labels.openMenu}, ${labels.needAttention(attention)}` : labels.openMenu;
 
+  const isBare = !(
+    crumbs?.length ||
+    back ||
+    shell?.phoneStatus ||
+    stripEnd ||
+    updatedAt !== undefined ||
+    onRefresh
+  );
+
   return (
-    <div className="pg-strip">
+    <div className="pg-strip" data-bare={isBare || undefined}>
       {back ? (
         <span className="pg-strip-back">
           <IconButton
@@ -102,9 +111,9 @@ export function PageStrip({
         </span>
       ) : null}
       {crumbs && crumbs.length > 0 ? (
-        <span className="pg-strip-crumbs">
+        <div className="pg-strip-crumbs">
           <Breadcrumbs items={[...crumbs, { label: title }]} />
-        </span>
+        </div>
       ) : null}
       <span className="pg-strip-title" data-with-crumbs={Boolean(crumbs?.length) || undefined}>
         {text(title)}
