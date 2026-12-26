@@ -1,8 +1,8 @@
-import { describe, expect, mock, test } from "bun:test";
-import { screen, waitFor } from "@testing-library/react";
+import { afterEach, describe, expect, mock, test } from "bun:test";
+import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
-import type { CopySource } from "../../../index";
+import { CopyButton, type CopyButtonProps, type CopySource } from "../../../index";
 import { CopyControl, type CopyControlProps } from "../../../src/controls/CopyButton";
 import { expectFocus, show } from "../../render";
 import { expectGone } from "./gone";
@@ -72,5 +72,83 @@ describe("CopyButton", () => {
     await userEvent.click(button());
     expect(given).not.toHaveBeenCalled();
     expect(screen.getByText("It was shown once.")).toBeTruthy();
+  });
+});
+
+describe("a value that changes", () => {
+  /** A clipboard that answers when the test says so. */
+  function slowClipboard() {
+    const held: string[] = [];
+    let end: (works: boolean) => void = () => {};
+    const writeText = (text: string) =>
+      new Promise<void>((resolve, reject) => {
+        end = (works) => {
+          if (works) held.push(text);
+          (works ? resolve : reject)();
+        };
+      });
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    return { held, answer: (works: boolean) => act(async () => end(works)) };
+  }
+  afterEach(() => void Reflect.deleteProperty(navigator, "clipboard"));
+  const key = (value: CopySource, more: Partial<CopyButtonProps> = {}) => (
+    <CopyButton label="Copy key" showLabel value={value} {...more} />
+  );
+  const says = () => [
+    document.querySelector<HTMLElement>(".pg-copy")?.dataset.state,
+    document.querySelector(".pg-copy-label")?.textContent,
+    news().trim(),
+  ];
+  const IDLE = ["idle", "Copy key", ""];
+  const COPIED = ["copied", "Copied", "Copied"];
+
+  test("is not called copied because the one before it was", async () => {
+    const clipboard = slowClipboard();
+    const view = show(key("first"));
+    await userEvent.click(screen.getByRole("button"));
+    await clipboard.answer(true);
+    expect(says()).toEqual(COPIED);
+    view.rerender(key("second"));
+    expect(says()).toEqual(IDLE);
+    expect(clipboard.held).toEqual(["first"]);
+    await userEvent.click(screen.getByRole("button"));
+    await clipboard.answer(true);
+    expect(says()).toEqual(COPIED);
+    expect(clipboard.held).toEqual(["first", "second"]);
+  });
+
+  test("hears nothing of a slow copy of the one before it", async () => {
+    for (const works of [true, false]) {
+      const clipboard = slowClipboard();
+      const [onCopied, onFailed] = [mock(), mock()];
+      const view = show(key("first", { onCopied, onFailed }));
+      await userEvent.click(screen.getByRole("button"));
+      view.rerender(key("second", { onCopied, onFailed }));
+      await clipboard.answer(works);
+      expect(says()).toEqual(IDLE);
+      expect([onCopied, onFailed].map((one) => one.mock.calls.length)).toEqual([0, 0]);
+      view.unmount();
+    }
+  });
+
+  test("is not shown to be copied by hand in the place of the one before it", async () => {
+    const clipboard = slowClipboard();
+    const view = show(key("first"));
+    await userEvent.click(screen.getByRole("button"));
+    await clipboard.answer(false);
+    expect((await screen.findByRole<HTMLTextAreaElement>("textbox")).value).toBe("first");
+    view.rerender(key("second"));
+    await waitFor(() => expectGone(screen.queryByRole("textbox")));
+  });
+
+  test("may be made anew by a function each time it is drawn", async () => {
+    const clipboard = slowClipboard();
+    const view = show(key(() => "made"));
+    await userEvent.click(screen.getByRole("button"));
+    await clipboard.answer(true);
+    view.rerender(key(() => "made"));
+    expect(says()).toEqual(COPIED);
+    view.rerender(key("second"));
+    expect(says()).toEqual(IDLE);
   });
 });

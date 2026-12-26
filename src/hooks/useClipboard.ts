@@ -13,12 +13,24 @@ export interface UseClipboard {
 
 const SHOWN_FOR = 2000;
 
+/** A function is often written anew each time a part is drawn, so another one says nothing by itself. */
+export const isSameSource = (one: CopySource, other: CopySource): boolean =>
+  one === other || (typeof one === "function" && typeof other === "function");
+
 /**
  * Copies text. It also works on plain HTTP, where the browser has no clipboard API, and inside a
  * dialog. Focus stays where it was.
+ *
+ * Give it what is offered to be copied now, and the state is "idle" as soon as that is another text than the
+ * one that was copied. Without that, call `reset()` when the text changes.
  */
-export function useClipboard(): UseClipboard {
-  const [state, setState] = useState<UseClipboard["state"]>("idle");
+export function useClipboard(offered?: CopySource): UseClipboard {
+  const [result, setResult] = useState<{
+    state: "copied" | "failed";
+    source: CopySource;
+  } | null>(null);
+  const isShown =
+    result !== null && (offered === undefined || isSameSource(result.source, offered));
   /** Counts copies and resets, so only the newest one shows its result. */
   const turn = useRef(0);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -26,7 +38,7 @@ export function useClipboard(): UseClipboard {
   const reset = useCallback(() => {
     turn.current += 1;
     clearTimeout(timer.current);
-    setState("idle");
+    setResult(null);
   }, []);
 
   const copy = useCallback(
@@ -36,8 +48,8 @@ export function useClipboard(): UseClipboard {
       const mine = turn.current;
       const copied = await copyText(source);
       if (turn.current === mine) {
-        setState(copied ? "copied" : "failed");
-        timer.current = setTimeout(() => setState("idle"), SHOWN_FOR);
+        setResult({ state: copied ? "copied" : "failed", source });
+        timer.current = setTimeout(() => setResult(null), SHOWN_FOR);
       }
       return copied;
     },
@@ -52,7 +64,7 @@ export function useClipboard(): UseClipboard {
     [],
   );
 
-  return { state, copy, reset };
+  return { state: isShown ? result.state : "idle", copy, reset };
 }
 
 /** The same outside React. Call it straight from a click. */

@@ -1,5 +1,10 @@
-import { type ReactElement, useRef, useState } from "react";
-import { type CopySource, type UseClipboard, useClipboard } from "../hooks/useClipboard";
+import { type ReactElement, useLayoutEffect, useRef, useState } from "react";
+import {
+  type CopySource,
+  isSameSource,
+  type UseClipboard,
+  useClipboard,
+} from "../hooks/useClipboard";
 import { IconCheck, IconCopy } from "../lib/icons";
 import type { ControlSize } from "../lib/types";
 import { useLabels } from "../provider/context";
@@ -9,7 +14,10 @@ import { DialogFrame } from "./DialogFrame";
 import { IconButton } from "./IconButton";
 
 export interface CopyButtonProps {
-  /** Exactly what is copied. Never read from the page. */
+  /**
+   * Exactly what is copied. Never read from the page. With another text the button is as if it was never pressed.
+   * It cannot tell one function from another, so give it a `key` for what the function copies.
+   */
   value: CopySource;
   /** What is copied, for the accessible name: "Copy address". Defaults to the "copy" label. */
   label?: string | undefined;
@@ -19,6 +27,7 @@ export interface CopyButtonProps {
   /** Hides it until its row has the pointer or focus. Touch screens always show it. */
   quiet?: boolean | undefined;
   disabledReason?: string | undefined;
+  /** Not called when `value` has become another one by then. The same goes for `onFailed`. */
   onCopied?: (() => void) | undefined;
   /**
    * Copying is blocked. Without this, the button shows the whole value in a selected field, to copy
@@ -29,7 +38,7 @@ export interface CopyButtonProps {
 
 /** Copies a value and says whether it worked, in place and to a screen reader. */
 export function CopyButton(props: CopyButtonProps): ReactElement {
-  return <CopyControl {...props} clipboard={useClipboard()} />;
+  return <CopyControl {...props} clipboard={useClipboard(props.value)} />;
 }
 
 export interface CopyControlProps extends CopyButtonProps {
@@ -51,8 +60,13 @@ export function CopyControl({
   const labels = useLabels();
   const text = useText();
   const [times, setTimes] = useState(0);
-  const [byHand, setByHand] = useState<string | null>(null);
+  const [byHand, setByHand] = useState<{ text: string; source: CopySource } | null>(null);
   const [open, setOpen] = useState(false);
+  const latest = useRef(value);
+  useLayoutEffect(() => {
+    latest.current = value;
+  });
+  const isStill = (source: CopySource) => isSameSource(source, latest.current);
   const field = useRef<HTMLTextAreaElement>(null);
   const copied = clipboard.state === "copied";
   const name = label ?? labels.copy;
@@ -60,7 +74,10 @@ export function CopyControl({
   const icon = copied ? <IconCheck size={iconSize} /> : <IconCopy size={iconSize} />;
 
   const copy = async () => {
-    if (await clipboard.copy(value)) {
+    const isCopied = await clipboard.copy(value);
+    // A new key may stand here by now. What came of the one before it would be taken for its own.
+    if (!isStill(value)) return;
+    if (isCopied) {
       setTimes((count) => count + 1);
       onCopied?.();
       return;
@@ -70,7 +87,9 @@ export function CopyControl({
       return;
     }
     try {
-      setByHand(typeof value === "function" ? await value() : value);
+      const made = typeof value === "function" ? await value() : value;
+      if (!isStill(value)) return;
+      setByHand({ text: made, source: value });
       setOpen(true);
     } catch {
       // There is no value to show either. The state "failed" is all there is to say.
@@ -95,7 +114,7 @@ export function CopyControl({
       {byHand === null ? null : (
         <DialogFrame
           size="sm"
-          open={open}
+          open={open && isSameSource(byHand.source, value)}
           onClose={() => setOpen(false)}
           onClosed={() => setByHand(null)}
           closeOnOutside
@@ -108,7 +127,7 @@ export function CopyControl({
             ref={field}
             readOnly
             rows={3}
-            value={byHand}
+            value={byHand.text}
             aria-label={text(name)}
             onFocus={(event) => event.currentTarget.select()}
           />
