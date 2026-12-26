@@ -1,0 +1,151 @@
+import { join } from "node:path";
+import type { Browser } from "playwright-core";
+import { DESKTOP, launch, openTab, STILL } from "../bench/lib/browser";
+import { type Bundler, build } from "../bench/lib/build";
+import { add, sizes } from "../bench/lib/compress";
+import { type Counted, countWork } from "../bench/lib/count";
+import { answer, openLive } from "../bench/lib/live";
+import { installProbe } from "../bench/lib/probe";
+import { openSite } from "../bench/lib/site";
+import { openStage, type Stage } from "../bench/lib/stage";
+
+/** Sizes and counts of one checkout. No times, so a busy machine changes none of them. */
+export type Counts = Record<string, number>;
+
+const APPS = ["button", "frame", "overview", "form", "everything"] as const;
+const HOUR = 3_600_000;
+
+async function bytes(stage: Stage): Promise<Counts> {
+  const jobs = APPS.flatMap((app) => (["bun", "vite"] as const).map((one) => [app, one] as const));
+  const measure = async (app: string, bundler: Bundler) => {
+    const { js, css } = await build(stage, app, bundler);
+    const first = add(js.filter((file) => file.first).map(({ code }) => sizes(code)));
+    return {
+      [`${app}.${bundler}.js`]: first.brotli,
+      [`${app}.${bundler}.css`]: add(css.map(({ code }) => sizes(code))).brotli,
+    };
+  };
+  return Object.assign({}, ...(await Promise.all(jobs.map((job) => measure(...job)))));
+}
+
+const listed = (name: string, work: Counted): Counts => ({
+  [`${name}.rendered`]: work.rendered,
+  [`${name}.commits`]: work.commits,
+  [`${name}.domWrites`]: work.domWrites,
+  [`${name}.styles`]: work.styles,
+  [`${name}.layouts`]: work.layouts,
+  [`${name}.calls`]: work.calls,
+});
+
+async function refresh(browser: Browser, stage: Stage, rows: number): Promise<Counts> {
+  const site = await openSite(stage, ["live"], { minify: false });
+  const { page, cdp, close } = await openLive(browser, site, { rows, every: null, count: true });
+  const reload = (text: string) =>
+    page.evaluate(async (next) => {
+      const { live } = window as unknown as { live: { answer: string; reload(): Promise<void> } };
+      live.answer = next;
+      await live.reload();
+      await window.probe.painted();
+      await window.probe.painted();
+    }, text);
+  // The first refresh sets things up that later ones find ready.
+  await reload(answer(rows));
+  const same = await countWork(browser, page, cdp, () => reload(answer(rows)));
+  const one = await countWork(browser, page, cdp, () => reload(answer(rows, 1)));
+  await close();
+  await site.close();
+  return { ...listed(`same-${rows}`, same), ...listed(`one-changed-${rows}`, one) };
+}
+
+async function hour(browser: Browser, stage: Stage, hidden: boolean): Promise<Counts> {
+  const site = await openSite(stage, ["live"]);
+  const tab = await openLive(browser, site, { rows: 70, every: 30_000, count: true });
+  const { passed, work } = await tab.page.evaluate(
+    async ([length, away]) => {
+      window.probe.start();
+      if (away) window.probe.setHidden(true);
+      return { passed: await window.probe.advance(length), work: window.probe.stop() };
+    },
+    [HOUR, hidden] as const,
+  );
+  await tab.close();
+  await site.close();
+  const name = hidden ? "hour-hidden" : "hour-visible";
+  return {
+    [`${name}.wakeups`]: passed.wakeups,
+    [`${name}.polls`]: passed.polls,
+    [`${name}.rendered`]: Object.values(work.renders).reduce((sum, one) => sum + one, 0),
+    [`${name}.domWrites`]: work.domWrites,
+  };
+}
+
+/** What pressing Enter on something does, up to the moment the page is still again. */
+async function press(
+  browser: Browser,
+  stage: Stage,
+  { name, rows, role, label }: { name: string; rows: number; role: Role; label: string | RegExp },
+): Promise<Counts> {
+  const site = await openSite(stage, ["workbench"], { minify: false });
+  const context = await browser.newContext({ ...DESKTOP, ...STILL });
+  const { page, cdp, problems } = await openTab(context, site);
+  await page.addInitScript(installProbe, { count: true, clock: "still", at: 0 } as const);
+  await page.goto(`${site.url}workbench.html?rows=${rows}`);
+  await page.waitForFunction(
+    (wanted) => document.querySelectorAll("tbody tr").length === wanted,
+    rows,
+  );
+  await page.evaluate(() => document.fonts.ready);
+  const place = page.getByRole(role, { name: label });
+  await (role === "columnheader" ? place.getByRole("button") : place).focus();
+  await page.evaluate(() => window.probe.quiet());
+  await page.evaluate((what) => window.probe.arm(what), name.split("-")[0] ?? "");
+  const work = await countWork(browser, page, cdp, async () => {
+    await page.keyboard.press("Enter");
+    await page.evaluate(() => window.probe.result());
+    await page.evaluate(() => window.probe.quiet());
+  });
+  await context.close();
+  await site.close();
+  if (problems.length > 0) throw new Error(`${name}: ${problems.join("; ")}`);
+  return listed(name, work);
+}
+
+type Role = "button" | "combobox" | "switch" | "columnheader";
+
+export async function count(checkout: string): Promise<Counts> {
+  const stage = await openStage(checkout);
+  // Tracing takes the whole browser, so each scene that is traced has one of its own.
+  const inBrowser = async (work: (browser: Browser) => Promise<Counts>) => {
+    const browser = await launch();
+    try {
+      return await work(browser);
+    } finally {
+      await browser.close();
+    }
+  };
+  try {
+    const parts = await Promise.all([
+      bytes(stage),
+      inBrowser((browser) => refresh(browser, stage, 500)),
+      inBrowser((browser) => hour(browser, stage, true)),
+      inBrowser((browser) => hour(browser, stage, false)),
+      ...(
+        [
+          { name: "menu", rows: 70, role: "button", label: "Item actions" },
+          { name: "select", rows: 70, role: "combobox", label: "Kind" },
+          { name: "dialog", rows: 70, role: "button", label: "New item" },
+          { name: "switch", rows: 70, role: "switch", label: "Paused" },
+          { name: "sort-500", rows: 500, role: "columnheader", label: "Size" },
+        ] as const
+      ).map((scene) => inBrowser((browser) => press(browser, stage, scene))),
+    ]);
+    return Object.assign({}, ...parts);
+  } finally {
+    await stage.close();
+  }
+}
+
+if (import.meta.main) {
+  const counts = await count(process.argv[2] ?? join(import.meta.dir, ".."));
+  for (const [name, value] of Object.entries(counts)) console.log(`${name}\t${value}`);
+}

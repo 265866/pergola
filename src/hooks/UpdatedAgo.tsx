@@ -2,10 +2,11 @@ import { type ReactElement, useContext } from "react";
 import { cx } from "../lib/cx";
 import { IconAlert } from "../lib/icons";
 import type { Moment } from "../lib/types";
+import { useClock } from "../provider/clock";
 import { PergolaContext } from "../provider/context";
 import { useText } from "../provider/text";
+import { ageChange } from "./age";
 import { formatAge, formatDate, toTime } from "./format";
-import { ageStep, WithNow } from "./WithNow";
 
 /** The widest an age gets in the first day. Digits are all one width. */
 const WIDEST = 59 * 60_000;
@@ -45,6 +46,17 @@ export function UpdatedAgo({
   const { labels, format: settings } = useContext(PergolaContext);
   const text = useText();
   const time = toTime(at);
+  // A read can end after the clock's last tick. It is never in the future.
+  const age = (now: number) => (time === null ? 0 : Math.max(0, now - time));
+  const waits = hideUntil !== undefined && !failed ? hideUntil : 0;
+  const shown = useClock(
+    (now) => (age(now) < waits ? "" : formatAge(-age(now), 0)),
+    (now) => {
+      if (time === null) return Number.POSITIVE_INFINITY;
+      return age(now) < waits ? time + waits : ageChange(time, Math.max(now, time));
+    },
+    `${time} ${waits}`,
+  );
   const reason = failed && error ? text(error) : undefined;
   const word = text(verb ?? labels.updated);
   // The full form already says that it failed. The compact one only has an icon and a color.
@@ -52,14 +64,14 @@ export function UpdatedAgo({
     .filter(Boolean)
     .join(": ");
 
-  const shell = (shown: ReactElement | string, title: string | undefined) => (
+  const shell = (content: ReactElement | string, title: string | undefined) => (
     <span
       className={cx("pg-updated", className)}
       data-state={failed ? "failed" : time === null ? "none" : "fresh"}
       title={title}
     >
       {failed && (compact || time === null) ? <IconAlert size={12} /> : null}
-      {shown}
+      {content}
       {spoken ? <span className="pg-sr-only"> ({spoken})</span> : null}
     </span>
   );
@@ -81,29 +93,20 @@ export function UpdatedAgo({
   const title = [reason, `${word} ${formatDate(time, "full", { settings })}`]
     .filter(Boolean)
     .join(" · ");
-  const draw = (now: number) => {
-    // A read can end after the clock's last tick. It is never in the future.
-    const age = Math.max(0, now - time);
-    // biome-ignore lint/complexity/noUselessFragments: the part always returns an element.
-    if (hideUntil !== undefined && !failed && age < hideUntil) return <></>;
-    return shell(
-      <time
-        className="pg-updated-text"
-        dateTime={new Date(time).toISOString()}
-        data-widest={write(formatAge(0, WIDEST))}
-        data-interval={every}
-      >
-        <span className="pg-updated-shown">
-          {write(formatAge(-age, 0))}
-          {every ? <span className="pg-updated-interval">{every}</span> : null}
-        </span>
-      </time>,
-      title,
-    );
-  };
-  const step = ageStep(time);
-  // While it is hidden it must appear on time, however old that is.
-  const pace = (now: number) =>
-    hideUntil !== undefined && now - time <= hideUntil ? 1000 : step(now);
-  return <WithNow now={undefined} every={pace} draw={draw} />;
+  // biome-ignore lint/complexity/noUselessFragments: the part always returns an element.
+  if (shown === "") return <></>;
+  return shell(
+    <time
+      className="pg-updated-text"
+      dateTime={new Date(time).toISOString()}
+      data-widest={write(formatAge(0, WIDEST))}
+      data-interval={every}
+    >
+      <span className="pg-updated-shown">
+        {write(shown)}
+        {every ? <span className="pg-updated-interval">{every}</span> : null}
+      </span>
+    </time>,
+    title,
+  );
 }

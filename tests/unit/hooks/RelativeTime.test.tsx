@@ -104,44 +104,38 @@ test("every string from the app passes through the provider", () => {
 });
 
 test("one timer serves every time on the page, and stops with the last one", () => {
-  const start = spyOn(globalThis, "setInterval");
-  const stop = spyOn(globalThis, "clearInterval");
-  try {
-    let now = NOW;
-    const clock = () => now;
-    const { unmount } = show(
-      <>
-        <RelativeTime at={NOW - 8000} />
-        <RelativeTime at={NOW - 9000} />
-        <RelativeTime at={NOW + 95_000} />
-      </>,
-      { now: clock },
-    );
-    const texts = () => [...document.querySelectorAll("time")].map((one) => one.textContent);
-    const pass = (seconds: number) =>
-      act(() => {
-        for (let second = 0; second < seconds; second += 1) {
-          now += 1000;
-          jest.advanceTimersByTime(1000);
-        }
-      });
-    expect(texts()).toEqual(["8 s ago", "9 s ago", "in 1 min"]);
-    pass(1);
-    expect(texts()).toEqual(["9 s ago", "10 s ago", "in 1 min"]);
-    pass(36);
-    expect(texts()).toEqual(["45 s ago", "46 s ago", "in 58 s"]);
-    pass(15);
-    expect(texts()).toEqual(["1 min ago", "1 min ago", "in 43 s"]);
-    expect(start).toHaveBeenCalledTimes(1);
-    unmount();
-    expect(stop).toHaveBeenCalledTimes(1);
-  } finally {
-    start.mockRestore();
-    stop.mockRestore();
-  }
+  let now = NOW;
+  const clock = () => now;
+  const idle = jest.getTimerCount();
+  const { unmount } = show(
+    <>
+      <RelativeTime at={NOW - 8000} />
+      <RelativeTime at={NOW - 9000} />
+      <RelativeTime at={NOW + 95_000} />
+    </>,
+    { now: clock },
+  );
+  const texts = () => [...document.querySelectorAll("time")].map((one) => one.textContent);
+  const pass = (seconds: number) =>
+    act(() => {
+      for (let second = 0; second < seconds; second += 1) {
+        now += 1000;
+        jest.advanceTimersByTime(1000);
+      }
+    });
+  expect(texts()).toEqual(["8 s ago", "9 s ago", "in 1 min"]);
+  pass(1);
+  expect(texts()).toEqual(["9 s ago", "10 s ago", "in 1 min"]);
+  pass(36);
+  expect(texts()).toEqual(["45 s ago", "46 s ago", "in 58 s"]);
+  pass(15);
+  expect(texts()).toEqual(["1 min ago", "1 min ago", "in 43 s"]);
+  expect(jest.getTimerCount() - idle).toBe(1);
+  unmount();
+  expect(jest.getTimerCount() - idle).toBe(0);
 });
 
-test("an old time is drawn again every 30 seconds and not every second", () => {
+test("an old time is drawn again only when its words change", () => {
   let now = NOW;
   const clock = () => now;
   let draws = 0;
@@ -154,28 +148,31 @@ test("an old time is drawn again every 30 seconds and not every second", () => {
     },
   });
   const before = draws;
-  for (let second = 0; second < 60; second += 1) {
-    act(() => {
-      now += 1000;
-      jest.advanceTimersByTime(1000);
-    });
-  }
-  expect(draws - before).toBe(2);
+  const pass = (minutes: number) => {
+    for (let second = 0; second < minutes * 60; second += 1) {
+      act(() => {
+        now += 1000;
+        jest.advanceTimersByTime(1000);
+      });
+    }
+  };
+  pass(29);
+  expect(draws - before).toBe(0);
+  expect(time()?.textContent).toBe("Seen 1 h ago");
+  pass(1.5);
+  expect(draws - before).toBe(1);
+  expect(time()?.textContent).toBe("Seen 2 h ago");
 });
 
 test("a moment of its own needs no timer", () => {
-  const start = spyOn(globalThis, "setInterval");
-  try {
-    show(<RelativeTime at={NOW - MINUTE} now={NOW + MINUTE} />);
-    expect(time()?.textContent).toBe("2 min ago");
-    expect(start).not.toHaveBeenCalled();
-  } finally {
-    start.mockRestore();
-  }
+  const idle = jest.getTimerCount();
+  show(<RelativeTime at={NOW - MINUTE} now={NOW + MINUTE} />);
+  expect(time()?.textContent).toBe("2 min ago");
+  expect(jest.getTimerCount()).toBe(idle);
 });
 
 test("a server sets no timer, and the browser's first draw matches its page", async () => {
-  const start = spyOn(globalThis, "setInterval");
+  const idle = jest.getTimerCount();
   const errors = spyOn(console, "error").mockImplementation(() => {});
   try {
     const page = (now: number, serverNow: number) => (
@@ -186,7 +183,7 @@ test("a server sets no timer, and the browser's first draw matches its page", as
     const box = document.createElement("div");
     box.innerHTML = renderToString(page(NOW, NOW));
     expect(box.textContent).toBe("8 s ago");
-    expect(start).not.toHaveBeenCalled();
+    expect(jest.getTimerCount()).toBe(idle);
     document.body.append(box);
     const root = await act(async () => hydrateRoot(box, page(NOW + 3000, NOW)));
     expect(box.textContent).toBe("11 s ago");
@@ -194,7 +191,6 @@ test("a server sets no timer, and the browser's first draw matches its page", as
     act(() => root.unmount());
     box.remove();
   } finally {
-    start.mockRestore();
     errors.mockRestore();
   }
 });

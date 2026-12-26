@@ -85,8 +85,9 @@ const LASTS = 10 * 60 * 1000;
 export function useNeedsYouRuns(): NeedsYouRuns {
   const { clock } = useContext(PergolaContext);
   const labels = useLabels();
-  const now = useNow(30_000);
   const [runs, setRuns] = useState<ReadonlyMap<string, NeedsYouRun>>(() => new Map());
+  // Only a result grows old.
+  const now = useNow(runs.size > 0 ? 30_000 : Number.POSITIVE_INFINITY);
   // Also holds an item whose question is still open, which has no run yet.
   const started = useRef(new Set<string>());
 

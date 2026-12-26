@@ -1,12 +1,14 @@
 import { type ReactElement, useContext } from "react";
 import { cx } from "../lib/cx";
 import type { Moment } from "../lib/types";
+import { useClock } from "../provider/clock";
 import { PergolaContext } from "../provider/context";
 import { useText } from "../provider/text";
+import { ageChange } from "./age";
 import { type DateStyle, formatAge, formatDate, NO_VALUE, toTime } from "./format";
-import { ageStep, WithNow } from "./WithNow";
 
-const WEEK = 7 * 24 * 60 * 60 * 1000;
+const HOUR = 60 * 60 * 1000;
+const WEEK = 7 * 24 * HOUR;
 
 export interface RelativeTimeProps {
   /** Past or future. Null shows `fallback`. */
@@ -49,14 +51,11 @@ export function RelativeTime({
   const text = useText();
   const classes = cx("pg-time", className);
   const time = toTime(at);
-  if (time === null) {
-    const missing = at === null || at === undefined;
-    return <span className={classes}>{missing ? text(fallback ?? labels.never) : NO_VALUE}</span>;
-  }
 
-  const full = formatDate(time, "full", { settings });
-  const draw = (now: number) => {
-    const dated = dateAfter !== false && Math.abs(now - time) > dateAfter;
+  const farOff = dateAfter === false ? Number.POSITIVE_INFINITY : dateAfter;
+  const write = (now: number) => {
+    if (time === null) return "";
+    const dated = Math.abs(now - time) > farOff;
     const written = (form: DateStyle) => formatDate(time, form, { now, settings });
     const parts = [dated ? written("day") : formatAge(time, now, style)];
     if (exact) {
@@ -64,16 +63,32 @@ export function RelativeTime({
       if (dated && exact !== "time" && exact !== "seconds") parts.pop();
       parts.push(written(exact));
     }
-    return (
-      <time
-        className={classes}
-        dateTime={new Date(time).toISOString()}
-        title={titlePrefix ? `${text(titlePrefix)} ${full}` : full}
-      >
-        {prefix ? `${text(prefix)} ` : null}
-        {parts.join(", ")}
-      </time>
-    );
+    return parts.join(", ");
   };
-  return <WithNow now={fixedNow} every={ageStep(time)} draw={draw} />;
+  const next = (now: number) => {
+    if (time === null) return Number.POSITIVE_INFINITY;
+    // A date changes too: it gains its year when the year is over.
+    const latest = now + HOUR;
+    if (now - time > farOff) return latest;
+    if (time - now > farOff) return Math.min(latest, time - farOff);
+    return Math.min(latest, ageChange(time, now), time + farOff + 1);
+  };
+  const shown = useClock(write, next, `${time} ${farOff}`, fixedNow);
+
+  if (time === null) {
+    const missing = at === null || at === undefined;
+    return <span className={classes}>{missing ? text(fallback ?? labels.never) : NO_VALUE}</span>;
+  }
+
+  const full = formatDate(time, "full", { settings });
+  return (
+    <time
+      className={classes}
+      dateTime={new Date(time).toISOString()}
+      title={titlePrefix ? `${text(titlePrefix)} ${full}` : full}
+    >
+      {prefix ? `${text(prefix)} ` : null}
+      {shown}
+    </time>
+  );
 }

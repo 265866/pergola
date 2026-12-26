@@ -1,10 +1,10 @@
 import { type ReactElement, useContext } from "react";
 import { cx } from "../lib/cx";
 import type { Moment, Tone } from "../lib/types";
+import { useClock } from "../provider/clock";
 import { PergolaContext } from "../provider/context";
 import { useText } from "../provider/text";
 import { formatDate, formatDuration, NO_VALUE, toTime } from "./format";
-import { WithNow } from "./WithNow";
 
 export interface CountdownProps {
   to: Moment;
@@ -55,7 +55,36 @@ export function Countdown({
   const { labels, format: settings } = useContext(PergolaContext);
   const text = useText();
   const end = toTime(to);
-  const shell = (shown: string | undefined, tone: Tone, over = false) => (
+
+  // Rounded up, so it starts at the full time and "0:00" never shows before it is over.
+  const secondsAt = (now: number) =>
+    end === null ? 0 : Math.max(0, Math.ceil((end - now) / 1000));
+  const isClock = (seconds: number) => (style === undefined ? seconds < 3600 : style === "clock");
+  const toneAt = (now: number): Tone => {
+    const left = (end ?? 0) - now;
+    if (dangerAt !== undefined && left <= dangerAt) return "danger";
+    return warnAt !== undefined && left <= warnAt ? "warning" : "neutral";
+  };
+  const shown = useClock(
+    (now) => {
+      const seconds = secondsAt(now);
+      if (seconds === 0) return "";
+      const words = isClock(seconds) ? writeClock(seconds) : formatDuration(seconds * 1000);
+      return `${toneAt(now)} ${words}`;
+    },
+    (now) => {
+      if (end === null || status || now >= end) return Number.POSITIVE_INFINITY;
+      const seconds = secondsAt(now);
+      if (isClock(seconds) || seconds < 3600) return end - (seconds - 1) * 1000;
+      // Hours and minutes, until the next minute is over or a color is due.
+      const minute = end - (Math.floor(seconds / 60) * 60 - 1) * 1000;
+      const colors = [warnAt, dangerAt].map((left) => end - (left ?? 0));
+      return Math.min(minute, ...colors.filter((at) => at > now));
+    },
+    `${end} ${style} ${warnAt} ${dangerAt} ${status === undefined}`,
+    fixedNow,
+  );
+  const shell = (words: string | undefined, tone: Tone, over = false) => (
     <span
       role="timer"
       aria-label={text(label)}
@@ -64,25 +93,16 @@ export function Countdown({
       data-over={over || undefined}
       title={end === null ? undefined : formatDate(end, "full", { settings })}
     >
-      {shown}
+      {words}
     </span>
   );
   if (status) return shell(text(status.text), status.tone);
   if (end === null) return shell(NO_VALUE, "neutral");
 
-  const draw = (now: number) => {
-    const left = end - now;
-    if (left <= 0) {
-      const matters = warnAt !== undefined || dangerAt !== undefined;
-      return shell(text(expired ?? labels.expired), matters ? "danger" : "neutral", true);
-    }
-    // Rounded up, so it starts at the full time and "0:00" never shows before it is over.
-    const seconds = Math.ceil(left / 1000);
-    const clock = style === undefined ? seconds < 3600 : style === "clock";
-    let tone: Tone = "neutral";
-    if (dangerAt !== undefined && left <= dangerAt) tone = "danger";
-    else if (warnAt !== undefined && left <= warnAt) tone = "warning";
-    return shell(clock ? writeClock(seconds) : formatDuration(seconds * 1000), tone);
-  };
-  return <WithNow now={fixedNow} every={(now) => (now >= end ? 30_000 : 1000)} draw={draw} />;
+  if (shown === "") {
+    const matters = warnAt !== undefined || dangerAt !== undefined;
+    return shell(text(expired ?? labels.expired), matters ? "danger" : "neutral", true);
+  }
+  const space = shown.indexOf(" ");
+  return shell(shown.slice(space + 1), shown.slice(0, space) as Tone);
 }
