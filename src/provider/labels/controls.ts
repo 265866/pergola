@@ -22,7 +22,7 @@ export const CONTROL_LABELS = {
   noMatch: "No match",
   create: (text: string) => `Create "${text}"`,
   numberUnreadable: "Enter a number",
-  numberTooLarge: "That number is too large",
+  numberTooLarge: "That number has too many digits to keep",
   numberWhole: "Enter a whole number",
   numberRange: (min: number | undefined, max: number | undefined) =>
     min !== undefined && max !== undefined

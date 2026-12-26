@@ -17,7 +17,7 @@ const type = async (text: string) => {
 };
 
 describe("reading a number", () => {
-  test.each(["9007199254740990.5", "1234567890.1234567", "0.12345678901234567"])(
+  test.each(["9007199254740990.5", "1234567890.12345678", "0.12345678901234567"])(
     "%p is refused, because a number cannot hold all of it",
     (text) => {
       expect(readNumber(text, {})).toEqual({ number: null, problem: "large" });
@@ -61,6 +61,32 @@ describe("reading a number", () => {
     expect(readNumber("10", { max: 9 }).problem).toBe("range");
     expect(readNumber("5.0", { integer: true }).problem).toBe("whole");
     expect(readNumber("9007199254740993", {}).problem).toBe("large");
+  });
+
+  test("takes a number only when it is the one that was typed", () => {
+    for (const [text, number] of [
+      ["0.1", 0.1],
+      ["-0.10", -0.1],
+      ["+007.50", 7.5],
+      ["0.0000001", 1e-7],
+      [".000", 0],
+      ["100", 100],
+      ["123456789012345.5", 123456789012345.5],
+      ["9007199254740991.0", 9007199254740991],
+      [`0.${"0".repeat(299)}1`, 1e-300],
+    ] as const) {
+      expect([text, readNumber(text, {})]).toEqual([text, { number, problem: null }]);
+    }
+    for (const text of [
+      `0.${"0".repeat(324)}1`,
+      `-0.${"0".repeat(324)}1`,
+      `0.${"0".repeat(323)}7`,
+      "0.10000000000000001",
+      "9007199254740990.5",
+      "9007199254740992",
+    ]) {
+      expect([text, readNumber(text, {})]).toEqual([text, { number: null, problem: "large" }]);
+    }
   });
 });
 
