@@ -13,6 +13,10 @@ and says so here.
 - `UpdatedAgo`, and so a `Page` with `updatedAt`, gets ready to write dates while the first data is on its
   way. The first date took longer than all else a page draws with its data. Not in Safari.
 - On a phone, the browser lays out what is in the menu when it is first opened, and no longer with the page.
+- `drawPage()` runs each of the other `scripts` by itself, in the order given and before the first, so the
+  browser takes input between them. List React first, and only what the first one imports.
+- A drawn page with an `UpdatedAgo` gets ready to write dates while its scripts are on their way. Its script,
+  and so its hash, is another one.
 
 ## 0.1.0 - 2026-12-26
 
