@@ -1,9 +1,18 @@
-import { type ReactNode, useState } from "react";
-import { Button, DataTable, Section, type TableColumn, type TableSort } from "../../index";
+import { type ReactNode, useEffect, useState } from "react";
+import {
+  Button,
+  DataTable,
+  Page,
+  Section,
+  type TableColumn,
+  type TableSort,
+  Tabs,
+} from "../../index";
 import { ITEMS, type WatchedItem } from "../data";
 import { Accounts } from "../example/accounts";
 import { COLUMNS } from "../example/columns";
 import { Services } from "../example/services";
+import { ExampleShell } from "../example/shell";
 import { WatchList } from "../example/watch-list";
 import type { GalleryPage } from "../types";
 
@@ -84,6 +93,35 @@ function Folding() {
         ]}
       />
     </Section>
+  );
+}
+
+/** Scrolls down once, so the picture shows the header where it stays. */
+function Stacked() {
+  useEffect(() => {
+    window.scrollTo(0, 600);
+  }, []);
+  return (
+    <ExampleShell banner={<div className="pg-section-error">The server cannot be reached.</div>}>
+      <Page
+        title="Services"
+        crumbs={[{ label: "Overview", href: "/" }]}
+        back={{ href: "/" }}
+        tabs={
+          <Tabs
+            label="Service pages"
+            current="now"
+            sticky
+            tabs={[
+              { id: "now", label: "Now", href: "#now" },
+              { id: "past", label: "Past", href: "#past" },
+            ]}
+          />
+        }
+      >
+        <Services />
+      </Page>
+    </ExampleShell>
   );
 }
 
@@ -227,5 +265,6 @@ export default {
         </Alone>
       ),
     },
+    { name: "Under a banner, the strip and tabs that stay", solo: true, Demo: Stacked },
   ],
 } satisfies GalleryPage;

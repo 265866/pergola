@@ -257,6 +257,28 @@ test("the header stays under the page strip, and rows pass behind it", async () 
   expect(above).toBe(true);
 });
 
+test("the header stays right under a banner, the strip and tabs that stay", async () => {
+  const { page } = await open({
+    part: "DataTable",
+    state: "Under a banner, the strip and tabs that stay",
+  });
+  const bars = [".pg-shell-banner", ".pg-strip", ".pg-tabs", ".pg-table-head"];
+  for (const down of [700, 1200]) {
+    await page.evaluate((top) => window.scrollTo(0, top), down);
+    let edge = 0;
+    for (const bar of bars) {
+      const { y, height } = await box(page.locator(bar));
+      expect({ bar, y: Math.round(y) }).toEqual({ bar, y: Math.round(edge) });
+      edge = y + height;
+    }
+    const inHead = await page.evaluate(
+      ([x, y]) => Boolean(document.elementFromPoint(x ?? 0, y ?? 0)?.closest("thead")),
+      [600, edge - 6],
+    );
+    expect(inHead).toBe(true);
+  }
+});
+
 test("Shift+Tab never leaves a focused row under the header", async () => {
   const { page } = await open({ part: "DataTable", state: SERVICES, height: 500 });
   await page.getByRole("link", { name: /Metrics 8/ }).focus();

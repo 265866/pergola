@@ -86,7 +86,7 @@ export function SearchField({
   const draft = follow(kept, value);
   if (draft !== kept) setDraft(draft);
   const shown = draft.text ?? value;
-  const waiting = shown !== (draft.sent.at(-1) ?? value);
+  const waiting = shown !== (draft.sent[draft.sent.length - 1] ?? value);
 
   const send = (next: string) => {
     setDraft({ ...draft, text: next, sent: [...draft.sent, next] });
