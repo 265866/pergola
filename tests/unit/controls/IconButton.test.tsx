@@ -1,0 +1,36 @@
+import { expect, mock, test } from "bun:test";
+import { screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { IconButton, IconRefresh } from "../../../index";
+import { show } from "../../render";
+
+test("is named by its label", () => {
+  show(<IconButton label="Refresh" icon={<IconRefresh />} />);
+  const button = screen.getByRole("button", { name: "Refresh" });
+  expect(button.getAttribute("title")).toBe("Refresh");
+});
+
+test("busy blocks it, and spins its own icon when asked", async () => {
+  const onClick = mock();
+  show(<IconButton label="Refresh" icon={<IconRefresh />} busy spin onClick={onClick} />);
+  const button = screen.getByRole("button");
+  await userEvent.click(button);
+  expect(onClick).not.toHaveBeenCalled();
+  expect(button.getAttribute("aria-busy")).toBe("true");
+  expect(button.querySelector("[data-spin] .pg-icon")).toBeTruthy();
+  expect(button.querySelector(".pg-spinner")).toBeNull();
+});
+
+test("busy shows one spinner in place of the icon", () => {
+  show(<IconButton label="Refresh" icon={<IconRefresh />} busy />);
+  expect(document.querySelectorAll(".pg-spinner")).toHaveLength(1);
+  expect(document.querySelector(".pg-icon")).toBeNull();
+});
+
+test("with an address it is a link, and a button again when disabled", () => {
+  const view = show(<IconButton label="Open" icon={<IconRefresh />} href="/a" />);
+  expect(screen.getByRole("link", { name: "Open" }).getAttribute("href")).toBe("/a");
+  view.rerender(<IconButton label="Open" icon={<IconRefresh />} href="/a" disabled />);
+  expect(screen.queryByRole("link")).toBeNull();
+  expect(screen.getByRole("button", { name: "Open" })).toBeTruthy();
+});

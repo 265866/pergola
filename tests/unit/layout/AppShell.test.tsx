@@ -1,0 +1,117 @@
+import { describe, expect, test } from "bun:test";
+import { act, fireEvent, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { AppShell, isLayerOpen, type NavItem, Page, useAppShell } from "../../../index";
+import { expectFocus, show } from "../../render";
+
+const nav: NavItem[] = Array.from({ length: 7 }, (_, index) => ({
+  label: `Page ${index}`,
+  href: `#${index}`,
+}));
+const shell = () => document.querySelector(".pg-shell");
+
+describe("the sidebar's width", () => {
+  test("changes with the button and with Control+B, and is kept", async () => {
+    const view = show(<AppShell brand="Lookout" nav={nav} currentPath="#0" />);
+    await userEvent.click(screen.getByRole("button", { name: "Collapse sidebar" }));
+    expect(shell()?.hasAttribute("data-collapsed")).toBe(true);
+    expect(localStorage.getItem("pergola.sidebar")).toBe("true");
+    view.unmount();
+
+    show(<AppShell brand="Lookout" nav={nav} currentPath="#0" />);
+    expect(shell()?.hasAttribute("data-collapsed")).toBe(true);
+    fireEvent.keyDown(window, { key: "b", ctrlKey: true });
+    expect(shell()?.hasAttribute("data-collapsed")).toBe(false);
+    fireEvent.keyDown(window, { key: "b", metaKey: true });
+    expect(shell()?.hasAttribute("data-collapsed")).toBe(true);
+  });
+
+  test("leaves Control+B to a text editor", () => {
+    show(
+      <AppShell brand="Lookout" nav={nav} currentPath="#0">
+        <div contentEditable suppressContentEditableWarning data-testid="editor" />
+      </AppShell>,
+    );
+    fireEvent.keyDown(screen.getByTestId("editor"), { key: "b", ctrlKey: true });
+    expect(shell()?.hasAttribute("data-collapsed")).toBe(false);
+  });
+
+  test("still works when storage is blocked", () => {
+    const { getItem, setItem } = Storage.prototype;
+    const blocked = () => {
+      throw new Error("blocked");
+    };
+    Storage.prototype.getItem = blocked;
+    Storage.prototype.setItem = blocked;
+    try {
+      show(<AppShell brand="Lookout" nav={nav} currentPath="#0" collapsedKey="blocked" />);
+      fireEvent.keyDown(window, { key: "b", ctrlKey: true });
+      expect(shell()?.hasAttribute("data-collapsed")).toBe(true);
+    } finally {
+      Storage.prototype.getItem = getItem;
+      Storage.prototype.setItem = setItem;
+    }
+  });
+});
+
+describe("the phone menu", () => {
+  const open = async () => {
+    show(
+      <AppShell brand="Lookout" nav={nav} currentPath="#0">
+        <Page title="Overview" headline={<h1>Fine</h1>} />
+      </AppShell>,
+    );
+    const opener = screen.getByRole("button", { name: "Open menu" });
+    await userEvent.click(opener);
+    return opener;
+  };
+
+  test("moves focus in, blocks the page, and counts as an open layer", async () => {
+    await open();
+    const dialog = screen.getByRole("dialog", { name: "Lookout" });
+    expectFocus(dialog);
+    expect(document.querySelector("main")?.hasAttribute("inert")).toBe(true);
+    expect(isLayerOpen()).toBe(true);
+  });
+
+  test("Escape closes it and focus goes back", async () => {
+    const opener = await open();
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expectFocus(opener);
+    expect(isLayerOpen()).toBe(false);
+  });
+
+  test("following a link closes it", async () => {
+    await open();
+    const link = document.querySelector<HTMLElement>('.pg-sidebar a[href="#3"]');
+    if (link) fireEvent.click(link);
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+});
+
+test("the skip link moves focus and leaves the address alone", async () => {
+  show(<AppShell brand="Lookout" nav={nav} currentPath="#0" />);
+  const before = location.href;
+  await userEvent.click(screen.getByRole("link", { name: "Skip to content" }));
+  expect(document.activeElement?.tagName).toBe("MAIN");
+  expect(location.href).toBe(before);
+});
+
+test("the app can open the menu itself", () => {
+  function Opener() {
+    const { setMenuOpen, menuOpen } = useAppShell();
+    return (
+      <button type="button" onClick={() => setMenuOpen(true)}>
+        {menuOpen ? "open" : "closed"}
+      </button>
+    );
+  }
+  show(
+    <AppShell brand="Lookout" currentPath="/" phoneNav="none">
+      <Opener />
+    </AppShell>,
+  );
+  act(() => screen.getByRole("button", { name: "closed" }).click());
+  expect(screen.getByRole("dialog")).toBeTruthy();
+});

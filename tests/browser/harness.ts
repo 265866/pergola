@@ -1,0 +1,78 @@
+import { afterAll, beforeAll } from "bun:test";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { type Browser, chromium, type Page } from "playwright-core";
+import { buildGallery, serveGallery } from "../../gallery/build";
+
+export interface OpenOptions {
+  part: string;
+  state?: string;
+  width?: number;
+  height?: number;
+  mode?: "dark" | "light";
+  theme?: string;
+}
+
+/** Chromium from `PERGOLA_CHROMIUM`, or the one `playwright-core install` put in its cache. */
+export function launch(): Promise<Browser> {
+  const executablePath = process.env.PERGOLA_CHROMIUM;
+  return chromium.launch({
+    ...(executablePath ? { executablePath } : {}),
+    args: ["--font-render-hinting=none", "--disable-lcd-text"],
+  });
+}
+
+/** A phone has touch and no hover, as a real one does. */
+export async function openFrame(browser: Browser, base: string, options: OpenOptions) {
+  const { part, state, width = 1280, height = 800, mode = "dark", theme = "base" } = options;
+  const phone = width < 768;
+  const context = await browser.newContext({
+    viewport: { width, height },
+    colorScheme: mode,
+    reducedMotion: "reduce",
+    isMobile: phone,
+    hasTouch: phone,
+  });
+  context.setDefaultTimeout(5000);
+  const page = await context.newPage();
+  const problems: string[] = [];
+  page.on("console", (message) => {
+    if (message.type() === "error" || message.type() === "warning") problems.push(message.text());
+  });
+  page.on("pageerror", (error) => problems.push(error.message));
+  page.on("request", (request) => {
+    if (!request.url().startsWith(base)) problems.push(`asked for ${request.url()}`);
+  });
+  const query = new URLSearchParams({ part, theme });
+  if (state) query.set("state", state);
+  await page.goto(`${base}frame.html?${query}`);
+  await page.locator("#root > *").first().waitFor({ state: "attached" });
+  await page.evaluate(() => document.fonts.ready);
+  return { page, problems, close: () => context.close() };
+}
+
+/** Builds and serves the gallery for one test file, and closes everything after it. */
+export function galleryPages() {
+  let browser: Browser;
+  let server: Bun.Server<undefined>;
+  let folder: string;
+  const pages: (() => Promise<void>)[] = [];
+  beforeAll(async () => {
+    folder = await mkdtemp(join(tmpdir(), "pergola-gallery-"));
+    await buildGallery(folder);
+    server = serveGallery(folder);
+    browser = await launch();
+  });
+  afterAll(async () => {
+    await Promise.all(pages.map((close) => close()));
+    await browser?.close();
+    await server?.stop(true);
+    if (folder) await rm(folder, { recursive: true, force: true });
+  });
+  return async (options: OpenOptions): Promise<{ page: Page; problems: string[] }> => {
+    const { page, problems, close } = await openFrame(browser, server.url.href, options);
+    pages.push(close);
+    return { page, problems };
+  };
+}

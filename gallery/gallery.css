@@ -1,0 +1,68 @@
+@import "../styles.css";
+@import "./fonts.css";
+
+/* The gallery's own look. It is an app, so its styles are outside the library's layer. */
+.g-frame {
+  display: grid;
+  gap: 28px;
+  padding: 24px;
+}
+
+.g-state {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+
+.g-name {
+  margin: 0;
+  color: var(--pg-text-faint);
+  font: 400 11px / 1.3 var(--pg-font-mono);
+}
+
+.g-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.g-column {
+  display: grid;
+  gap: 12px;
+  max-width: 420px;
+}
+
+.g-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+}
+
+.g-preview {
+  display: block;
+  width: 100%;
+  height: 78vh;
+  border: 0;
+  background: var(--pg-page);
+}
+
+.g-preview[data-phone] {
+  width: 390px;
+  max-width: 100%;
+  margin-inline: auto;
+  border-inline: 1px solid var(--pg-line-strong);
+}
+
+.g-text {
+  margin: 0;
+  max-width: 70ch;
+  color: var(--pg-text-muted);
+}
+
+@media (max-width: 767.98px) {
+  .g-frame {
+    padding: 14px;
+  }
+}
