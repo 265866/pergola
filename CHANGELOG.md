@@ -3,6 +3,14 @@
 Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a minor version may break things,
 and says so here.
 
+## Unreleased
+
+### Changed
+
+- A page costs less to start and to draw again. Links of `AppShell` that say the same as before, and the
+  placeholder rows of a table, are no longer drawn with each change of the app's data. So give `AppShell` a
+  new object for a link that changed, and never change one in place.
+
 ## 0.1.0 - 2026-12-26
 
 The first release.

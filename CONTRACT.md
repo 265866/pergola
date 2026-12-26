@@ -151,6 +151,8 @@ Shades are worked out on the root, so setting `--pg-page` on an element lower do
   `phoneItems` replaces the bar's links. Below `phoneBelow`, 768 or 1024.
 - **Top bar:** it stays on phones and has no menu, so `phoneNav="menu"` is the same as "none" there. The
   page strip is left out when it could only repeat the page's name.
+- **Links:** `nav` and `phoneItems` may be written anew each time. A link that says the same, its icon
+  included, is not drawn again. So replace a link that changed, and never change one in place.
 - **Classes:** `pg-shell`, `pg-shell-banner`, `pg-shell-main`, `pg-shell-scrim`.
 - **Settled:** the menu is the sidebar itself, moved by CSS, so half-typed text in it survives.
   A signed-out app draws `SignInScreen` without a shell. A page with two sizes of phone tokens is not

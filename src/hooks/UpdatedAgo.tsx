@@ -1,4 +1,4 @@
-import { type ReactElement, useContext } from "react";
+import { memo, type ReactElement, useContext } from "react";
 import { cx } from "../lib/cx";
 import { IconAlert } from "../lib/icons";
 import type { Moment } from "../lib/types";
@@ -35,7 +35,7 @@ export interface UpdatedAgoProps {
 }
 
 /** How old the data on screen is. Keeps its width as it counts, and never sits in a live region. */
-export function UpdatedAgo({
+export const UpdatedAgo = memo(function UpdatedAgo({
   at,
   loading = false,
   failed = false,
@@ -112,4 +112,4 @@ export function UpdatedAgo({
     </time>,
     title,
   );
-}
+});

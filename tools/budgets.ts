@@ -47,7 +47,7 @@ const WORK: Record<string, Record<string, number>> = {
     calls: 39_452,
   },
   // A drawn page on a phone: the script takes over, eight rows come, and then a count in the navigation.
-  start: { rendered: 228, commits: 4, domWrites: 36, layouts: 2, calls: 39_581, dates: 1 },
+  start: { rendered: 167, commits: 4, domWrites: 36, layouts: 2, calls: 32_466, dates: 1 },
   // 70 rows and a poll every 30 seconds.
   "hour-hidden": { wakeups: 0, polls: 0, rendered: 0, domWrites: 0 },
   "hour-visible": { wakeups: 3_246, polls: 120, rendered: 14_885, domWrites: 9_125 },

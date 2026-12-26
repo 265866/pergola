@@ -1,4 +1,5 @@
 import {
+  memo,
   type ReactElement,
   type ReactNode,
   useCallback,
@@ -9,6 +10,7 @@ import {
   useState,
 } from "react";
 import { useLayer } from "../provider/layers";
+import { alike } from "./alike";
 import { countAttention, findCurrent, toGroups } from "./nav";
 import { PhoneNav, type PhoneNavItem } from "./PhoneNav";
 import { Sidebar, type SidebarProps, toBrand } from "./Sidebar";
@@ -46,6 +48,9 @@ export interface AppShellProps extends SidebarProps {
 }
 
 const MAX_BAR = 5;
+
+/** The bar is on every page, and hardly ever changes with the page's data. */
+const PhoneBar = memo(PhoneNav, alike);
 
 /** Fields that take Control+B as bold. */
 const isEditor = (target: EventTarget | null) =>
@@ -97,6 +102,7 @@ export function AppShell({
     },
     [hasMenu],
   );
+  const openFromBar = useCallback(() => openMenu(true), [openMenu]);
 
   // After the page is no longer inert, or its button could not take focus back.
   useLayoutEffect(() => {
@@ -201,11 +207,11 @@ export function AppShell({
           {children}
         </main>
         {phone === "bar" && !barHidden ? (
-          <PhoneNav
+          <PhoneBar
             items={items}
             current={findCurrent(phoneItems ? phoneItems.filter(isLink) : nav, currentPath)}
             menuOpen={menuOpen}
-            onOpenMenu={() => openMenu(true)}
+            onOpenMenu={openFromBar}
           />
         ) : null}
         {overlays}
