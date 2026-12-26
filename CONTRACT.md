@@ -738,11 +738,18 @@ Shades are worked out on the root, so setting `--pg-page` on an element lower do
 ### format helpers
 
 - Pure. `now` and settings come in as arguments. `useFormat()` gives them the provider's.
-- Unknown, unreadable and not-a-number values print a dash, never 0.
+- Unknown, unreadable and not-a-number values print a dash, never 0. Negative ones get a true minus sign.
 - Only `formatDate`, `formatAges`, `formatLocalDay` and `dayKey` may use `Intl`, and `dateText` replaces
-  it. Numbers are grouped without it, with a comma unless the locale is known to differ.
-- Ages: "just now" under 5 seconds, then s, min, h, d, then a date. The future reads "in 40 min".
+  it. It is also asked for the style `"key"`, which is the day as "2026-06-04", for grouping. An engine
+  with neither gets English dates in UTC that say so.
+- Numbers are grouped without `Intl`, with a comma unless `locale` is given and known to differ.
+- Ages: "just now" under 5 seconds and up to 2 seconds ahead, then s, min, h, d. The future reads
+  "in 40 min". `formatAges` and `RelativeTime` turn to a date after 7 days. `formatAge` never does.
+- `formatDate` shows the year in another year than `now`, and always when it gets no `now`. The year, like
+  the day, is judged in the app's zone. The hour that repeats when clocks go back is told apart by zone.
+- A string is read as an ISO date. One with a time but no zone is local time. Anything else is unreadable.
 - `formatPercent(…, { rounding: "down" })` is for uptime. `formatBytes` counts by 1000 (kB) or 1024 (KB).
+- Lengths of time round down. Under 10 seconds they have a tenth: "1.4s".
 - **Settled:** one byte rule and one percent rule per app. Phone numbers, addresses and token amounts
   stay in the apps.
 

@@ -1,6 +1,18 @@
-import { notBuilt } from "../lib/stub";
+import { useContext, useMemo, useSyncExternalStore } from "react";
 import type { Moment } from "../lib/types";
-import type { DateStyle } from "./format";
+import { PergolaContext } from "../provider/context";
+import {
+  type DateStyle,
+  formatAge,
+  formatBytes,
+  formatCompact,
+  formatCount,
+  formatDate,
+  formatDuration,
+  formatMoney,
+  formatNumber,
+  formatPercent,
+} from "./format";
 
 /** The helpers of format.ts with the provider's settings and clock already given. */
 export interface Format {
@@ -16,6 +28,27 @@ export interface Format {
   date: (time: Moment | null | undefined, style: DateStyle) => string;
 }
 
+const never = () => () => {};
+
 export function useFormat(): Format {
-  return notBuilt("useFormat");
+  const { clock, format: settings } = useContext(PergolaContext);
+  const hydrating = useSyncExternalStore(
+    never,
+    () => false,
+    () => true,
+  );
+  return useMemo(() => {
+    const now = () => (hydrating ? clock.getServer() : clock.get());
+    return {
+      number: (value, digits) => formatNumber(value, { digits, settings }),
+      compact: (value) => formatCompact(value, settings),
+      count: (count, one, many) => formatCount(count, one, many, settings),
+      bytes: (bytes) => formatBytes(bytes, settings),
+      percent: (share, digits) => formatPercent(share, { digits, settings }),
+      money: (cents) => formatMoney(cents, { settings }),
+      duration: (milliseconds, parts) => formatDuration(milliseconds, { parts }),
+      age: (time) => formatAge(time, now()),
+      date: (time, style) => formatDate(time, style, { now: now(), settings }),
+    };
+  }, [clock, settings, hydrating]);
 }

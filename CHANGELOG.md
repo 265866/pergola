@@ -15,6 +15,7 @@ and says so here.
 - `static.css` for pages without JavaScript, and `shadcn.css` for shadcn/ui color names.
 - Parts: AppShell with Sidebar, SidebarSlot, NavBadge, PhoneNav and SkipLink, Page, RightRail, ThemeSwitch,
   Section, Skeleton, Spinner, Button, IconButton, LinkButton, Link, `useTheme` and `useMediaQuery`.
+- Format helpers for numbers, sizes, shares, money, lengths of time, ages and dates, with `useFormat()`.
 - The API of the other parts of the first release. They draw a placeholder or throw until they are built.
 - Parts: PageHeader, RouteFocus, Breadcrumbs, Tabs, SettingsLayout and SignInScreen.
 - `Page` takes `icon` and `titleRef`.
