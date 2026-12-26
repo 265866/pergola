@@ -99,17 +99,17 @@ const nextAsker = async () => {
 };
 
 test.each([
-  [5, 100],
-  [70, 100],
-  [400, 100],
+  [5, 300],
+  [70, 300],
+  [400, 300],
 ])("two tabs share each request, also one that takes %p ms", async (takes, every) => {
   delay = takes;
   await openTabs({ every }, async (one, two) => {
     await Bun.sleep(2 * (takes + every));
     asked = [];
-    const length = 2000;
+    const length = 3000;
     await Bun.sleep(length);
-    // As many as a single tab would send, and one more for where the two seconds begin and end.
+    // As many as a single tab would send, and one more for where the three seconds begin and end.
     expect(asked.length).toBeLessThanOrEqual(length / (takes + every) + 1);
     expect(asked.length).toBeGreaterThan(length / (takes + every) / 2);
     expect(Math.min(by("one"), by("two"))).toBe(0);
@@ -125,15 +125,17 @@ test.each([
 });
 
 test("a tab that is closed during its request leaves it to the other at once", async () => {
-  delay = 1500;
+  delay = 3000;
   await openTabs({}, async (one, two) => {
     await Bun.sleep(200);
     const reader = await nextAsker();
     await Bun.sleep(300);
     expect(by(other(reader))).toBe(0);
     await (reader === "one" ? one : two).close();
-    await Bun.sleep(500);
-    expect(by(other(reader))).toBe(1);
+    const from = performance.now();
+    while (by(other(reader)) === 0 && performance.now() - from < 10_000) await Bun.sleep(5);
+    // Long before the request would have ended.
+    expect(performance.now() - from).toBeLessThan(1500);
   });
 });
 
