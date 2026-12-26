@@ -257,6 +257,33 @@ describe("things on top of a dialog", () => {
   });
 });
 
+test("a dialog fades in and out, and a closed one leaves nothing behind", async () => {
+  const { page, problems } = await open({ part: "Dialog", state: "Opened by hand" });
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  const parts = page.locator(".pg-dialog-portal, .pg-dialog");
+  expect(await parts.count()).toBe(0);
+  const moving = () =>
+    page.evaluate(() =>
+      document
+        .getAnimations()
+        .map((one) => (one as CSSTransition).transitionProperty)
+        .filter((name, index, all) => all.indexOf(name) === index)
+        .sort(),
+    );
+  await button(page, "New key").click();
+  await dialog(page).waitFor();
+  expect(await moving()).toEqual(expect.arrayContaining(["opacity", "transform"]));
+  await page.waitForFunction(() => document.getAnimations().length === 0);
+  await page.keyboard.press("Escape");
+  expect(await moving()).toEqual(expect.arrayContaining(["opacity", "transform"]));
+  await gone(dialog(page));
+  expect(await parts.count()).toBe(0);
+  await focusBecomes(page, "New key");
+  await button(page, "New key").click();
+  await dialog(page).waitFor();
+  expect(problems).toEqual([]);
+});
+
 describe("focus after a dialog", () => {
   test("goes to the content when the button that opened it was removed with it", async () => {
     const { page } = await open({ part: "Dialog", state: "Opened by hand" });

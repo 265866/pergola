@@ -23,8 +23,13 @@ export function isLayerOpen(): boolean {
   return open.length > 0;
 }
 
-export function useIsLayerOpen(): boolean {
-  return useSyncExternalStore(subscribe, isLayerOpen, () => false);
+/** The same for a part, which is drawn again when it changes. With `watch` false it stays false. */
+export function useIsLayerOpen(watch = true): boolean {
+  return useSyncExternalStore(
+    subscribe,
+    () => watch && isLayerOpen(),
+    () => false,
+  );
 }
 
 /** Marks a layer as open until the returned function is called. */

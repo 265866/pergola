@@ -114,7 +114,7 @@ export function usePoll<T>(options: PollOptions<T>): Poll<T> {
   const { timeout = DEFAULT_TIMEOUT, pauseWhenHidden = true } = options;
   const { pauseWhenLayerOpen = false, onFocus = false } = options;
   const { clock, labels } = useContext(PergolaContext);
-  const layerOpen = useIsLayerOpen();
+  const paused = useIsLayerOpen(pauseWhenLayerOpen);
 
   const [kept, setPlace] = useState(() => placeAt(key, cache, null));
   let place = kept;
@@ -152,7 +152,7 @@ export function usePoll<T>(options: PollOptions<T>): Poll<T> {
     reader.timeout = timeout;
     reader.pauseWhenHidden = pauseWhenHidden;
     reader.onFocus = onFocus;
-    reader.paused = pauseWhenLayerOpen && layerOpen;
+    reader.paused = paused;
     reader.now = clock.get;
     reader.noAnswer = labels.noAnswer;
     entry.changed();

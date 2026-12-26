@@ -2,6 +2,7 @@ import {
   type MouseEvent,
   type ReactElement,
   type RefObject,
+  useCallback,
   useEffect,
   useId,
   useRef,
@@ -32,52 +33,64 @@ const keepFocus = (event: MouseEvent) => {
 };
 
 /** Whether a box has more than it shows, so that the keyboard can be let in to scroll it. */
-function useScrolls(open: boolean): [boolean, (element: HTMLElement | null) => void] {
-  const [box, setBox] = useState<HTMLElement | null>(null);
+function useScrolls(open: boolean) {
   const [scrolls, setScrolls] = useState(false);
-  useEffect(() => {
-    if (!open || !box) return;
-    const measure = () => setScrolls(box.scrollHeight > box.clientHeight + 1);
-    measure();
-    if (typeof ResizeObserver !== "function") return;
-    const observer = new ResizeObserver(measure);
-    observer.observe(box);
-    for (const child of box.children) observer.observe(child);
-    return () => observer.disconnect();
-  }, [open, box]);
-  return [scrolls, setBox];
+  const setBody = useCallback(
+    (box: HTMLElement | null) => {
+      if (!open || !box) return;
+      const measure = () => setScrolls(box.scrollHeight > box.clientHeight + 1);
+      if (typeof ResizeObserver !== "function") return measure();
+      // It reports once by itself when it starts.
+      const observer = new ResizeObserver(measure);
+      observer.observe(box);
+      for (const child of box.children) observer.observe(child);
+      return () => observer.disconnect();
+    },
+    [open],
+  );
+  return [scrolls, setBody] as const;
 }
 
-/** Keeps a closed dialog in the page until its last transition has ended. */
-function usePresence(
-  open: boolean,
-  box: RefObject<HTMLElement | null>,
-  onClosed: (() => void) | undefined,
-): boolean {
-  const [present, setPresent] = useState(open);
-  if (open && !present) setPresent(true);
-  const latest = useRef(onClosed);
+/** Calls `onGone` once a dialog has closed and its last transition has ended. */
+function useGone(open: boolean, box: RefObject<HTMLElement | null>, onGone: () => void): void {
+  const latest = useRef(onGone);
   useEffect(() => {
-    latest.current = onClosed;
+    latest.current = onGone;
   });
   useEffect(() => {
-    if (open || !present) return;
+    if (open) return;
     let reopened = false;
     const ends = (box.current?.getAnimations?.() ?? []).map(({ finished }) => finished);
     Promise.allSettled(ends).then(() => {
-      if (reopened) return;
-      setPresent(false);
-      latest.current?.();
+      if (!reopened) latest.current();
     });
     return () => {
       reopened = true;
     };
-  }, [open, present, box]);
-  return present;
+  }, [open, box]);
 }
 
-/** The box that `Dialog` and `ConfirmDialog` share. */
-export function DialogFrame({
+/**
+ * The box that `Dialog` and `ConfirmDialog` share. A page holds its dialogs all the time, so one that
+ * is closed, and has finished closing, is nothing at all.
+ */
+export function DialogFrame(props: DialogFrameProps): ReactElement | null {
+  const { open, onClosed } = props;
+  const [isThere, setThere] = useState(open);
+  if (open && !isThere) setThere(true);
+  if (!open && !isThere) return null;
+  return (
+    <Frame
+      {...props}
+      onGone={() => {
+        setThere(false);
+        onClosed?.();
+      }}
+    />
+  );
+}
+
+function Frame({
   open,
   onClose,
   title,
@@ -92,12 +105,12 @@ export function DialogFrame({
   initialFocus,
   finalFocus,
   padding = "normal",
-  onClosed,
   alert = false,
   describedBy,
   className,
   children,
-}: DialogFrameProps): ReactElement | null {
+  onGone,
+}: DialogFrameProps & { onGone: () => void }): ReactElement {
   const labels = useLabels();
   const text = useText();
   const popup = useRef<HTMLDivElement>(null);
@@ -106,7 +119,7 @@ export function DialogFrame({
   const [scrolls, setBody] = useScrolls(open);
   const titleId = useId();
   const descriptionId = useId();
-  const present = usePresence(open, popup, onClosed);
+  useGone(open, popup, onGone);
   const { isTop } = usePopupLayer(open, () => {
     if (!busy && closeOnEscape) onClose("escape");
   });
@@ -114,7 +127,6 @@ export function DialogFrame({
   // A press that closes a list over the dialog is not a press outside the dialog.
   const pressed = useRef(false);
 
-  if (!present) return null;
   const closed = open ? undefined : "";
   return (
     <Portal className="pg-dialog-portal">

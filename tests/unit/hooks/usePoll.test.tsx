@@ -70,6 +70,31 @@ test("an answer that says the same keeps the same objects, and only the time mov
   expect(result.current.data?.rows[0]).toBe(first.data?.rows[0] as never);
 });
 
+test("a dialog that opens draws a poll again only when the poll waits for it", async () => {
+  const draws = { waits: 0, goesOn: 0 };
+  const read = async () => "data";
+  function Part({ waits }: { waits: boolean }) {
+    usePoll({ key: "a", read, every: null, pauseWhenLayerOpen: waits });
+    draws[waits ? "waits" : "goesOn"] += 1;
+    return null;
+  }
+  render(
+    <>
+      <Part waits />
+      <Part waits={false} />
+    </>,
+    { wrapper },
+  );
+  await pass(0);
+  const before = { ...draws };
+  let close = () => {};
+  await act(async () => {
+    close = openLayer();
+  });
+  expect(draws).toEqual({ waits: before.waits + 1, goesOn: before.goesOn });
+  await act(async () => close());
+});
+
 const wrapper = ({ children }: { children: ReactNode }) => (
   <PergolaProvider now={() => Date.now()}>{children}</PergolaProvider>
 );
@@ -382,6 +407,27 @@ describe("pausing", () => {
     expect([waits.reads.length, goes.reads.length]).toEqual([1, 2]);
     await act(async () => close());
     expect(waits.reads).toHaveLength(2);
+  });
+
+  test("a poll that starts to wait for dialogs, or stops, does so at once", async () => {
+    const { read, last, reads } = server();
+    const { result, rerender } = poll({ read });
+    await last().answer("one");
+    const before = result.current;
+    let close = () => {};
+    act(() => {
+      close = openLayer();
+    });
+    try {
+      expect(result.current === before).toBe(true);
+      rerender({ pauseWhenLayerOpen: true });
+      await pass(15_000);
+      expect(reads).toHaveLength(1);
+      rerender({ pauseWhenLayerOpen: false });
+      expect(reads).toHaveLength(2);
+    } finally {
+      act(() => close());
+    }
   });
 
   test("a write from inside a dialog still reads again", async () => {

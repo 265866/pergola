@@ -40,6 +40,6 @@ export interface DialogProps {
 }
 
 /** A modal dialog. On a phone it rises from the bottom. The app decides whether it may close. */
-export function Dialog(props: DialogProps): ReactElement {
+export function Dialog(props: DialogProps): ReactElement | null {
   return <DialogFrame {...props} />;
 }
