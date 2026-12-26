@@ -65,6 +65,21 @@ export function textByModule(code: string, map: SourceMap): Map<string, string> 
   return named;
 }
 
+/** How many characters of each module are marked 0 in `ran`, which has an entry per character. */
+export function idleByModule(code: string, map: SourceMap, ran: Uint8Array): Map<string, number> {
+  const idle = new Map<string, number>();
+  let position = 0;
+  walk(code, map, (text, source) => {
+    const name = source < 0 ? "(bundler)" : (map.sources[source] ?? "(bundler)");
+    let count = 0;
+    for (let end = position + text.length; position < end; position += 1) {
+      if (ran[position] === 0) count += 1;
+    }
+    if (count > 0) idle.set(name, (idle.get(name) ?? 0) + count);
+  });
+  return idle;
+}
+
 export type Owner = "pergola" | "base-ui" | "react" | "app" | "other";
 
 const BASE_UI = /^(?:@base-ui|@floating-ui|reselect|tabbable|use-sync-external-store|@babel)/;

@@ -17,7 +17,7 @@ export interface Probe {
   stop(): Work;
   /** Waits for the next frame to be drawn and gives the time then. */
   painted(): Promise<number>;
-  /** Waits until no short timer is left and two frames have passed. */
+  /** Waits until nothing short is left to run, and stays so for a moment. */
   quiet(): Promise<void>;
   /** Times from the next press or key to the frame that shows its result. */
   arm(name: string): void;
@@ -58,7 +58,8 @@ export function installProbe({ count, clock, at }: ProbeOptions): void {
       };
       port2.postMessage(null);
     });
-  const frame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+  const nextFrame = window.requestAnimationFrame.bind(window);
+  const frame = () => new Promise<void>((resolve) => nextFrame(() => resolve()));
   const painted = async () => {
     await frame();
     await turn();
@@ -155,11 +156,34 @@ export function installProbe({ count, clock, at }: ProbeOptions): void {
   } else {
     window.setInterval = (() => 0) as unknown as typeof window.setInterval;
     if (count) {
-      window.setTimeout = ((run: TimerHandler, ms = 0, ...rest: unknown[]) => {
+      // Where a frame falls among other work depends on how busy the machine is. Each callback waits
+      // until the page has had time to finish everything else, so the order is always the same.
+      const HELD = 40;
+      const frames = new Set<number>();
+      window.requestAnimationFrame = (run) => {
         const id = later(() => {
           short.delete(id);
-          (run as (...values: unknown[]) => void)(...rest);
-        }, ms);
+          nextFrame((time) => {
+            if (frames.delete(id)) run(time);
+          });
+        }, HELD);
+        frames.add(id);
+        short.add(id);
+        return id;
+      };
+      window.cancelAnimationFrame = (id) => {
+        frames.delete(id);
+        short.delete(id);
+        cancel(id);
+      };
+      window.setTimeout = ((run: TimerHandler, ms = 0, ...rest: unknown[]) => {
+        const id = later(
+          () => {
+            short.delete(id);
+            (run as (...values: unknown[]) => void)(...rest);
+          },
+          Math.max(ms, HELD / 2),
+        );
         if (ms < 3000) short.add(id);
         return id;
       }) as typeof window.setTimeout;
@@ -215,9 +239,10 @@ export function installProbe({ count, clock, at }: ProbeOptions): void {
       return { renders: Object.fromEntries(renders), commits, domWrites };
     },
     async quiet() {
-      do {
+      const CALM = 60;
+      for (let calm = 0; calm < CALM; calm = short.size > 0 ? 0 : calm + 20) {
         await new Promise((resolve) => later(resolve, 20));
-      } while (short.size > 0);
+      }
       await painted();
       await painted();
     },

@@ -49,17 +49,21 @@ const target = (page: Page, press: Press) =>
   })[press];
 
 /** Puts the pointer or focus in place first, so only the press itself is measured. */
-async function prepare(page: Page, cdp: CDPSession, press: Press, touch: boolean) {
+async function prepare(page: Page, cdp: CDPSession, press: Press, how: "mouse" | "touch" | "keys") {
   const place = target(page, press);
   if (press === "search") {
     await place.focus();
     return () => cdp.send("Input.insertText", { text: "" }).then(() => page.keyboard.press("8"));
   }
+  if (how === "keys") {
+    await place.focus();
+    return () => page.keyboard.press("Enter");
+  }
   await place.scrollIntoViewIfNeeded();
   const box = await place.boundingBox();
   if (!box) throw new Error(`Nothing to press for ${press}`);
   const point = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
-  if (touch) return () => page.touchscreen.tap(point.x, point.y);
+  if (how === "touch") return () => page.touchscreen.tap(point.x, point.y);
   await page.mouse.move(point.x, point.y);
   const button = { ...point, button: "left", clickCount: 1 } as const;
   return () =>
@@ -94,7 +98,10 @@ async function play(
   );
   await page.evaluate(() => document.fonts.ready);
   for (const press of scene.presses) {
-    const go = await prepare(page, cdp, press, scene.view === PHONE);
+    // A browser sends itself mouse moves when things shift under the pointer, at no fixed moment, so
+    // a desktop is counted without one.
+    const how = scene.view === PHONE ? "touch" : count ? "keys" : "mouse";
+    const go = await prepare(page, cdp, press, how);
     await cdp.send("HeapProfiler.collectGarbage");
     await page.evaluate(() => window.probe.quiet());
     await page.evaluate((name) => window.probe.arm(name), press);

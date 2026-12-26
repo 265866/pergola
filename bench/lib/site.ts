@@ -1,6 +1,6 @@
 import { join } from "node:path";
 import { makeOverview } from "../apps/shared/data";
-import { type Bundler, build } from "./build";
+import { type Bundle, type Bundler, build } from "./build";
 import { brotli } from "./compress";
 import type { Stage } from "./stage";
 
@@ -17,6 +17,7 @@ const TYPES: Record<string, string> = {
 export interface Site {
   /** Ends with a slash. */
   url: string;
+  bundles: ReadonlyMap<string, Bundle>;
   close(): Promise<void>;
 }
 
@@ -60,6 +61,7 @@ export async function openSite(
   { bundler = "bun", minify = true }: { bundler?: Bundler; minify?: boolean } = {},
 ): Promise<Site> {
   const files = new Map<string, File>();
+  const bundles = new Map<string, Bundle>();
   const put = (path: string, data: string | Uint8Array, lasting: boolean, compress = true) => {
     const plain = new Uint8Array(typeof data === "string" ? new TextEncoder().encode(data) : data);
     const packed = compress ? new Uint8Array(brotli(plain)) : null;
@@ -85,7 +87,9 @@ export async function openSite(
   const fonts = await Bun.file(join(stage.work, "apps/fonts.css")).text();
   await Promise.all(
     apps.map(async (app) => {
-      const { entry, js, css } = await build(stage, app, bundler, minify);
+      const bundle = await build(stage, app, bundler, minify);
+      bundles.set(app, bundle);
+      const { entry, js, css } = bundle;
       // The bundler already named chunks by their content. Bun names an entry only by its file.
       const scripts = js.filter(({ first, name }) => first && name !== entry);
       for (const { name, code } of js) put(`/assets/${name}`, code, true);
@@ -122,5 +126,5 @@ export async function openSite(
       return new Response(plain, { headers });
     },
   });
-  return { url: server.url.href, close: () => server.stop(true) };
+  return { url: server.url.href, bundles, close: () => server.stop(true) };
 }

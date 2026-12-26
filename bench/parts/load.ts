@@ -1,6 +1,8 @@
 import type { BrowserContext, CDPSession } from "playwright-core";
-import { check, DESKTOP, launchFresh, openTab, PHONE, totals } from "../lib/browser";
+import { check, DESKTOP, launch, launchFresh, openTab, PHONE, STILL, totals } from "../lib/browser";
 import { openSite, type Site } from "../lib/site";
+import { identify, idleByModule, type Owner } from "../lib/sourcemap";
+import type { Stage } from "../lib/stage";
 import { about, exact, type Part, type Sample } from "../lib/types";
 
 /** Lighthouse's slow 4G, with the delay per request that DevTools needs to match it. */
@@ -95,6 +97,62 @@ async function visit(context: BrowserContext, site: Site, slow: boolean) {
   return { ...result, ...seen, work };
 }
 
+/**
+ * The part of each page's script that did not run by the time the page was drawn. Some of it is
+ * needed later, by a press. The rest is what tree shaking could not see was unused.
+ */
+async function idleCode(stage: Stage) {
+  const apps = ["button", "frame", "overview", "form"].filter((app) => stage.has(app));
+  const site = await openSite(stage, apps, { bundler: "vite" });
+  const browser = await launch();
+  const pages: Record<string, unknown> = {};
+  for (const app of apps) {
+    const context = await browser.newContext({ ...DESKTOP, ...STILL });
+    const { page, cdp, problems } = await openTab(context, site);
+    await cdp.send("Profiler.enable");
+    await cdp.send("Profiler.startPreciseCoverage", { callCount: false, detailed: true });
+    await page.goto(`${site.url}${app}.html`);
+    const drawn = app === "overview" ? "tbody tr a" : ".pg-button";
+    await page.waitForSelector(drawn, { state: "attached" });
+    const { result } = await cdp.send("Profiler.takePreciseCoverage");
+    check(problems, app);
+    await context.close();
+
+    const modules = new Map<string, { owner: Owner; idle: number }>();
+    let [total, idle] = [0, 0];
+    for (const { name, code, map } of site.bundles.get(app)?.js ?? []) {
+      const script = result.find(({ url }) => url.endsWith(`/assets/${name}`));
+      if (!script || !map) continue;
+      // An inner range comes after the one around it, so the last word is the right one.
+      const ran = new Uint8Array(code.length).fill(1);
+      for (const { startOffset, endOffset, count } of script.functions.flatMap((f) => f.ranges)) {
+        ran.fill(count > 0 ? 1 : 0, startOffset, endOffset);
+      }
+      total += code.length;
+      for (const [path, count] of idleByModule(code, map, ran)) {
+        const { module, owner } = identify(path);
+        modules.set(module, { owner, idle: (modules.get(module)?.idle ?? 0) + count });
+        idle += count;
+      }
+    }
+    const list = [...modules].map(([module, rest]) => ({ module, ...rest }));
+    const of = (owner: Owner) => {
+      const own = list.filter((one) => one.owner === owner).sort((a, b) => b.idle - a.idle);
+      return { idle: own.reduce((sum, one) => sum + one.idle, 0), largest: own.slice(0, 12) };
+    };
+    pages[app] = {
+      total,
+      idle,
+      pergola: of("pergola"),
+      "base-ui": of("base-ui"),
+      react: of("react").idle,
+    };
+  }
+  await browser.close();
+  await site.close();
+  return { idleCode: pages };
+}
+
 export const load: Part = {
   name: "load",
   rounds: 5,
@@ -136,6 +194,7 @@ export const load: Part = {
         }
         return metrics;
       },
+      details: () => idleCode(stage),
       close: site.close,
     };
   },
