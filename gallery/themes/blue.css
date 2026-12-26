@@ -1,0 +1,5 @@
+:root {
+  --pg-accent: light-dark(#1f5fbf, #7db1ff);
+  --pg-on-accent: light-dark(#ffffff, #000000);
+  --pg-page: light-dark(#f7f8fc, #000000);
+}
