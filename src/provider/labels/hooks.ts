@@ -6,8 +6,12 @@ export const HOOK_LABELS = {
   updateFailed: "refresh failed",
   expired: "Expired",
   leaveTitle: "Leave without saving?",
-  leaveBody: (what: string | undefined) =>
-    what ? `You will lose ${what}.` : "You will lose what you changed on this page.",
+  /** Gets what each form would lose, or nothing when one of them does not say. */
+  leaveBody: (what: readonly string[]) => {
+    if (what.length === 0) return "You will lose what you changed on this page.";
+    const last = what.slice(-1).join();
+    return `You will lose ${what.length > 1 ? `${what.slice(0, -1).join(", ")} and ` : ""}${last}.`;
+  },
   leaveConfirm: "Leave",
   leaveCancel: "Stay",
 };

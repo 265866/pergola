@@ -19,6 +19,7 @@ and says so here.
 - RelativeTime, UpdatedAgo and Countdown, which share one clock and set no timer on a server.
 - `useShortcuts()` and `useShortcutList()`.
 - `useClipboard()` and `copyText()`, which also work on plain HTTP and inside dialogs.
+- `useUnsavedGuard()`, `confirmLeave()`, `allowLeave()` and `hasUnsaved()`.
 - The API of the other parts of the first release. They draw a placeholder or throw until they are built.
 - Parts: PageHeader, RouteFocus, Breadcrumbs, Tabs, SettingsLayout and SignInScreen.
 - `Page` takes `icon` and `titleRef`.

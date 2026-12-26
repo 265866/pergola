@@ -169,3 +169,25 @@ test("a shortcut waits while a person types", async () => {
   await page.keyboard.press("j");
   expect(await last.innerText()).toBe("Last one pressed: Search.");
 });
+
+test("closing the tab asks only while something is unsaved", async () => {
+  const { page } = await open({ part: "useUnsavedGuard" });
+  const asked: string[] = [];
+  page.on("dialog", (dialog) => {
+    asked.push(dialog.type());
+    void dialog.accept();
+  });
+  const only = page.locator('[data-state="Forms, drafts and leaving"]');
+  await only.getByRole("button", { name: "Unsaved note" }).click();
+  await page.reload();
+  expect(asked).toEqual(["beforeunload"]);
+  await only.getByRole("button", { name: "Unsaved note" }).click();
+  await only.getByRole("button", { name: "Unsaved note" }).click();
+  await page.reload();
+  expect(asked).toHaveLength(1);
+  await only.getByRole("button", { name: "Unsaved note" }).click();
+  await only.getByRole("button", { name: "Save and leave" }).click();
+  await only.getByText("Answer: may leave").waitFor();
+  await page.reload();
+  expect(asked).toHaveLength(1);
+});

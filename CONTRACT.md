@@ -729,6 +729,10 @@ Shades are worked out on the root, so setting `--pg-page` on an element lower do
 - Any number may be dirty. `confirmLeave()` asks once for all of them and resolves to true at once when
   there are none. `allowLeave()` lets exactly the next one pass. Closing the tab asks with the browser's
   own dialog, only while something is dirty.
+- `allowLeave()` lasts two seconds, so a move that never happens does not let a later one lose work.
+- After a yes, or `allowLeave()`, the browser does not ask again for the page load that follows.
+- The dialog names what every form would lose. If one form does not say, it speaks of the whole page.
+- `hasUnsaved("close")` also counts drafts that survive moving between pages, such as before a reload.
 - **Settled:** the router stays in the app. It awaits `confirmLeave()` before each move.
 
 ### useShortcuts
