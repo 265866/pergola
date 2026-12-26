@@ -1,5 +1,6 @@
 import { type ReactElement, type ReactNode, useContext, useEffect, useRef, useState } from "react";
 import { IconButton } from "../controls/IconButton";
+import { toTime } from "../hooks/format";
 import { UpdatedAgo } from "../hooks/UpdatedAgo";
 import { IconArrowLeft, IconMenu, IconRefresh } from "../lib/icons";
 import type { Moment } from "../lib/types";
@@ -46,7 +47,13 @@ export function PageStrip({
   const text = useText();
   const shell = useContext(AppShellContext);
   const [pending, setPending] = useState(false);
-  const [failed, setFailed] = useState(false);
+  /** When the data on screen was read as a refresh from here failed. Newer data ends the failure. */
+  const [failedOver, setFailedOver] = useState<number | null | undefined>(undefined);
+  const readAt = toTime(updatedAt);
+  const latest = useRef(readAt);
+  useEffect(() => {
+    latest.current = readAt;
+  });
   const mounted = useRef(false);
   useEffect(() => {
     mounted.current = true;
@@ -56,14 +63,14 @@ export function PageStrip({
   }, []);
 
   const busy = refreshing || pending;
-  const broken = failed || Boolean(refreshError);
+  const broken = failedOver === readAt || Boolean(refreshError);
   const refresh = async () => {
     setPending(true);
-    setFailed(false);
+    setFailedOver(undefined);
     try {
       await onRefresh?.();
     } catch {
-      if (mounted.current) setFailed(true);
+      if (mounted.current) setFailedOver(latest.current);
     }
     if (mounted.current) setPending(false);
   };
@@ -128,6 +135,7 @@ export function PageStrip({
             <span className="pg-strip-time">
               <UpdatedAgo
                 at={updatedAt}
+                loading={busy}
                 failed={broken}
                 error={refreshError ?? undefined}
                 interval={interval}
@@ -136,6 +144,7 @@ export function PageStrip({
             <span className="pg-strip-time-short">
               <UpdatedAgo
                 at={updatedAt}
+                loading={busy}
                 failed={broken}
                 error={refreshError ?? undefined}
                 compact

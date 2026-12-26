@@ -14,6 +14,8 @@ const WIDEST = 59 * 60_000;
 export interface UpdatedAgoProps {
   /** When the data on screen was read. Null means nothing has loaded. */
   at: Moment | null | undefined;
+  /** A read is running. While nothing has loaded, it says "Loading" in place of "Not loaded". */
+  loading?: boolean | undefined;
   /** The last try failed. The text turns to the danger color and says how old the data is. */
   failed?: boolean | undefined;
   /** Why it failed, for the tooltip and for a screen reader. */
@@ -35,6 +37,7 @@ export interface UpdatedAgoProps {
 /** How old the data on screen is. Keeps its width as it counts, and never sits in a live region. */
 export function UpdatedAgo({
   at,
+  loading = false,
   failed = false,
   error,
   interval,
@@ -81,7 +84,7 @@ export function UpdatedAgo({
       // biome-ignore lint/complexity/noUselessFragments: the part always returns an element.
       <></>
     ) : (
-      shell(labels.notLoaded, reason)
+      shell(loading && !failed ? labels.loading : labels.notLoaded, reason)
     );
   }
 

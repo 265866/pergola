@@ -2,7 +2,7 @@ import { describe, expect, mock, test } from "bun:test";
 import { act, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { AppShell, Page, RightRail } from "../../../index";
-import { expectFocus, show } from "../../render";
+import { expectFocus, NOW, show } from "../../render";
 
 const headline = <h1>Everything is up</h1>;
 
@@ -59,5 +59,58 @@ describe("Refresh", () => {
     );
     await userEvent.click(screen.getByRole("button", { name: "Refresh" }));
     expect(screen.getByRole("status").textContent).toBe("Could not refresh");
+  });
+
+  test("a failure ends with newer data, however that came", async () => {
+    let at = NOW - 60_000;
+    const fails = async () => {
+      throw new Error("no answer");
+    };
+    const page = (more = {}) => (
+      <Page
+        title="Overview"
+        headline={headline}
+        updatedAt={new Date(at)}
+        onRefresh={fails}
+        {...more}
+      />
+    );
+    const { rerender } = show(page());
+    await userEvent.click(screen.getByRole("button", { name: "Refresh" }));
+    rerender(page());
+    expect(screen.getByRole("status").textContent).toBe("Could not refresh");
+    at = NOW;
+    rerender(page());
+    expect(screen.getByRole("status").textContent).toBe("");
+    expect(document.querySelector('.pg-updated[data-state="failed"]')).toBeNull();
+  });
+
+  test("a failure that comes after newer data still counts", async () => {
+    let fail: (error: Error) => void = () => {};
+    const onRefresh = () =>
+      new Promise<void>((_, reject) => {
+        fail = reject;
+      });
+    const page = (at: number) => (
+      <Page title="Overview" headline={headline} updatedAt={at} onRefresh={onRefresh} />
+    );
+    const { rerender } = show(page(NOW - 60_000));
+    await userEvent.click(screen.getByRole("button", { name: "Refresh" }));
+    rerender(page(NOW));
+    await act(async () => fail(new Error("no answer")));
+    expect(screen.getByRole("status").textContent).toBe("Could not refresh");
+  });
+
+  test("says that the first read is running, and not that nothing has loaded", () => {
+    const words = () => document.querySelector(".pg-strip-time")?.textContent;
+    const page = (more: object) => (
+      <Page title="Overview" headline={headline} updatedAt={null} {...more} />
+    );
+    const { rerender } = show(page({ refreshing: true }));
+    expect(words()).toBe("Loading");
+    rerender(page({}));
+    expect(words()).toBe("Not loaded");
+    rerender(page({ refreshing: true, refreshError: "offline" }));
+    expect(words()).toContain("Not loaded");
   });
 });
