@@ -69,31 +69,12 @@ function closeTop(event: globalThis.KeyboardEvent): void {
   top.close();
 }
 
-/** The newest dialog, with whatever has opened over it, from the bottom up. */
-function fromTopDialog(): OpenPopup[] {
-  const all = openPopups();
-  const at = all.map(({ isDialog }) => isDialog).lastIndexOf(true);
-  return at === -1 ? [] : all.slice(at);
-}
-
-/** Focus that lands behind the top dialog goes back into it. */
-function comeBack({ target }: globalThis.FocusEvent): void {
-  const box = fromTopDialog()[0]?.box;
-  if (!(box instanceof HTMLElement) || !(target instanceof Element)) return;
-  if (isCovered(target) && !box.contains(target)) box.focus({ preventScroll: true });
-}
-
 function enter(popup: OpenPopup): () => void {
-  if (openPopups().length === 0) {
-    document.addEventListener("keydown", closeTop);
-    document.addEventListener("focusin", comeBack);
-  }
+  if (openPopups().length === 0) document.addEventListener("keydown", closeTop);
   const leave = openPopup(popup);
   return () => {
     leave();
-    if (openPopups().length > 0) return;
-    document.removeEventListener("keydown", closeTop);
-    document.removeEventListener("focusin", comeBack);
+    if (openPopups().length === 0) document.removeEventListener("keydown", closeTop);
   };
 }
 
@@ -150,6 +131,20 @@ const covered = new Set<Element>();
 /** What still speaks from behind a dialog, such as toasts. A combobox there has nothing to say. */
 const LIVE = "[aria-live]:not(.pg-combobox > *)";
 
+/** The newest dialog, with whatever has opened over it, from the bottom up. */
+function fromTopDialog(): OpenPopup[] {
+  const all = openPopups();
+  const at = all.map(({ isDialog }) => isDialog).lastIndexOf(true);
+  return at === -1 ? [] : all.slice(at);
+}
+
+/** Focus that lands behind the top dialog goes back into it. */
+function comeBack({ target }: globalThis.FocusEvent): void {
+  const box = fromTopDialog()[0]?.box;
+  if (!(box instanceof HTMLElement) || !(target instanceof Element)) return;
+  if (isCovered(target) && !box.contains(target)) box.focus({ preventScroll: true });
+}
+
 /** Hides all that is under the top dialog, except for what speaks, and shows the rest again. */
 function cover(): void {
   const above = fromTopDialog();
@@ -164,7 +159,10 @@ function cover(): void {
       }
     }
   };
-  if (above.length > 0) visit(document.body);
+  if (above.length > 0) {
+    visit(document.body);
+    document.addEventListener("focusin", comeBack);
+  } else document.removeEventListener("focusin", comeBack);
   for (const element of covered) {
     if (hidden.has(element)) continue;
     covered.delete(element);
@@ -373,19 +371,18 @@ export function usePlace(
     };
     const unwatch = watchPlace(from, update);
     // Sooner than the watcher, which reports a frame late.
-    document.addEventListener("scroll", scrolled, { capture: true, passive: true });
-    window.addEventListener("resize", update);
-    view?.addEventListener("resize", update);
-    view?.addEventListener("scroll", update);
+    const end = new AbortController();
+    const { signal } = end;
+    document.addEventListener("scroll", scrolled, { capture: true, passive: true, signal });
+    window.addEventListener("resize", update, { signal });
+    view?.addEventListener("resize", update, { signal });
+    view?.addEventListener("scroll", update, { signal });
     return () => {
       release?.();
       observer?.disconnect();
       cancelAnimationFrame(frame);
       unwatch();
-      document.removeEventListener("scroll", scrolled, { capture: true });
-      window.removeEventListener("resize", update);
-      view?.removeEventListener("resize", update);
-      view?.removeEventListener("scroll", update);
+      end.abort();
     };
   }, [anchor, box, align, beside, modal]);
 }
@@ -572,15 +569,14 @@ export function useRelease(popup: RefObject<HTMLElement | null>, held: Held | un
       const isFar = Math.hypot(clientX - from.x, clientY - from.y) >= DRAG_FAR;
       if (isFar && timeStamp - from.at > DRAG) item.click();
     };
-    document.addEventListener("mousemove", move);
-    document.addEventListener("mouseup", release);
-    document.addEventListener("pointercancel", cancel);
-    window.addEventListener("blur", cancel);
+    const end = new AbortController();
+    const { signal } = end;
+    document.addEventListener("mousemove", move, { signal });
+    document.addEventListener("mouseup", release, { signal });
+    document.addEventListener("pointercancel", cancel, { signal });
+    window.addEventListener("blur", cancel, { signal });
     return () => {
-      document.removeEventListener("mousemove", move);
-      document.removeEventListener("mouseup", release);
-      document.removeEventListener("pointercancel", cancel);
-      window.removeEventListener("blur", cancel);
+      end.abort();
       // Strict Mode runs this too, for a list that stays.
       if (!list?.isConnected) cancel();
     };
