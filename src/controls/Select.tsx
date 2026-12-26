@@ -1,4 +1,5 @@
 import {
+  type AriaAttributes,
   type KeyboardEvent,
   type ReactElement,
   type ReactNode,
@@ -258,6 +259,7 @@ export function Select<Value extends string = string>({
         <Portal className="pg-select-portal">
           <List
             id={listId}
+            name={field ? { "aria-labelledby": field.labelId } : { "aria-label": text(cx(label)) }}
             groups={groups}
             value={value}
             by={by}
@@ -279,6 +281,7 @@ const nameToFind = (text: (label: string) => string) => (option: SelectOption) =
 
 interface ListProps {
   id: string;
+  name: AriaAttributes;
   groups: readonly OptionGroup<SelectOption>[];
   value: string | null;
   by: OpenedBy;
@@ -288,7 +291,7 @@ interface ListProps {
 }
 
 /** The open list. */
-function List({ id, groups, value, by, opener, close, pick }: ListProps): ReactElement {
+function List({ id, name, groups, value, by, opener, close, pick }: ListProps): ReactElement {
   const text = useText();
   const positioner = useRef<HTMLDivElement>(null);
   const popup = useRef<HTMLDivElement>(null);
@@ -306,7 +309,15 @@ function List({ id, groups, value, by, opener, close, pick }: ListProps): ReactE
         onMouseDown={(event) => event.preventDefault()}
         onClick={close}
       />
-      <div {...keys} ref={popup} id={id} className="pg-select-popup" role="listbox" tabIndex={-1}>
+      <div
+        {...keys}
+        {...name}
+        ref={popup}
+        id={id}
+        className="pg-select-popup"
+        role="listbox"
+        tabIndex={-1}
+      >
         <FieldContext value={null}>
           {groups.map((group, index) => {
             const children = group.items.map((option) => {

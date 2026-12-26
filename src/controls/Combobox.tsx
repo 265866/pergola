@@ -106,6 +106,9 @@ function matches(option: ComboboxOption, query: string): boolean {
     .every((word) => words.includes(word));
 }
 
+const countOf = (groups: readonly OptionGroup<ComboboxOption>[]) =>
+  groups.reduce((sum, { items }) => sum + items.length, 0);
+
 /** The last option, which makes a new one. No option of the app has this value. */
 const CREATE = "\u0000create";
 
@@ -118,6 +121,7 @@ type Choices = ReturnType<typeof useChoices>;
 
 /** What both kinds share: the query, the options it leaves, and the link to a field. */
 function useChoices(props: ComboboxBase, filter = matches) {
+  const labels = useLabels();
   const text = useText();
   const field = useField();
   const [open, setOpen] = useState(props.defaultOpen ?? false);
@@ -137,6 +141,13 @@ function useChoices(props: ComboboxBase, filter = matches) {
     setOpen: (next: boolean) => {
       setOpen(next && !disabled);
       if (!next) setTyped(null);
+    },
+    /** What a screen reader hears of the list, given how many options it shows. */
+    spoken: (count: number) => {
+      if (!open) return null;
+      if (props.loading) return labels.loading;
+      if (count > 0) return null;
+      return typeof props.empty === "string" ? text(props.empty) : labels.noMatch;
     },
     wanted,
     typed,
@@ -267,6 +278,7 @@ function Pick(props: ComboboxPickProps): ReactElement {
           />
           <IconChevronDown className="pg-combobox-arrow" size={14} />
         </span>
+        <Spoken>{choices.spoken(countOf(shown))}</Spoken>
         {open ? list : null}
       </span>
     );
@@ -294,6 +306,7 @@ function Pick(props: ComboboxPickProps): ReactElement {
         </span>
         <IconChevronDown className="pg-combobox-arrow" size={14} />
       </button>
+      <Spoken>{choices.spoken(countOf(shown))}</Spoken>
       {open ? list : null}
     </span>
   );
@@ -334,6 +347,7 @@ function Free(props: ComboboxFreeProps): ReactElement {
           onBlur={() => setOpen(false)}
         />
       </span>
+      <Spoken>{choices.spoken(countOf(groups))}</Spoken>
       {open ? (
         <List
           {...props}
@@ -351,6 +365,18 @@ function Free(props: ComboboxFreeProps): ReactElement {
           head={null}
         />
       ) : null}
+    </span>
+  );
+}
+
+/**
+ * Says that nothing matches, or that more is coming. A screen reader hears only what changes in a
+ * region that was there before, so it is in the page while the list is closed, and before the list.
+ */
+function Spoken({ children }: { children: ReactNode }): ReactElement {
+  return (
+    <span className="pg-sr-only" aria-live="polite">
+      {children}
     </span>
   );
 }
@@ -476,7 +502,7 @@ function OpenList({
   }, [popup, byFinger]);
 
   // After focus has come, and again whenever other options are drawn.
-  const count = groups.reduce((sum, { items }) => sum + items.length, 0);
+  const count = countOf(groups);
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new query starts at the first match.
   useLayoutEffect(() => {
     const items = itemsIn(popup.current);
@@ -522,20 +548,13 @@ function OpenList({
               } else keys(event, { open: true, setOpen, popup });
             },
           })}
-          <div className="pg-combobox-status" role="status">
-            {loading ? (
-              <span className="pg-combobox-loading">
-                <Spinner size={13} /> {labels.loading}
-              </span>
-            ) : null}
-          </div>
-          <div className="pg-combobox-empty" role="status">
-            {loading || count > 0 ? null : (
-              <span className="pg-combobox-none">
-                {isGiven(empty) ? text(empty) : labels.noMatch}
-              </span>
-            )}
-          </div>
+          {loading ? (
+            <div className="pg-combobox-loading">
+              <Spinner size={13} /> {labels.loading}
+            </div>
+          ) : count > 0 ? null : (
+            <div className="pg-combobox-none">{isGiven(empty) ? text(empty) : labels.noMatch}</div>
+          )}
           <div
             id={listId}
             className="pg-combobox-list"

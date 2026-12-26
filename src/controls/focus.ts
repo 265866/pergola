@@ -42,6 +42,7 @@ const namesakes = (tag: string, name: string): HTMLElement[] =>
 const canFocus = (element: HTMLElement): boolean =>
   element.isConnected &&
   element !== document.body &&
+  !element.matches(":disabled") &&
   element.closest("[hidden], [inert]") === null &&
   (typeof element.checkVisibility !== "function" || element.checkVisibility());
 
@@ -60,6 +61,13 @@ export function markPlace(element: Element | null = document.activeElement): Pla
   const only = name !== "" && namesakes(element.tagName, name).length === 1;
   return { element, name: only ? name : "", holder: holderOf(element) };
 }
+
+/** A control by itself, without a search of the page for others of its name. */
+export const placeOf = (element: HTMLElement): Place => ({
+  element,
+  name: "",
+  holder: holderOf(element),
+});
 
 /** The same control, the one that took its place, what it was in, or what had focus before that. */
 function find(place: Place | null): HTMLElement | null {
@@ -81,7 +89,7 @@ let stopWatching: (() => void) | null = null;
 
 /**
  * Follows a control that focus has just gone back to. Deleting a row, or the refresh after it, often
- * removes the button that asked, and focus would drop to the top of the page.
+ * removes or disables the button that asked, and focus would drop to the top of the page.
  */
 function watch(target: HTMLElement, place: Place | null): void {
   stopWatching?.();
@@ -95,15 +103,18 @@ function watch(target: HTMLElement, place: Place | null): void {
     if (event.target !== target) stop();
   };
   const observer = new MutationObserver(() => {
-    if (target.isConnected) return;
+    if (target.isConnected && !target.matches(":disabled")) return;
     stop();
-    if (document.activeElement === document.body || document.activeElement === null) {
+    const { activeElement } = document;
+    // A browser takes focus from a disabled button only when it draws the next frame.
+    if (activeElement === document.body || activeElement === null || activeElement === target) {
       returnTo(place);
     }
   });
   const timer = setTimeout(stop, WATCH);
   stopWatching = stop;
   observer.observe(document.body, { childList: true, subtree: true });
+  observer.observe(target, { attributeFilter: ["disabled"] });
   document.addEventListener("focusin", moved, true);
 }
 

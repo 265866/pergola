@@ -12,6 +12,8 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { useLayer } from "../provider/layers";
+import { placeOf, returnTo } from "./focus";
+import { markModal, reachOverDialogs } from "./overDialog";
 
 /** What dialogs, menus and lists share: where they are drawn, what closes them, and their keys. */
 
@@ -108,13 +110,16 @@ function lockScroll(): () => void {
 /** What dialogs have hidden from screen readers, and how many of them did. */
 const covered = new Map<Element, number>();
 
-/** Hides the page around a dialog, except for what speaks, such as toasts. */
+/** What still speaks from behind a dialog, such as toasts. A combobox there has nothing to say. */
+const LIVE = "[aria-live]:not(.pg-combobox > *)";
+
+/** Hides the page around a dialog, except for what speaks. */
 function cover(dialog: Element): () => void {
   const hidden: Element[] = [];
   const visit = (parent: Element) => {
     for (const child of parent.children) {
-      if (child === dialog || child.matches("[aria-live], script, style")) continue;
-      if (child.querySelector("[aria-live]")) visit(child);
+      if (child === dialog || child.matches(`${LIVE}, script, style`)) continue;
+      if (child.querySelector(LIVE)) visit(child);
       else if (covered.has(child) || child.getAttribute("aria-hidden") !== "true") {
         covered.set(child, (covered.get(child) ?? 0) + 1);
         child.setAttribute("aria-hidden", "true");
@@ -177,7 +182,7 @@ export function useModal(
     // Focus first: a browser refuses to hide what has focus.
     (initialFocus?.current ?? dialog).focus({ preventScroll: true });
     const portal = [...document.body.children].find((child) => child.contains(dialog));
-    const uncover = cover(portal ?? dialog);
+    const undo = [cover(portal ?? dialog), markModal(dialog)];
     const comeBack = ({ target }: globalThis.FocusEvent) => {
       if (target instanceof Element && isCovered(target) && !isCovered(dialog)) {
         dialog.focus({ preventScroll: true });
@@ -186,7 +191,7 @@ export function useModal(
     document.addEventListener("focusin", comeBack);
     return () => {
       document.removeEventListener("focusin", comeBack);
-      uncover();
+      for (const run of undo) run();
     };
   }, [open, box, initialFocus]);
 }
@@ -238,9 +243,42 @@ function put({ style }: HTMLElement, at: Measured, align: "start" | "end", up: b
   return height > room || width < from.width;
 }
 
+const STEPS = /* @__PURE__ */ Array.from({ length: 101 }, (_, step) => step / 100);
+
 /**
- * Keeps a popup beside its control, whatever scrolls or grows. The popup is the last child of `box`.
- * With `modal`, the page behind does not scroll.
+ * Calls back when an element is no longer where it was, whatever moved it. The browser watches a frame
+ * drawn exactly around it, so nothing runs while it stays put. Each move draws the frame anew.
+ */
+function watchPlace(element: Element, moved: () => void): () => void {
+  if (typeof IntersectionObserver !== "function") return () => {};
+  let observer: IntersectionObserver;
+  const frame = () => {
+    const at = element.getBoundingClientRect();
+    const { clientWidth, clientHeight } = document.documentElement;
+    const sides = [at.top, clientWidth - at.right, clientHeight - at.bottom, at.left];
+    let isFirst = true;
+    observer = new IntersectionObserver(
+      ([entry]) => {
+        // The first report comes by itself, and only matters when it has moved since.
+        const now = entry?.boundingClientRect;
+        const isSame = isFirst && now?.x === at.x && now.y === at.y;
+        isFirst = false;
+        if (isSame) return;
+        observer.disconnect();
+        moved();
+        frame();
+      },
+      { rootMargin: sides.map((side) => `${-Math.floor(side)}px`).join(" "), threshold: STEPS },
+    );
+    observer.observe(element);
+  };
+  frame();
+  return () => observer.disconnect();
+}
+
+/**
+ * Keeps a popup beside its control, whatever scrolls, moves or grows. The popup is the last child of
+ * `box`. With `modal`, the page behind does not scroll.
  */
 export function usePlace(
   anchor: RefObject<Element | null>,
@@ -286,6 +324,8 @@ export function usePlace(
     const scrolled = ({ target }: Event) => {
       if (target instanceof Node && target.contains(from)) update();
     };
+    const unwatch = watchPlace(from, update);
+    // Sooner than the watcher, which reports a frame late.
     document.addEventListener("scroll", scrolled, { capture: true, passive: true });
     window.addEventListener("resize", update);
     view?.addEventListener("resize", update);
@@ -293,6 +333,7 @@ export function usePlace(
     return () => {
       release?.();
       observer?.disconnect();
+      unwatch();
       document.removeEventListener("scroll", scrolled, { capture: true });
       window.removeEventListener("resize", update);
       view?.removeEventListener("resize", update);
@@ -301,19 +342,25 @@ export function usePlace(
   }, [anchor, box, align, beside, modal]);
 }
 
-/** Gives focus back to the control when a popup that had it goes away. */
+/**
+ * Gives focus back to the control when a popup that had it goes away, or to what the control was in
+ * when that has gone or is disabled.
+ */
 export function useFocusBack(
   popup: RefObject<HTMLElement | null>,
   opener: RefObject<HTMLElement | null>,
 ): void {
   useLayoutEffect(() => {
     const { current: box } = popup;
+    const place = opener.current && placeOf(opener.current);
+    const leave = reachOverDialogs();
     return () => {
+      leave();
       if (!box?.contains(document.activeElement)) return;
       queueMicrotask(() => {
         const { activeElement } = document;
         if (activeElement !== null && activeElement !== document.body) return;
-        opener.current?.focus({ preventScroll: true });
+        returnTo(place);
       });
     };
   }, [popup, opener]);

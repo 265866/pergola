@@ -495,6 +495,111 @@ describe("lists that open beside a control", () => {
   });
 });
 
+describe("what a screen reader is told of a dialog", () => {
+  const modal = (page: Page, role = "dialog") =>
+    page.locator(`[role="${role}"]`).last().getAttribute("aria-modal");
+
+  test("it is modal, except while a menu or a toast outside it can be reached", async () => {
+    const { page } = await open({ part: "Dialog", state: "Opened by hand" });
+    await button(page, "New key").click();
+    await dialog(page).waitFor();
+    expect(await modal(page)).toBe("true");
+    const select = dialog(page).getByRole("combobox").first();
+    await select.click();
+    await page.getByRole("listbox").waitFor();
+    expect(await modal(page)).toBeNull();
+    await page.keyboard.press("Escape");
+    await gone(page.getByRole("listbox"));
+    expect(await modal(page)).toBe("true");
+    await button(page, "Delete staging").click();
+    await question(page).waitFor();
+    expect(await modal(page, "alertdialog")).toBe("true");
+    await page.keyboard.press("Escape");
+    await gone(question(page));
+    expect(await modal(page)).toBe("true");
+    await button(page, "Create key").click();
+    await page.locator(".pg-toast").waitFor();
+    expect(await modal(page)).toBeNull();
+    await page.locator(".pg-toast-close").first().click();
+    await gone(page.locator(".pg-toast"));
+    expect(await modal(page)).toBe("true");
+  });
+
+  test("a question is read with its text and its warning", async () => {
+    const { page } = await open({
+      part: "ConfirmDialog",
+      state: "Danger, with facts",
+    });
+    await question(page).waitFor();
+    const read = await question(page).evaluate((element) =>
+      (element.getAttribute("aria-describedby") ?? "")
+        .split(" ")
+        .map((id) => document.getElementById(id)?.textContent),
+    );
+    expect(read).toEqual([
+      "Anything that uses it stops working at once.",
+      "This cannot be undone.",
+    ]);
+  });
+});
+
+test("focus moves on when the button it went back to is disabled", async () => {
+  const { page } = await stacked();
+  await page.keyboard.press("Escape");
+  await focusBecomes(page, "New key");
+  await button(page, "New key").evaluate((element) => {
+    (element as HTMLButtonElement).disabled = true;
+  });
+  await focusBecomes(page, "pg-main");
+});
+
+test("a menu whose button has gone leaves focus in the content", async () => {
+  const { page } = await open({ part: "Menu", state: "Opens a dialog" });
+  const trigger = button(page, "Actions for example/emulator");
+  await trigger.focus();
+  await page.keyboard.press("Enter");
+  await page.getByRole("menu").waitFor();
+  await trigger.evaluate((element) => {
+    (element as HTMLButtonElement).disabled = true;
+  });
+  await page.keyboard.press("Escape");
+  await gone(page.getByRole("menu"));
+  expect(await focus(page)).not.toBe("nothing");
+});
+
+test("a list stays with a control that glides away, and then nothing runs", async () => {
+  const { page } = await open({ part: "Menu", state: "Opens a dialog" });
+  await page.evaluate(() => {
+    const { observe } = IntersectionObserver.prototype;
+    Object.assign(window, { watched: 0 });
+    IntersectionObserver.prototype.observe = function (element) {
+      (window as unknown as { watched: number }).watched += 1;
+      observe.call(this, element);
+    };
+  });
+  const watched = () => page.evaluate(() => (window as unknown as { watched: number }).watched);
+  const trigger = button(page, "Actions for example/emulator");
+  await trigger.click();
+  await page.getByRole("menu").waitFor();
+  await trigger.evaluate(async (element) => {
+    const to = [{ translate: "0 0" }, { translate: "240px 90px" }];
+    await element.animate(to, { duration: 400, fill: "forwards" }).finished;
+  });
+  await page.waitForTimeout(100);
+  const [list, control] = [await box(page.locator(".pg-menu")), await box(trigger)];
+  expect(Math.abs(list.y - control.y - control.height - 4)).toBeLessThan(1);
+  expect(Math.abs(right(list) - right(control))).toBeLessThan(1);
+  const settled = await watched();
+  expect(settled).toBeGreaterThan(3);
+  await page.waitForTimeout(300);
+  expect(await watched()).toBe(settled);
+  await page.keyboard.press("Escape");
+  await gone(page.getByRole("menu"));
+  await page.evaluate(() => scrollBy(0, 10));
+  await page.waitForTimeout(100);
+  expect(await watched()).toBe(settled);
+});
+
 describe("a select", () => {
   test("is the browser's own under a finger and a popup under a mouse", async () => {
     const touch = await open({ part: "Select", ...PHONE });
@@ -686,10 +791,11 @@ describe("a combobox", () => {
   test("says when nothing matches, and Escape changes nothing", async () => {
     const { page } = await open({ part: "Combobox" });
     const field = page.locator('[data-state="Typed in place"]').getByRole("combobox");
-    await field.click();
     await field.fill("zzz");
-    await page.getByRole("status").filter({ hasText: "No match" }).waitFor();
+    const spoken = page.locator('[data-state="Typed in place"] [aria-live="polite"]');
+    expect(await spoken.textContent()).toBe("No match");
     await page.keyboard.press("Escape");
+    expect(await spoken.textContent()).toBe("");
     expect(await field.inputValue()).toBe("example/tools");
     await page.keyboard.press("Escape");
     expect(await field.inputValue()).toBe("example/tools");

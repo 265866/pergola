@@ -40,6 +40,8 @@ and says so here.
 - The `sortAscending` and `sortDescending` labels start with a capital, because they are written on a button.
 - Dialogs, menus, selects and comboboxes are the library's own code. React is the only dependency, and a page
   with them downloads 38 to 45 KB less. A combobox also draws without `Intl`.
+- Popups are tested by keyboard, pointer, touch and accessibility tree in Chromium, Firefox and WebKit, with
+  `bun run test:popups`.
 
 ### Removed
 

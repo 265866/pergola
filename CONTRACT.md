@@ -88,8 +88,11 @@ tests its own logic with a passed-in value and lists the wait in its report.
 15. **Motion** uses `--pg-press` and `--pg-move`, which reduced motion turns off.
 16. **Two breakpoints**, 768px and 1192px. 1024px is only for `phoneBelow`. Parts inside a page follow
     the width of `@container pg-content`, not the window.
-17. **No dependency but React.** Focus, placement, keys and typing ahead for Dialog, ConfirmDialog, Menu,
-    Select and Combobox are in `popup.tsx`. Everything else is plain HTML.
+17. **No dependency but React.** The library owns its popups: focus, placement, keys and typing ahead for
+    Dialog, ConfirmDialog, Menu, Select and Combobox are in `popup.tsx`, `focus.ts` and `overDialog.ts`.
+    Everything else is plain HTML. `bun run test:popups` holds them to the ARIA patterns by keyboard,
+    pointer, touch and accessibility tree. `verify` runs it in Chromium. After a change to a popup, run it
+    with `--browser firefox` and `--browser webkit` too.
 
 ## Colors and sizes
 
@@ -594,10 +597,14 @@ Shades are worked out on the root, so setting `--pg-page` on an element lower do
 - Always controlled. Escape, the close button and, if allowed, an outside press call
   `onClose` with the reason, and nothing closes until `open` is false. A press on a toast is not outside.
   `busy` blocks all three.
+- It has `aria-modal`, except while a menu, a list or a toast is open over it. Those are drawn outside it,
+  and a screen reader that honors `aria-modal` could not reach them. The page behind has `aria-hidden` all
+  the time.
 - Focus starts on the dialog, or on `initialFocus`, never on a footer button. It goes back as soon as the
   dialog starts to close, unless the app has moved it: to what had it, to the same control rebuilt (by id,
-  or by name when no other on the page has that name), to the layer below, or to the content. It follows
-  that control for five more seconds, in case a refresh removes it.
+  or by name when no other on the page has that name), to the layer below, or to the content. A disabled
+  control counts as gone. It follows that control for five more seconds, in case a refresh removes or
+  disables it.
 - Header, status and footer stay while the body scrolls, at 85dvh at most. A body that scrolls is a Tab
   stop. The dialog makes room for toasts, so they never cover its buttons.
 - A server draws nothing for it.
@@ -609,7 +616,7 @@ Shades are worked out on the root, so setting `--pg-page` on an element lower do
 ### ConfirmDialog (built)
 
 - **States:** normal, danger, busy, failed, tell only, type to confirm; facts, changes, a warning.
-- An `alertdialog`. Focus starts on Cancel. Escape and an outside press cancel, except while busy.
+- An `alertdialog`, described by its text and its warning. Focus starts on Cancel. Escape and an outside press cancel, except while busy.
   With `onConfirm` it stays open and busy, shows what was thrown, and allows another try.
 - `confirm()` works outside React and resolves once. A second call cancels the first. The text stays
   while it closes. `cancelConfirm()` is for a forced sign-out. Without a `ConfirmHost`, `confirm()`
@@ -679,6 +686,8 @@ Shades are worked out on the root, so setting `--pg-page` on an element lower do
   On a server it is the native one. The change keeps focus and value.
 - The trigger shows a label, never the raw value. New options keep the value. The popup opens over
   dialogs, turns up when there is no room, and is as wide as its longest option.
+- Its list, a menu and a combobox's list stay beside their control when it scrolls or moves. The browser
+  reports the move, so nothing runs while it stays put.
 - **Classes:** `pg-select`, `-prefix`, `-trigger`, `-value`, `-arrow`, `-popup`, `-heading`, `-group`,
   `-option`, `-label`, `-reason`. `data-native` is on `pg-select`.
 
@@ -687,7 +696,8 @@ Shades are worked out on the root, so setting `--pg-page` on an element lower do
 - **States:** closed, open, filtering, no match, loading, a value that is not listed, create, free text.
 - The library's own match, so typing needs no `Intl`. Arrows, Enter, Escape. Home
   and End move in the text, as in any field. Keys are ignored while a character is being composed. "No
-  match" is announced.
+  match" and "Loading" are announced from a region that is always in the page, because a screen reader
+  says nothing of a region that arrives with its words.
 - Enter takes the first match, except with `mode="free"`, where it keeps the text as typed. A suggestion
   there puts its `value` in the field. A picker that was emptied shows its choice again when it is left.
 - A popup over clipped tables and dialogs. A `detail` line is never cut.

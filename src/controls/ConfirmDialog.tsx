@@ -2,12 +2,14 @@ import {
   type ReactElement,
   type ReactNode,
   useEffect,
+  useId,
   useRef,
   useState,
   useSyncExternalStore,
 } from "react";
 import { Callout } from "../content/Callout";
 import { KeyValue, KeyValueRow } from "../content/KeyValue";
+import { cx } from "../lib/cx";
 import { IconArrowRight } from "../lib/icons";
 import { useLabels } from "../provider/context";
 import { useText } from "../provider/text";
@@ -77,6 +79,7 @@ function Question({
 }: QuestionProps): ReactElement {
   const labels = useLabels();
   const text = useText();
+  const id = useId();
   const first = useRef<HTMLButtonElement>(null);
   const [typed, setTyped] = useState("");
   const [busy, setBusy] = useState(false);
@@ -146,6 +149,7 @@ function Question({
       busy={busy}
       title={title}
       initialFocus={first}
+      describedBy={cx(isGiven(body) && `${id}body`, isGiven(warning) && `${id}warning`)}
       footer={
         <>
           {tellOnly ? null : (
@@ -167,7 +171,11 @@ function Question({
     >
       {hasBody ? (
         <div className="pg-confirm-content">
-          {isGiven(body) ? <div className="pg-confirm-text">{text(body)}</div> : null}
+          {isGiven(body) ? (
+            <div className="pg-confirm-text" id={`${id}body`}>
+              {text(body)}
+            </div>
+          ) : null}
           {facts.length > 0 ? (
             <KeyValue>
               {facts.map((fact) => (
@@ -191,9 +199,11 @@ function Question({
             </KeyValue>
           ) : null}
           {isGiven(warning) ? (
-            <Callout tone="danger" announce="off">
-              {warning}
-            </Callout>
+            <div className="pg-confirm-warning" id={`${id}warning`}>
+              <Callout tone="danger" announce="off">
+                {warning}
+              </Callout>
+            </div>
           ) : null}
           {typeToConfirm === undefined ? null : (
             <FormField label={labels.typeToConfirm(typeToConfirm)}>

@@ -21,6 +21,8 @@ import { useBothRefs } from "./refs";
 export interface DialogFrameProps extends DialogProps {
   /** A question that must be answered, for `ConfirmDialog`. It has no close button. */
   alert?: boolean | undefined;
+  /** The ids of what a screen reader says after the title, besides `description`. */
+  describedBy?: string | undefined;
   className?: string | undefined;
 }
 
@@ -92,6 +94,7 @@ export function DialogFrame({
   padding = "normal",
   onClosed,
   alert = false,
+  describedBy,
   className,
   children,
 }: DialogFrameProps): ReactElement | null {
@@ -148,7 +151,7 @@ export function DialogFrame({
           role={alert ? "alertdialog" : "dialog"}
           tabIndex={-1}
           aria-labelledby={titleId}
-          aria-describedby={isGiven(description) ? descriptionId : undefined}
+          aria-describedby={cx(isGiven(description) && descriptionId, describedBy) || undefined}
           data-size={size}
           data-padding={padding}
           data-scrolls={scrolls || undefined}

@@ -25,6 +25,7 @@ import { isGiven } from "./field";
 import { hold, markPlace, type Place, returnTo } from "./focus";
 import { IconButton } from "./IconButton";
 import { LinkButton } from "./LinkButton";
+import { reachOverDialogs } from "./overDialog";
 import { DEFAULT_MAX, isProblem, type ToastItem, toasts } from "./toastStore";
 
 export interface ToastOptions {
@@ -180,6 +181,7 @@ export function ToastHost({ max = DEFAULT_MAX }: ToastHostProps): ReactElement {
   );
 
   useEffect(() => toasts.setMax(max), [max]);
+  useLayoutEffect(() => (any ? reachOverDialogs() : undefined), [any]);
 
   // Pages and dialogs keep their buttons clear of this height.
   useLayoutEffect(() => {
