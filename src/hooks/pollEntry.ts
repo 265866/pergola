@@ -108,6 +108,8 @@ export class PollEntry {
   /** The data came from a read of another tab. */
   private followed = false;
   private knownAt: number;
+  /** The last write or sign-out. A cache that forgets the entry remembers this. */
+  wroteAt = Number.NEGATIVE_INFINITY;
 
   private readonly home: Cache | null;
   private readonly key: string;
@@ -359,9 +361,8 @@ export class PollEntry {
 
   /** What began before now does not count any more. Who waits for it gets what is read after. */
   private outdate(all = false): void {
-    this.knownAt = elapsed();
-    const waiters = [...this.drop(), ...(this.queued ?? [])];
-    this.queued = null;
+    this.wroteAt = this.knownAt = elapsed();
+    const waiters = this.dropAll();
     if (all) {
       this.endedAt = null;
       this.followed = false;
@@ -379,8 +380,7 @@ export class PollEntry {
     if (this.run) {
       if (this.pick()) this.run.ahead = false;
       else if (!this.run.ahead) {
-        settle([...this.drop(), ...(this.queued ?? [])]);
-        this.queued = null;
+        settle(this.dropAll());
         this.stale = true;
         this.set({ running: false });
       }
@@ -404,6 +404,13 @@ export class PollEntry {
     this.close(run);
     run.controller.abort();
     return run.waiters;
+  }
+
+  /** The same, with who asked for the read after it. */
+  private dropAll(): Waiter[] {
+    const waiters = [...this.drop(), ...(this.queued ?? [])];
+    this.queued = null;
+    return waiters;
   }
 
   private close(run: Run, answer?: { data: unknown }): void {
@@ -449,15 +456,12 @@ export class Cache implements PollCache {
   private readonly entries = new Map<string, PollEntry>();
 
   private trims = false;
-  /** When everything was last called out of date, for entries that come later. */
+  /** Since when what was read may be right, for a key that has no entry yet. */
   private wroteAt = Number.NEGATIVE_INFINITY;
-  /** The same for single keys, the hundred last. */
-  private readonly writes = new Map<string, number>();
 
   /** Oldest use first, so the ones to forget are at the front. */
   entry(key: string): PollEntry {
-    const entry =
-      this.entries.get(key) ?? new PollEntry(this, key, this.writes.get(key) ?? this.wroteAt);
+    const entry = this.entries.get(key) ?? new PollEntry(this, key, this.wroteAt);
     this.use(key, entry);
     return entry;
   }
@@ -467,10 +471,9 @@ export class Cache implements PollCache {
    * then kept again, or it is no longer the one of its key, and the part has to take the other.
    */
   adopt(key: string, entry: PollEntry): boolean {
-    const other = this.entries.get(key);
-    if (other && other !== entry) return false;
-    this.use(key, entry);
-    return true;
+    const current = this.entries.get(key) ?? entry;
+    this.use(key, current);
+    return current === entry;
   }
 
   /** Forgets what nobody uses. It waits a moment, because parts that were just drawn use theirs only then. */
@@ -482,6 +485,8 @@ export class Cache implements PollCache {
       for (const [key, entry] of this.entries) {
         if (this.entries.size <= KEPT) break;
         if (!entry.idle) continue;
+        // A write to one key then counts for all, which costs at most a read too many.
+        this.wroteAt = Math.max(this.wroteAt, entry.wroteAt);
         entry.forget();
         this.entries.delete(key);
       }
@@ -495,25 +500,10 @@ export class Cache implements PollCache {
   }
 
   invalidate(key: string | null): void {
-    if (key === null) {
-      this.writeAll();
-      for (const entry of [...this.entries.values()]) entry.invalidate();
-      return;
-    }
-    this.writes.delete(key);
-    this.writes.set(key, elapsed());
-    for (const [oldest, at] of this.writes) {
-      if (this.writes.size <= KEPT) break;
-      // What is not remembered by name counts for all, which costs at most a read too many.
-      this.writes.delete(oldest);
-      this.wroteAt = at;
-    }
-    this.entries.get(key)?.invalidate();
-  }
-
-  private writeAll(): void {
-    this.wroteAt = elapsed();
-    this.writes.clear();
+    if (key === null) this.wroteAt = elapsed();
+    // A key that nobody has used gets an entry too, which refuses what began before the write.
+    const entries = key === null ? [...this.entries.values()] : [this.entry(key)];
+    for (const entry of entries) entry.invalidate();
   }
 
   /** What another tab read for this key, if it is in use here. */
@@ -532,7 +522,7 @@ export class Cache implements PollCache {
 
   clear(): void {
     this.epoch += 1;
-    this.writeAll();
+    this.wroteAt = elapsed();
     for (const [key, entry] of [...this.entries]) {
       entry.reset();
       if (entry.idle) this.entries.delete(key);

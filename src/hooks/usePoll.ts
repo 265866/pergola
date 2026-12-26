@@ -202,12 +202,8 @@ export function usePoll<T>(options: PollOptions<T>): Poll<T> {
   }, [entry, reader, cache, key]);
 
   const actions = useMemo(
-    () => ({
-      reload: () => entry.reload(reader),
-      // The cache remembers a write for longer than the entry.
-      invalidate: () => (cache instanceof Cache ? cache.invalidate(key) : entry.invalidate()),
-    }),
-    [entry, reader, cache, key],
+    () => ({ reload: () => entry.reload(reader), invalidate: () => entry.invalidate() }),
+    [entry, reader],
   );
 
   const cleared = place.epoch !== epochOf(cache);
