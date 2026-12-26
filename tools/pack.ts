@@ -1,3 +1,4 @@
+import { cp, mkdir, readdir, symlink } from "node:fs/promises";
 import { join } from "node:path";
 
 export const ROOT = join(import.meta.dir, "..");
@@ -27,4 +28,18 @@ export async function pack(work: string): Promise<string> {
   const file = join(work, "pergola.tgz");
   await run(["git", "archive", "--format=tgz", "--prefix=pergola/", "-o", file, tree], ROOT);
   return file;
+}
+
+/** A copy of a folder as an app, with everything this repository has installed, and nothing downloaded. */
+export async function makeApp(from: string, app: string): Promise<string> {
+  await cp(from, app, { recursive: true });
+  const modules = join(app, "node_modules");
+  await mkdir(modules);
+  const installed = await readdir(join(ROOT, "node_modules"));
+  await Promise.all(
+    installed
+      .filter((one) => !one.startsWith("."))
+      .map((one) => symlink(join(ROOT, "node_modules", one), join(modules, one))),
+  );
+  return app;
 }

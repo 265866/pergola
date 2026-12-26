@@ -46,6 +46,7 @@
     "check:source": "bun run tools/check-source.ts",
     "check:package": "bun run tools/check-package.ts",
     "check:starters": "bun run tools/check-starters.ts",
+    "check:docs": "bun run tools/check-docs.ts",
     "check:budgets": "bun run tools/budgets.ts",
     "count": "bun run tools/count.ts",
     "static": "bun run tools/build-static.ts",

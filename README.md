@@ -174,12 +174,15 @@ instead of 1,029, headers included, and one changed row about 250.
 
 ```ts
 // In the app
+import { usePoll } from "pergola";
 import { readChanges } from "pergola/poll";
+
 const read = readChanges<Overview>((request) => fetch("/api/overview", request));
 const poll = usePoll({ key: "overview", read, every: 15_000 });
 
 // On the server
 import { answerPolls } from "pergola/poll-server";
+
 const answer = answerPolls();
 const { status, headers, body } = answer({
   key: `overview:${user.id}`, // Two people never share a key.
@@ -197,6 +200,9 @@ as the time of the answer, or no two answers are ever the same.
 call what `shareTabs()` returns when the person signs out.
 
 ```ts
+import { createPollCache, usePoll } from "pergola";
+import { shareTabs } from "pergola/poll";
+
 const cache = createPollCache();
 const stopSharing = shareTabs(cache, user.id); // Two people never share a name.
 // In each part
@@ -221,8 +227,9 @@ refuses those. `drawPage()` in [LOADING.md](LOADING.md) takes care of it. An app
 
 ```tsx
 import { strictMarkup } from "pergola/page";
+import { renderToString } from "react-dom/server";
 
-const { markup, script, hash } = await strictMarkup(renderToString(<App />));
+const { markup, script, hash } = strictMarkup(renderToString(<App />));
 const body = `<div id="root">${markup}</div>${script}`;
 const policy = `script-src 'self' ${hash}; style-src 'self'`;
 ```
@@ -244,16 +251,22 @@ cards. Link it, or put it inline.
 ## Copy instead of install
 
 A build that cannot install from GitHub can keep a copy of a release. Copy the folder and point an alias
-at it. Import paths stay the same. TypeScript and Bun read it from `tsconfig.json`:
+at it. Import paths stay the same. TypeScript and Bun read it from `tsconfig.json`. In an app that
+`create-vite` made, add the same `paths` to `tsconfig.app.json`:
 
 ```json
-{ "paths": { "pergola": ["./vendor/pergola"], "pergola/*": ["./vendor/pergola/*"] } }
+{
+  "compilerOptions": {
+    "paths": { "pergola": ["./vendor/pergola"], "pergola/*": ["./vendor/pergola/*"] }
+  }
+}
 ```
 
 Vite needs it in `vite.config.ts` too:
 
 ```ts
 import { fileURLToPath } from "node:url";
+import { defineConfig } from "vite";
 
 export default defineConfig({
   resolve: { alias: { pergola: fileURLToPath(new URL("./vendor/pergola", import.meta.url)) } },

@@ -1,9 +1,9 @@
-import { cp, mkdir, mkdtemp, readdir, rm, symlink } from "node:fs/promises";
+import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Browser } from "playwright-core";
 import { launch } from "../tests/browser/harness";
-import { pack, ROOT, run } from "./pack";
+import { makeApp, pack, ROOT, run } from "./pack";
 
 /**
  * Two brand new apps, as `bun init --react` and `create-vite --template react-ts` make them, with their own
@@ -70,18 +70,9 @@ const step = async (act: () => Promise<unknown>) => {
 };
 try {
   const archive = await pack(work);
-  const installed = await readdir(join(ROOT, "node_modules"));
   const make = async (name: string) => {
-    const app = join(work, name);
-    await cp(join(STARTERS, name), app, { recursive: true });
-    const modules = join(app, "node_modules");
-    await mkdir(modules);
-    await Promise.all(
-      installed
-        .filter((one) => !one.startsWith("."))
-        .map((one) => symlink(join(ROOT, "node_modules", one), join(modules, one))),
-    );
-    await run(["tar", "-xzf", archive, "-C", modules], work);
+    const app = await makeApp(join(STARTERS, name), join(work, name));
+    await run(["tar", "-xzf", archive, "-C", join(app, "node_modules")], work);
     return app;
   };
   const [bunApp, viteApp] = await Promise.all([make("bun"), make("vite")]);

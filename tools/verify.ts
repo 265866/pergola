@@ -14,6 +14,7 @@ const CHECKS = [
   "test",
   "check:package",
   "check:starters",
+  "check:docs",
   "screenshots",
   "stubs",
 ];
