@@ -6,11 +6,12 @@ keeps its own router, data and server.
 - React 19 and TypeScript, shipped as source. There is no build step to run.
 - Plain CSS in one cascade layer, with `pg-` class names.
 - Dark, light, or whatever the system uses. The dark page is pure black.
-- Works under `style-src 'self'`, makes no requests, and loads in an engine without a browser.
+- Works under `style-src 'self'`, makes no requests, and loads in an engine without a browser. Markup that a
+  server draws needs [one more step](#drawn-on-a-server).
 - No dependency but React. Dialogs, menus, lists and toasts are the library's own, and are tested by keyboard,
   pointer, touch and accessibility tree in Chromium, Firefox and WebKit.
 
-> **Status:** 0.1 is being built. `bun run stubs` lists the parts that have an API but no code yet.
+> **Before 1.0**, a minor version may change the API. [CHANGELOG.md](CHANGELOG.md) says what changed.
 
 ## Install
 
@@ -70,10 +71,10 @@ server's clock, `locale`, `timeZone`, `hour12`, `byteUnit` and `theme`.
 ### Only the styles an app uses
 
 `styles.css` has every part. `pergola-css` writes a file with only the parts an app imports, and the classes
-it writes by hand. A page with a table and a few cards needs two thirds of it, and a plain page less than half.
+it writes by hand. A page with a table needs about three quarters of it, and a plain page less than half.
 
 ```sh
-bunx pergola-css src --out src/pergola.css
+bun node_modules/pergola/css-cli.ts src --out src/pergola.css
 ```
 
 Import `./pergola.css` in place of `pergola/styles.css`, and run the command before each build. In CI, add
@@ -142,7 +143,7 @@ Hover, soft and border shades follow. Everything else is fixed.
 Check a theme in CI:
 
 ```sh
-bunx pergola-theme-check src/theme.css
+bun node_modules/pergola/theme-check-cli.ts src/theme.css
 ```
 
 It fails when text or an icon is too faint in either mode, when the dark page is not pure black, or when
@@ -205,6 +206,23 @@ comes back.
 [LOADING.md](LOADING.md) has the steps for an app and its server that make the first visit fast on a slow
 phone: caching, fewer styles, data before script, and the frame in the first answer.
 
+## Drawn on a server
+
+React writes some styles into the markup, such as the widths of a table's columns, and `style-src 'self'`
+refuses those. `drawPage()` in [LOADING.md](LOADING.md) takes care of it. An app that draws its pages with
+`renderToString` on a server of its own passes them through `strictMarkup()`:
+
+```tsx
+import { strictMarkup } from "pergola/page";
+
+const { markup, script, hash } = await strictMarkup(renderToString(<App />));
+const body = `<div id="root">${markup}</div>${script}`;
+const policy = `script-src 'self' ${hash}; style-src 'self'`;
+```
+
+The short script sets those styles before the first paint. It is the same for every page, and so is its
+hash. Give the provider `serverNow` and `timeZone`, or a time may read differently on the server.
+
 ## Pages without JavaScript
 
 `pergola/static.css` is one file with the theme and the styles of buttons, fields, callouts and sign-in
@@ -219,11 +237,24 @@ cards. Link it, or put it inline.
 ## Copy instead of install
 
 A build that cannot install from GitHub can keep a copy of a release. Copy the folder and point an alias
-at it. Import paths stay the same.
+at it. Import paths stay the same. TypeScript and Bun read it from `tsconfig.json`:
 
 ```json
 { "paths": { "pergola": ["./vendor/pergola"], "pergola/*": ["./vendor/pergola/*"] } }
 ```
+
+Vite needs it in `vite.config.ts` too:
+
+```ts
+import { fileURLToPath } from "node:url";
+
+export default defineConfig({
+  resolve: { alias: { pergola: fileURLToPath(new URL("./vendor/pergola", import.meta.url)) } },
+});
+```
+
+The commands are files in the copy: `bun vendor/pergola/css-cli.ts src --out src/pergola.css` and
+`bun vendor/pergola/theme-check-cli.ts src/theme.css`.
 
 ## Develop
 
@@ -238,4 +269,5 @@ bun run verify    # every check, the same as CI
 
 ## License
 
-MIT. See [LICENSE](LICENSE), and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for the icons.
+[MIT](LICENSE). The design started from an MIT-licensed dashboard by Router-For.ME, whose copyright line the
+license keeps. [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) has the licenses of the icons and fonts.

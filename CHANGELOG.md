@@ -3,7 +3,9 @@
 Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a minor version may break things,
 and says so here.
 
-## Unreleased
+## 0.1.0 - 2026-12-26
+
+The first release.
 
 ### Added
 
@@ -37,9 +39,7 @@ and says so here.
 - A SegmentedControl that scrolls keeps the chosen option in view and fades where there is more.
 - Labels: `blockedOption`, `keyNames`, `keyNamesMac`, `numberTooLarge` and `unsavedChanges`.
 - Parts: DataTable with `sortRows()`, FilterBar, SearchField, Pagination and LoadMore.
-- The `sortAscending` and `sortDescending` labels start with a capital, because they are written on a button.
-- Dialogs, menus, selects and comboboxes are the library's own code. React is the only dependency, and a page
-  with them downloads 38 to 45 KB less. A combobox also draws without `Intl`.
+- Dialogs, menus, selects and comboboxes are the library's own code. React is the only dependency.
 - Popups are tested by keyboard, pointer, touch and accessibility tree in Chromium, Firefox and WebKit, with
   `bun run test:popups`.
 - `pergola/poll` with `readChanges()`, `shareTabs()` and `useWatched()`, and `pergola/poll-server` with
@@ -50,13 +50,7 @@ and says so here.
 - `pergola-css`, a command that writes only the styles an app uses.
 - [LOADING.md](LOADING.md), steps for loading fast on a slow phone.
 - `drawPage()` in `pergola/page` draws a page ahead, so the frame comes with the first answer of the server.
-  It works under `style-src 'self'`.
+  It works under `style-src 'self'`, and `strictMarkup()` does the same for markup that an app's own server
+  draws.
 - `fonts.css`: small copies of Inter and JetBrains Mono, 30 KB for English instead of 85. Until they come,
   the system's font is drawn with their measures, so no text moves.
-
-### Removed
-
-- `nonce` and `allowStyleElements` on `PergolaProvider`. The library adds no style or script tag, so
-  `style-src 'self'` needs neither.
-- The `pg-combobox-status` and `pg-combobox-empty` classes, and the attributes that Base UI put on popups,
-  such as `data-starting-style` and `data-side`. `data-highlighted`, `data-selected` and `data-disabled` stay.

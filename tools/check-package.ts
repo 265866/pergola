@@ -129,6 +129,13 @@ try {
     run([bun, vite, "build", "--outDir", "vite", "--logLevel", "error"], copied),
   ]);
   await Promise.all([checkOutput(copied, "bun"), checkOutput(copied, "vite")]);
+  await run(
+    [bun, "vendor/pergola/css-cli.ts", "app.tsx", "vendor", "--out", "pergola.css"],
+    copied,
+  );
+  if ((await Bun.file(join(copied, "pergola.css")).text()).includes(".pg-table")) {
+    throw new Error("pergola-css took the copy of the library for the app");
+  }
   console.log("ok   copied as a folder behind a path alias, with bun build and Vite");
 } catch (error) {
   console.error(error instanceof Error ? error.message : error);

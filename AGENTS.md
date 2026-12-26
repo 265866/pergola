@@ -73,15 +73,19 @@ Know these before you change the files named.
 - **Row elements** (`src/table/DataTable.tsx`): a row, its state and `columns` stand for one React element,
   and React skips an element that it is given again. Whatever a row draws must come from those three or from
   a hook inside the row. A new field of `TableRowState` goes in `STATE`, and the types say so if it is missing.
-- **Settling** (`src/lib/settleRows.ts`): after a sort of more than 150 rows, those out of view wait for idle
-  time. They have to be back within a second, because find and screen readers miss them.
+- **Settling** (`src/lib/settleRows.ts`): after a sort of more than 150 rows, those of that table that are out
+  of view wait for idle time. They have to be back within a second of the first sort, because find and screen
+  readers miss them.
 - **Popups** (`src/controls/popup.tsx`): the highlight is an attribute that the code sets by hand, so moving
-  through a list draws nothing. `watchPlace` follows a control that moves, with an IntersectionObserver.
+  through a list draws nothing. `watchPlace` follows a control that moves, with an IntersectionObserver. A
+  press belongs to the popup it opened: `useRelease` lives and ends with that. A popup inside a dialog
+  waits in `useAfterAround` until the dialog has opened, because React runs what is inside first.
 - **`aria-modal`** (`src/controls/overDialog.ts`): it is set by hand and goes while something outside the
   dialog can be reached. Anything new that is drawn over a dialog calls `reachOverDialogs()`.
 - **Icons** (`src/lib/icons.tsx`): each call to `icon()` has `/* @__PURE__ */`, or Bun keeps icons that
   nothing draws.
-- **`pergola-css`** (`src/build/css.ts`): it finds class names by reading the source, so write each out whole.
+- **`pergola-css`** (`src/build/css.ts`): it finds class names by reading the source, so write each out whole. In an
+  app's file, every mention of an exported name counts. Too much is fine, too little is not.
 - **Fonts** (`fonts.css`): another version of Inter or JetBrains Mono needs `tools/build-fonts.py` again, for
   the files and for the measures of the fonts drawn until they come.
 - **`drawPage`** (`src/build/page.tsx`): it turns `style` attributes into `data-pg-style`. Its script's hash is
