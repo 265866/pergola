@@ -410,10 +410,12 @@ function TableRow<Row>({ row, state, columns, places, cuts }: RowProps<Row>): Re
       {external ? <span className="pg-sr-only"> {labels.newTab}</span> : null}
     </Link>
   );
-  /** With what stands before and under it, both outside a link. Asked only of a column that has either. */
+  /**
+   * For a column that may have something before or under its cells, both outside a link. The boxes are there
+   * also without either, or what has focus in the cell would be made anew as one comes.
+   */
   const around = (column: TableColumn<Row>, main: ReactNode) => {
     const [before, under] = [column.before?.(row), column.under?.(row)];
-    if (!isGiven(before) && !isGiven(under)) return main;
     return (
       <div className="pg-table-stack">
         {isGiven(before) ? <div className="pg-table-before">{text(before)}</div> : null}

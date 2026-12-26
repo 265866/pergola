@@ -712,7 +712,9 @@
     }
 
     .pg-table-row > .pg-table-cell[data-line="none"],
-    .pg-table-row > .pg-table-cell[data-line]:empty {
+    .pg-table-row > .pg-table-cell[data-line]:empty,
+    .pg-table-row
+      > .pg-table-cell[data-line]:has(> .pg-table-stack > .pg-table-main:only-child:empty) {
       display: none;
     }
 
