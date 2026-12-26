@@ -127,6 +127,63 @@ describe("signing in", () => {
     expect(input.value).toBe("wrong now");
   });
 
+  test("a late refusal leaves whoever has gone on alone", async () => {
+    let fail = () => {};
+    const onSubmit = () =>
+      new Promise<void>((_, reject) => {
+        fail = () => reject(new Error("That did not match."));
+      });
+    const fields = (
+      <>
+        <input aria-label="User" defaultValue="ann" />
+        <input aria-label="Password" type="password" />
+      </>
+    );
+    const user = () => screen.getByLabelText<HTMLInputElement>("User");
+    const password = () => screen.getByLabelText<HTMLInputElement>("Password");
+    const start = () =>
+      show(<SignInScreen brand="Lookout" title="Sign in" fields={fields} onSubmit={onSubmit} />);
+
+    // Typed on in the field it was sent from.
+    let view = start();
+    await userEvent.type(password(), "wrong{Enter}");
+    await userEvent.type(password(), "er");
+    await act(async () => fail());
+    expectFocus(password());
+    await userEvent.keyboard("!");
+    expect([user().value, password().value]).toEqual(["ann", "wronger!"]);
+    view.unmount();
+
+    // Gone to another field, or out of the form.
+    view = start();
+    await userEvent.type(password(), "wrong");
+    await userEvent.click(screen.getByRole("button", { name: "Sign in" }));
+    await userEvent.click(password());
+    password().setSelectionRange(1, 2);
+    await act(async () => fail());
+    expectFocus(password());
+    expect([password().selectionStart, password().selectionEnd]).toEqual([1, 2]);
+    view.unmount();
+
+    // Changed something and come back to the button.
+    view = start();
+    await userEvent.type(password(), "wrong");
+    const button = screen.getByRole("button", { name: "Sign in" });
+    await userEvent.click(button);
+    await userEvent.type(password(), "er");
+    button.focus();
+    await act(async () => fail());
+    expectFocus(button);
+    view.unmount();
+
+    // Still waiting.
+    start();
+    await userEvent.type(password(), "wrong{Enter}");
+    await act(async () => fail());
+    expectFocus(user());
+    expect([user().selectionStart, user().selectionEnd]).toEqual([0, 3]);
+  });
+
   test("the same failure twice is new to a screen reader each time", async () => {
     const onSubmit = async () => {
       throw new Error("No.");

@@ -67,7 +67,8 @@ export function SignInScreen({
   const text = useText();
   const form = useRef<HTMLFormElement>(null);
   const running = useRef(false);
-  const sent = useRef<string | null>(null);
+  /** What had focus as it was sent, until somebody types on. */
+  const waits = useRef<Element | null>(null);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const { name, mark } = toBrand(brand);
@@ -78,20 +79,18 @@ export function SignInScreen({
   }, [windowTitle]);
 
   useEffect(() => {
-    if (failure === null) return;
+    // The answer may be slow. Whoever has typed on or gone elsewhere stays there.
+    if (failure === null || waits.current !== document.activeElement) return;
     const field = form.current?.querySelector<HTMLElement>(FIRST_FIELD);
     field?.focus();
-    const isText = field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement;
-    // Ready to be typed over, unless somebody has gone on typing since it was sent.
-    if (isText && field.value === sent.current) field.select();
+    if (field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement) field.select();
   }, [failure]);
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     if (running.current || waiting !== undefined) return;
     running.current = true;
-    const first = form.current?.querySelector<HTMLInputElement>(FIRST_FIELD);
-    sent.current = first?.value ?? null;
+    waits.current = document.activeElement;
     setBusy(true);
     setFailure(null);
     try {
@@ -137,7 +136,14 @@ export function SignInScreen({
           </Callout>
         ) : null}
         {fields || onSubmit ? (
-          <form className="pg-sign-in-form" onSubmit={submit} ref={form}>
+          <form
+            className="pg-sign-in-form"
+            onSubmit={submit}
+            onInput={() => {
+              waits.current = null;
+            }}
+            ref={form}
+          >
             {fields}
             {alert}
             {wait ?? (

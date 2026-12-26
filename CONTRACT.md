@@ -295,7 +295,7 @@ Shades are worked out on the root, so setting `--pg-page` on an element lower do
 - **States:** form, busy, error, notice, waiting, a button alone such as "Try again", and a message with
   no form at all.
 - `onSubmit` runs in a real `<form>` and awaits. What it throws shows as an alert, and focus goes to the
-  first field with its text selected. The next try takes the alert away. A `<main>` with the title as h1. It sets the window's title,
+  first field with its text selected, unless the reader has typed or gone elsewhere meanwhile. The next try takes the alert away. A `<main>` with the title as h1. It sets the window's title,
   which `documentTitle` replaces.
 - **Phone:** the card fills the width without a frame, and starts at the top, clear of the keyboard.
 - **Classes:** `pg-sign-in`, `pg-sign-in-card`, `-brand`, `-mark`, `-name`, `-title`, `-body`, `-form`,
@@ -817,6 +817,8 @@ Shades are worked out on the root, so setting `--pg-page` on an element lower do
 - Copies exactly `value`. A tick for two seconds and a polite "Copied" each time. When blocked it never
   says "Copied": it calls `onFailed`, or shows the whole value in a selected field. That field is in a
   small dialog, because a table would clip it.
+- All of that belongs to the value that was copied. With another `value` the button is as if it was never pressed,
+  and a slow copy of the one before it says nothing. Two functions look the same to it, so give it a `key`.
 - `quiet` only hides it where there is hover, and never from the keyboard. It shows with its parent, or
   with the table row, list row, fact, card or breadcrumbs around it.
 - **Classes:** `pg-copy`, `-label`, `-value`. `data-state` is "idle", "copied" or "failed".
@@ -896,6 +898,7 @@ Shades are worked out on the root, so setting `--pg-page` on an element lower do
   the event needs something selected, it selects a hidden mark inside the open dialog. A promise starts
   the write inside the click, which Safari needs. Restores focus and selection. Resolves to false when it
   cannot be sure.
+- With what is `offered` to be copied now, `state` is "idle" for any other text. Without it, call `reset()`.
 - `state` goes back to "idle" before each copy, so a live region says "Copied" each time.
 - On plain HTTP a promise must settle within the few seconds that the browser still counts as the click.
 

@@ -18,6 +18,7 @@ and says so here.
 - `drawPage` also returns `parts`, for a page that the app's own build makes.
 - SettingRow: `controlWidth`, for a field that holds more or less than 220px does.
 - The item of `phoneItems` that opens the menu takes a `shortLabel` for the bar. Its `label` is then the accessible name.
+- `useClipboard(offered)` takes what is offered to be copied now, and forgets the result for another text.
 
 ### Changed
 
@@ -46,7 +47,9 @@ and says so here.
   section's line breaks no word on a phone.
 - The sort menu above a table's cards cuts no name on a narrow phone.
 - Escape with Shift, Control, Alt or Command does not close a dialog, a menu or a list. It is left to the app.
-- SignInScreen selects the first field after a refusal only if nobody has typed on in it.
+- CopyButton says "Copied" only of the value that was copied. When `value` changes, it is as if it was never pressed,
+  and a slow copy of the one before it says nothing and calls neither `onCopied` nor `onFailed`.
+- After a refusal, SignInScreen moves the focus and selects text only if the reader has not typed or gone elsewhere since.
 - A callout or an error in plain English no longer downloads the font for accented letters.
 - A long version stays inside the sidebar, and LoadMore has room around it in the frame of a section.
 - SettingRow and FormField write a `<label>` only around a control that can have one. The words of a fact, or of a
