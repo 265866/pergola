@@ -6,8 +6,11 @@ export type PatchStep =
 
 type Json = Record<string, unknown>;
 
-const toToken = (name: string) => name.replaceAll("~", "~0").replaceAll("/", "~1");
-const toName = (name: string) => name.replaceAll("~1", "/").replaceAll("~0", "~");
+// No `replaceAll`: apps compile this source with the library of ES2020.
+const toToken = (name: string) => name.replace(/~/g, "~0").replace(/\//g, "~1");
+const toName = (name: string) => name.replace(/~1/g, "/").replace(/~0/g, "~");
+// biome-ignore lint/suspicious/noPrototypeBuiltins: `Object.hasOwn` came after ES2020.
+const has = (value: Json, name: string) => Object.prototype.hasOwnProperty.call(value, name);
 const isObject = (value: unknown): value is Json =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
@@ -25,11 +28,11 @@ export function toPatch(before: unknown, after: unknown): PatchStep[] {
       return;
     }
     for (const name of Object.keys(was)) {
-      if (!Object.hasOwn(is, name)) steps.push({ op: "remove", path: `${path}/${toToken(name)}` });
+      if (!has(is, name)) steps.push({ op: "remove", path: `${path}/${toToken(name)}` });
     }
     for (const [name, value] of Object.entries(is)) {
       const at = `${path}/${toToken(name)}`;
-      if (Object.hasOwn(was, name)) visit(was[name], value, at);
+      if (has(was, name)) visit(was[name], value, at);
       else steps.push({ op: "add", path: at, value });
     }
   };
@@ -55,16 +58,28 @@ export function toPatch(before: unknown, after: unknown): PatchStep[] {
   return steps;
 }
 
-/** Follows the steps without changing `data`: what no step names stays the same object. */
+/**
+ * Follows the steps without changing `data`: what no step names stays the same object. The steps come
+ * from a server, so anything that is not exactly a step throws, and then all of the data is read.
+ */
 export function applyPatch(data: unknown, steps: readonly PatchStep[]): unknown {
-  return steps.reduce(
-    (now, step) => follow(now, step, step.path.split("/").slice(1).map(toName)),
-    data,
-  );
+  if (!Array.isArray(steps)) throw new Error("steps");
+  return steps.reduce((now, step) => follow(now, step, namesOf(step)), data);
+}
+
+/** The names on the way to what a step changes: none for the whole. */
+function namesOf(step: unknown): string[] {
+  if (!isObject(step)) throw new Error("step");
+  const { op, path } = step;
+  const isKnown = op === "remove" || ((op === "add" || op === "replace") && "value" in step);
+  // The empty path is the whole. Any other begins with a slash, and has a tilde only for "~" and "/".
+  if (!isKnown || typeof path !== "string" || !/^(?:\/(?:[^~]|~[01])*)?$/.test(path)) {
+    throw new Error("step");
+  }
+  return path.split("/").slice(1).map(toName);
 }
 
 function follow(data: unknown, step: PatchStep, [name, ...rest]: readonly string[]): unknown {
-  if (step.op !== "add" && step.op !== "replace" && step.op !== "remove") throw new Error("step");
   if (name === undefined) {
     if (step.op === "remove") throw new Error("step");
     return step.value;
@@ -73,7 +88,8 @@ function follow(data: unknown, step: PatchStep, [name, ...rest]: readonly string
   if (Array.isArray(data)) {
     const index = Number(name);
     const isNew = isLast && step.op === "add";
-    if (!Number.isInteger(index) || index < 0 || index >= data.length + (isNew ? 1 : 0)) {
+    // Only "0" and "12", and none of the other ways to write them.
+    if (!/^(?:0|[1-9]\d*)$/.test(name) || index >= data.length + (isNew ? 1 : 0)) {
       throw new Error("step");
     }
     const copy = [...data];
@@ -83,7 +99,7 @@ function follow(data: unknown, step: PatchStep, [name, ...rest]: readonly string
     else copy[index] = step.value;
     return copy;
   }
-  const isThere = isObject(data) && Object.hasOwn(data, name);
+  const isThere = isObject(data) && has(data, name);
   // Writing to `__proto__` would change what the copy is.
   if (!isObject(data) || name === "__proto__" || (!isThere && !(isLast && step.op === "add"))) {
     throw new Error("step");

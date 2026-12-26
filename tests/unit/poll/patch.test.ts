@@ -39,10 +39,34 @@ test.each([
   { op: "move", path: "/0", from: "/1" },
   { op: "add", path: "/0/__proto__", value: { bad: true } },
   { op: "add", path: "/0/__proto__/bad", value: true },
+  { op: "replace", path: "amount", value: 1 },
+  { op: "replace", path: "0", value: 1 },
+  { op: "replace", path: "/", value: 1 },
+  { op: "replace", path: "/01", value: 1 },
+  { op: "replace", path: "/1e0", value: 1 },
+  { op: "replace", path: "/+1", value: 1 },
+  { op: "add", path: "/-", value: 1 },
+  { op: "add", path: "/0/~2", value: 1 },
+  { op: "add", path: "/0/a~", value: 1 },
+  { op: "replace", path: "" },
+  { op: "replace", path: "/1" },
+  { op: "add", path: "/0/a" },
+  { op: "replace", path: 1, value: 1 },
+  { op: "replace", value: 1 },
+  { path: "/1", value: 1 },
+  null,
+  "replace",
 ])("refuses a step that does not fit: %p", (step) => {
   expect(() => applyPatch([{}, 1], [step as never])).toThrow();
   expect("bad" in {}).toBe(false);
 });
+
+test.each([[null], [{}], [{ op: "replace", path: "", value: 1 }], ["[]"], [undefined]])(
+  "refuses what is not a list of steps: %p",
+  (steps) => {
+    expect(() => applyPatch({ a: 1 }, steps as never)).toThrow();
+  },
+);
 
 test("any two pieces of JSON, there and back", () => {
   let seed = 11;

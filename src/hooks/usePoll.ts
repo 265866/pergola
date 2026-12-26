@@ -1,7 +1,15 @@
 import { useContext, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { PergolaContext } from "../provider/context";
 import { useIsLayerOpen } from "../provider/layers";
-import { Cache, DEFAULT_TIMEOUT, PollEntry, type Reader, readForKey } from "./pollEntry";
+import {
+  Cache,
+  DEFAULT_TIMEOUT,
+  EMPTY,
+  PollEntry,
+  type PollState,
+  type Reader,
+  readForKey,
+} from "./pollEntry";
 
 /** What a read gets to work with. */
 export interface PollContext<T = unknown> {
@@ -107,6 +115,17 @@ function placeAt(key: string, cache: PollCache | undefined, before: Place | null
   return { key, cache, entry, held, epoch };
 }
 
+/** What a part goes on showing while it is paused, whatever others with its key read. */
+interface Still {
+  entry: PollEntry;
+  get: () => PollState;
+}
+
+function stand(entry: PollEntry, cache: PollCache | undefined): Still {
+  const [state, epoch] = [entry.get(), epochOf(cache)];
+  return { entry, get: () => (epochOf(cache) === epoch ? state : EMPTY) };
+}
+
 /**
  * Reads the app's data again and again. One read runs at a time, an older answer never replaces a
  * newer one, and the last good data stays through a failure. It never fetches by itself.
@@ -141,7 +160,13 @@ export function usePoll<T>(options: PollOptions<T>): Poll<T> {
   const given = initial && seed.key === key ? initial : undefined;
 
   entry.stamp(clock.get());
-  const state = useSyncExternalStore(entry.subscribe, entry.get, entry.get);
+  const [before, setStill] = useState<Still | null>(null);
+  let still = before;
+  if (read !== null) still = null;
+  else if (still?.entry !== entry) still = stand(entry, cache);
+  if (still !== before) setStill(still);
+  const { get } = still ?? entry;
+  const state = useSyncExternalStore(entry.subscribe, get, get);
 
   const [reader] = useState<Reader>(() => ({
     read: null,
@@ -166,13 +191,19 @@ export function usePoll<T>(options: PollOptions<T>): Poll<T> {
   });
   // biome-ignore lint/correctness/useExhaustiveDependencies: the same moment is the same data.
   useEffect(() => {
-    if (given) entry.seed(given.data, given.at, clock.get());
+    if (given && entry.seed(given.data, given.at, clock.get()) && read === null) {
+      setStill(stand(entry, cache));
+    }
   }, [entry, given?.at]);
-  useEffect(() => entry.join(reader), [entry, reader]);
+  useEffect(() => {
+    if (!(cache instanceof Cache) || cache.adopt(key, entry)) return entry.join(reader);
+    setPlace((now) => placeAt(key, cache, now));
+    return;
+  }, [entry, reader, cache, key]);
 
   const actions = useMemo(
-    () => ({ reload: () => entry.reload(), invalidate: () => entry.invalidate() }),
-    [entry],
+    () => ({ reload: () => entry.reload(reader), invalidate: () => entry.invalidate() }),
+    [entry, reader],
   );
 
   const cleared = place.epoch !== epochOf(cache);
@@ -180,7 +211,7 @@ export function usePoll<T>(options: PollOptions<T>): Poll<T> {
   if (state.has) shown = state;
   else if (given && !cleared) shown = { data: given.data, updatedAt: given.at };
   const untried = !state.has && state.checkedAt === null && !given;
-  const running = state.running || (untried && read !== null);
+  const running = read !== null && (state.running || untried);
   return {
     data: shown?.data as T | undefined,
     error: state.error,

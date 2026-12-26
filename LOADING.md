@@ -107,25 +107,53 @@ const { html, hashes } = await drawPage({
 
 ## 6. The last data
 
-`usePoll` takes data that is already there, with its time. The page then shows it at once, says how old it is,
-and reads anew.
+`usePoll` takes data that is already there, with the time it was read. The page then shows it at once and
+says how old it is.
 
 ```tsx
-const saved = JSON.parse(localStorage.getItem("overview") ?? "null");
-const poll = usePoll({
-  key: "overview",
-  read,
-  every: 30_000,
-  ...(saved ? { initial: saved } : {}),
-});
-useEffect(() => {
-  if (poll.data)
-    localStorage.setItem("overview", JSON.stringify({ data: poll.data, at: poll.updatedAt }));
-}, [poll.data, poll.updatedAt]);
+const SAVED = "overview";
+const isOverview = (data: unknown): data is Overview =>
+  typeof data === "object" && data !== null && "items" in data && Array.isArray(data.items);
+
+function loadSaved(): { data: Overview; at: number } | undefined {
+  try {
+    const { data, at } = JSON.parse(localStorage.getItem(SAVED) ?? "{}");
+    if (isOverview(data) && Number.isFinite(at)) return { data, at };
+  } catch {
+    // Cut off, from an older release, or storage is blocked. The page loads as on a first visit.
+  }
+  return undefined;
+}
+
+function save(data: Overview, at: number) {
+  try {
+    localStorage.setItem(SAVED, JSON.stringify({ data, at }));
+  } catch {
+    // Storage is full or blocked.
+  }
+}
+
+function useOverview() {
+  const [initial] = useState(loadSaved);
+  const poll = usePoll({ key: "overview", read, every: 30_000, initial });
+  const { data, updatedAt } = poll;
+  useEffect(() => {
+    if (data && updatedAt) save(data, updatedAt);
+  }, [data, updatedAt]);
+  return poll;
+}
 ```
 
-It stays on the device, so leave it out for anything private, and clear it when the person signs out. With
-`drawPage`, read it in an effect, because the drawn page did not have it.
+- **When it reads:** saved data counts as a read of its time. Data older than `every` is read anew at once,
+  and newer data when `every` has passed since then. With `every: null` it is not read again by itself, so
+  call `reload()` in an effect if it should be.
+- **Check what you load.** `isOverview` has to refuse what the page cannot draw, because an older release may
+  have saved something else.
+- **It stays on the device.** Leave it out for anything private, and call `localStorage.removeItem(SAVED)`
+  when the person signs out.
+- **With `drawPage`,** start with `useState<ReturnType<typeof loadSaved>>()` and call
+  `setInitial(loadSaved())` in an effect, because the drawn page did not have it. The first read has begun by
+  then. The saved data shows until its answer comes, and never replaces it.
 
 ## 7. The last release as a dictionary
 

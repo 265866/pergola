@@ -38,9 +38,20 @@ interface Waiter {
 
 interface Run {
   controller: AbortController;
+  /** Asked for ahead, and no part has taken it over yet. */
+  ahead: boolean;
   startedAt: number;
   waiters: Waiter[];
   timer: ReturnType<typeof setTimeout> | undefined;
+}
+
+/** What a cache tells the other tabs about its reads, and asks about theirs. Moments are of `elapsed()`. */
+export interface Peers {
+  began(key: string, startedAt: number, timeout: number): void;
+  /** Without an answer it failed or was given up. */
+  ended(key: string, startedAt: number, answer?: { data: unknown } | undefined): void;
+  /** When to read what is due then: later if another tab is just reading it. */
+  hold(key: string, due: number): number;
 }
 
 export const DEFAULT_TIMEOUT = 20_000;
@@ -53,8 +64,10 @@ const LONGEST = 2 ** 31 - 1;
 const KEPT = 100;
 /** How much longer a tab waits after another one's read, so that the other one reads next time too. */
 const BEHIND = 1.2;
+/** The least of that, in milliseconds, for the other one to say that it began. */
+const LEAD = 50;
 
-const EMPTY: PollState = {
+export const EMPTY: PollState = {
   has: false,
   data: undefined,
   error: null,
@@ -64,11 +77,20 @@ const EMPTY: PollState = {
 };
 
 /** Runs on while the clock on the wall is set, so an interval keeps its length. */
-const elapsed = () => performance.now();
-/** The same moment in every tab of a browser. */
-const shared = () => performance.timeOrigin + performance.now();
+export const elapsed = () => performance.now();
 
-/** The data of one key, and the only place that reads it. */
+/**
+ * The data of one key, and the only place that reads it.
+ *
+ * Which answer wins: each has the moment its read began, on this tab's own clock, and `knownAt` is the
+ * moment up to which all is known here. An answer that began no later is refused, wherever it comes from.
+ * What moves `knownAt` on is an answer that is taken (`take`), here or in another tab, data from the app,
+ * and a write or a sign-out (`outdate`). A read here that began before that is given up at once, so one
+ * that ends always counts, whether it worked or failed.
+ *
+ * Who wants a read: a part that is not paused, or who asked for it ahead. Without either it is given up
+ * (`review`). Whoever waits for a read that is given up is let go, or waits for the one in its place.
+ */
 export class PollEntry {
   private state = EMPTY;
   private readonly listeners = new Set<() => void>();
@@ -85,13 +107,18 @@ export class PollEntry {
   private seeded = false;
   /** The data came from a read of another tab. */
   private followed = false;
-  /** When the read of the data started, or the data was last called out of date. */
-  private knownAt = 0;
+  private knownAt: number;
+  /** The last write or sign-out. A cache that forgets the entry remembers this. */
+  wroteAt = Number.NEGATIVE_INFINITY;
 
-  private readonly onRead: (data: unknown, startedAt: number) => void;
+  private readonly home: Cache | null;
+  private readonly key: string;
 
-  constructor(onRead: (data: unknown, startedAt: number) => void = () => {}) {
-    this.onRead = onRead;
+  /** Without a `home`, the data is for one part only. */
+  constructor(home: Cache | null = null, key = "", knownAt = Number.NEGATIVE_INFINITY) {
+    this.home = home;
+    this.key = key;
+    this.knownAt = knownAt;
   }
 
   readonly get = (): PollState => this.state;
@@ -118,40 +145,38 @@ export class PollEntry {
       if (this.state.error || (old && this.wait(reader) === null)) this.stale = true;
     }
     this.readers.add(reader);
-    this.schedule();
+    this.review();
     return () => {
       this.readers.delete(reader);
-      if (this.readers.size > 0) {
-        this.changed();
-        return;
+      if (this.readers.size === 0) {
+        clearTimeout(this.timer);
+        document.removeEventListener("visibilitychange", this.onVisibility);
+        window.removeEventListener("focus", this.onFocus);
       }
-      clearTimeout(this.timer);
-      document.removeEventListener("visibilitychange", this.onVisibility);
-      window.removeEventListener("focus", this.onFocus);
       // Another part may take over in the same update, and then the read goes on.
       queueMicrotask(() => {
+        this.review();
         if (this.readers.size > 0) return;
         this.seeded = false;
-        this.stop();
+        this.home?.trim();
       });
     };
   }
 
   /** Call it after a reader asked for something else. */
   changed(): void {
-    if (this.readers.size === 0) return;
-    if (this.run && !this.pick()) this.stop();
-    this.schedule();
+    if (this.readers.size > 0) this.review();
   }
 
-  /** Takes data the app already has. */
-  seed(data: unknown, at: number, now: number): void {
-    if (this.state.has && this.state.updatedAt !== null && at <= this.state.updatedAt) return;
-    this.endedAt = elapsed() - Math.max(0, now - at);
-    this.stale = false;
+  /** Takes data the app already has, unless what is here is newer. */
+  seed(data: unknown, at: number, now: number): boolean {
+    const { has, updatedAt } = this.state;
+    const readAt = elapsed() - Math.max(0, now - at);
+    if (readAt <= this.knownAt || (has && updatedAt !== null && at <= updatedAt)) return false;
     this.seeded = true;
-    const kept = this.state.has ? keep(this.state.data, data) : data;
-    this.set({ has: true, data: kept, error: null, updatedAt: at, checkedAt: at });
+    this.followed = false;
+    this.take(data, readAt, readAt, at);
+    return true;
   }
 
   /** Dates a read ahead by the clock of the part that first shows it. */
@@ -161,8 +186,9 @@ export class PollEntry {
     this.state = { ...this.state, updatedAt: at, checkedAt: at };
   }
 
-  reload(): Promise<void> {
-    if (!this.pick()) return Promise.resolve();
+  reload(reader: Reader): Promise<void> {
+    // Paused, or gone.
+    if (reader.read === null || !this.readers.has(reader)) return Promise.resolve();
     const promise = new Promise<void>((resolve, reject) => {
       const waiter = { resolve, reject };
       if (this.run) this.queued = [...(this.queued ?? []), waiter];
@@ -176,45 +202,41 @@ export class PollEntry {
   /** Takes what another tab read, unless this one knows better. */
   receive(data: unknown, startedAt: number): void {
     if (startedAt <= this.knownAt || (this.idle && !this.state.has)) return;
-    const reader = [...this.readers].pop();
-    const now = reader ? reader.now() : null;
-    this.knownAt = startedAt;
-    this.endedAt = elapsed();
     this.followed = true;
-    this.stale = false;
-    const kept = this.state.has ? keep(this.state.data, data) : data;
-    this.set({ has: true, data: kept, error: null, updatedAt: now, checkedAt: now });
-    if (reader) this.schedule();
+    this.take(data, startedAt, elapsed(), this.now());
   }
 
   invalidate(): void {
     this.stale = true;
-    this.knownAt = shared();
-    const waiters = this.drop();
-    if (this.pick()) this.start(waiters);
-    else settle(waiters);
+    this.outdate();
   }
 
   prefetch(read: Read): void {
     const fresh = this.endedAt !== null && elapsed() - this.endedAt < FRESH;
     if (!this.idle || (this.state.has && fresh && !this.stale)) return;
-    this.begin(read, DEFAULT_TIMEOUT, []);
+    this.begin(read, DEFAULT_TIMEOUT, [], true);
   }
 
   /** Forgets everything, and reads again for whoever is still here. */
   reset(): void {
-    const waiters = this.drop();
-    this.endedAt = null;
     this.stale = false;
-    this.knownAt = shared();
-    this.set(EMPTY);
-    if (this.pick()) this.start(waiters);
-    else settle(waiters);
+    this.outdate(true);
+  }
+
+  /** Leaves nothing behind for a part that still holds it. */
+  forget(): void {
+    this.state = EMPTY;
+    this.endedAt = null;
   }
 
   private set(change: Partial<PollState>): void {
     this.state = { ...this.state, ...change };
     for (const listener of [...this.listeners]) listener();
+  }
+
+  /** The time on the page of the newest part, or null when none is there. */
+  private now(): number | null {
+    return [...this.readers].pop()?.now() ?? null;
   }
 
   /** The reader whose function runs. All of them read the same thing, so the newest will do. */
@@ -240,13 +262,14 @@ export class PollEntry {
     const wait = this.polls(reader) ? this.wait(reader) : null;
     if (wait === null) return Number.POSITIVE_INFINITY;
     if (this.state.error) return this.endedAt + Math.max(wait, AFTER_FAILURE);
-    return this.endedAt + (this.followed ? wait * BEHIND : wait);
+    return this.endedAt + (this.followed ? wait * BEHIND + LEAD : wait);
   }
 
-  private readonly schedule = (): void => {
+  readonly schedule = (): void => {
     clearTimeout(this.timer);
     if (this.run) return;
-    const left = Math.min(...[...this.readers].map((reader) => this.due(reader))) - elapsed();
+    const due = Math.min(...[...this.readers].map((reader) => this.due(reader)));
+    const left = (this.home?.peers?.hold(this.key, due) ?? due) - elapsed();
     if (left <= 0) this.start([]);
     else if (left < Number.POSITIVE_INFINITY) {
       this.timer = setTimeout(this.schedule, Math.min(Math.ceil(left), LONGEST));
@@ -259,15 +282,17 @@ export class PollEntry {
     else settle(waiters);
   }
 
-  private begin(read: Read, timeout: number, waiters: Waiter[]): void {
+  private begin(read: Read, timeout: number, waiters: Waiter[], ahead = false): void {
     clearTimeout(this.timer);
     const run: Run = {
       controller: new AbortController(),
+      ahead,
       startedAt: elapsed(),
       waiters,
       timer: undefined,
     };
     this.run = run;
+    this.home?.peers?.began(this.key, run.startedAt, timeout);
     this.stale = false;
     if (timeout <= LONGEST) {
       run.timer = setTimeout(() => {
@@ -290,59 +315,108 @@ export class PollEntry {
   }
 
   private end(run: Run, result: { data: unknown } | { error: Error }): void {
-    // Timed out, or replaced by a newer read.
+    // Given up, or timed out.
     if (this.run !== run) return;
-    clearTimeout(run.timer);
-    this.run = null;
-    const reader = [...this.readers].pop();
-    const now = reader ? reader.now() : null;
-    if ("data" in result) {
-      this.endedAt = elapsed();
-      this.followed = false;
-      const startedAt = performance.timeOrigin + run.startedAt;
-      // Another tab may have read later than this one, and have been faster.
-      const isOlder = this.state.has && startedAt < this.knownAt;
-      const answer = isOlder ? this.state.data : result.data;
-      this.knownAt = Math.max(startedAt, this.knownAt);
-      const data = this.state.has ? keep(this.state.data, answer) : answer;
-      this.set({ has: true, data, error: null, updatedAt: now, checkedAt: now, running: false });
-      if (!isOlder) this.onRead(data, startedAt);
-      settle(run.waiters);
-    } else if (reader) {
-      this.endedAt = elapsed();
-      this.set({ error: result.error, checkedAt: now, running: false });
-      for (const waiter of run.waiters) waiter.reject(result.error);
-    } else {
-      // A read ahead that failed is forgotten. The part that needs it will ask itself.
-      this.stale = true;
-      this.set({ running: false });
+    // Its part left just now, and nobody took over.
+    if (!run.ahead && !this.pick()) {
+      this.review();
+      return;
     }
-    const next = this.queued;
-    this.queued = null;
-    if (next) this.start(next);
-    else this.schedule();
+    this.close(run, "data" in result ? result : undefined);
+    if ("data" in result) {
+      settle(run.waiters);
+      this.followed = false;
+      this.take(result.data, run.startedAt, elapsed(), this.now());
+    } else {
+      for (const waiter of run.waiters) waiter.reject(result.error);
+      if (run.ahead) {
+        // It is forgotten. The part that needs it will ask itself.
+        this.stale = true;
+        this.set({ running: false });
+      } else {
+        this.endedAt = elapsed();
+        this.set({ error: result.error, checkedAt: this.now(), running: false });
+      }
+      this.next();
+    }
+    if (this.idle) this.home?.trim();
   }
 
-  /** Aborts the read, whose answer no longer counts, and hands over who was waiting. */
+  /** Shows an answer that counts. A read here that began before it does not count any more. */
+  private take(data: unknown, startedAt: number, endedAt: number, now: number | null): void {
+    this.knownAt = startedAt;
+    this.endedAt = endedAt;
+    this.stale = false;
+    if (this.run && this.run.startedAt < startedAt) settle(this.drop());
+    this.set({
+      has: true,
+      data: this.state.has ? keep(this.state.data, data) : data,
+      error: null,
+      updatedAt: now,
+      checkedAt: now,
+      running: this.run !== null,
+    });
+    this.next();
+  }
+
+  /** What began before now does not count any more. Who waits for it gets what is read after. */
+  private outdate(all = false): void {
+    this.wroteAt = this.knownAt = elapsed();
+    const waiters = this.dropAll();
+    if (all) {
+      this.endedAt = null;
+      this.followed = false;
+      this.set(EMPTY);
+    }
+    if (this.pick()) this.start(waiters);
+    else {
+      settle(waiters);
+      if (this.state.running) this.set({ running: false });
+    }
+  }
+
+  /** Gives up the read if nobody wants it. */
+  private review(): void {
+    if (this.run) {
+      if (this.pick()) this.run.ahead = false;
+      else if (!this.run.ahead) {
+        settle(this.dropAll());
+        this.stale = true;
+        this.set({ running: false });
+      }
+    }
+    this.schedule();
+  }
+
+  /** The reloads asked for during a read, or else the wait for the next one. */
+  private next(): void {
+    const { queued } = this;
+    if (queued && !this.run) {
+      this.queued = null;
+      this.start(queued);
+    } else this.schedule();
+  }
+
+  /** Aborts the read, and hands over who was waiting for it. */
   private drop(): Waiter[] {
     const { run } = this;
-    const waiters = [...(run?.waiters ?? []), ...(this.queued ?? [])];
-    this.run = null;
+    if (!run) return [];
+    this.close(run);
+    run.controller.abort();
+    return run.waiters;
+  }
+
+  /** The same, with who asked for the read after it. */
+  private dropAll(): Waiter[] {
+    const waiters = [...this.drop(), ...(this.queued ?? [])];
     this.queued = null;
-    if (run) {
-      clearTimeout(run.timer);
-      run.controller.abort();
-    }
     return waiters;
   }
 
-  private stop(): void {
-    if (this.run) {
-      const waiters = this.drop();
-      this.stale = true;
-      this.set({ running: false });
-      settle(waiters);
-    }
+  private close(run: Run, answer?: { data: unknown }): void {
+    clearTimeout(run.timer);
+    this.run = null;
+    this.home?.peers?.ended(this.key, run.startedAt, answer);
   }
 
   private readonly onVisibility = (): void => {
@@ -377,34 +451,69 @@ function settle(waiters: readonly Waiter[]): void {
 export class Cache implements PollCache {
   /** Goes up when everything is cleared, so a part also lets go of data it kept from another key. */
   epoch = 0;
-  /** Set to pass on what is read here. */
-  onRead: ((key: string, data: unknown, startedAt: number) => void) | null = null;
+  /** Set to share the reads with other tabs. */
+  peers: Peers | null = null;
   private readonly entries = new Map<string, PollEntry>();
+
+  private trims = false;
+  /** Since when what was read may be right, for a key that has no entry yet. */
+  private wroteAt = Number.NEGATIVE_INFINITY;
 
   /** Oldest use first, so the ones to forget are at the front. */
   entry(key: string): PollEntry {
-    const entry =
-      this.entries.get(key) ??
-      new PollEntry((data, startedAt) => this.onRead?.(key, data, startedAt));
-    this.entries.delete(key);
-    this.entries.set(key, entry);
-    if (this.entries.size > KEPT) {
-      for (const [name, one] of this.entries) {
-        if (this.entries.size <= KEPT) break;
-        if (one.idle && one !== entry) this.entries.delete(name);
-      }
-    }
+    const entry = this.entries.get(key) ?? new PollEntry(this, key, this.wroteAt);
+    this.use(key, entry);
     return entry;
   }
 
+  /**
+   * Call it when a part begins to use an entry. It may have been forgotten since it was drawn, and is
+   * then kept again, or it is no longer the one of its key, and the part has to take the other.
+   */
+  adopt(key: string, entry: PollEntry): boolean {
+    const current = this.entries.get(key) ?? entry;
+    this.use(key, current);
+    return current === entry;
+  }
+
+  /** Forgets what nobody uses. It waits a moment, because parts that were just drawn use theirs only then. */
+  trim(): void {
+    if (this.trims || this.entries.size <= KEPT) return;
+    this.trims = true;
+    void Promise.resolve().then(() => {
+      this.trims = false;
+      for (const [key, entry] of this.entries) {
+        if (this.entries.size <= KEPT) break;
+        if (!entry.idle) continue;
+        // A write to one key then counts for all, which costs at most a read too many.
+        this.wroteAt = Math.max(this.wroteAt, entry.wroteAt);
+        entry.forget();
+        this.entries.delete(key);
+      }
+    });
+  }
+
+  private use(key: string, entry: PollEntry): void {
+    this.entries.delete(key);
+    this.entries.set(key, entry);
+    this.trim();
+  }
+
   invalidate(key: string | null): void {
-    const entries = key === null ? [...this.entries.values()] : [this.entries.get(key)];
-    for (const entry of entries) entry?.invalidate();
+    if (key === null) this.wroteAt = elapsed();
+    // A key that nobody has used gets an entry too, which refuses what began before the write.
+    const entries = key === null ? [...this.entries.values()] : [this.entry(key)];
+    for (const entry of entries) entry.invalidate();
   }
 
   /** What another tab read for this key, if it is in use here. */
   receive(key: string, data: unknown, startedAt: number): void {
     this.entries.get(key)?.receive(data, startedAt);
+  }
+
+  /** Another tab ended its read of this key. */
+  released(key: string): void {
+    this.entries.get(key)?.schedule();
   }
 
   prefetch<T>(key: string, read: (context: PollContext<T>) => Promise<T>): void {
@@ -413,6 +522,7 @@ export class Cache implements PollCache {
 
   clear(): void {
     this.epoch += 1;
+    this.wroteAt = elapsed();
     for (const [key, entry] of [...this.entries]) {
       entry.reset();
       if (entry.idle) this.entries.delete(key);

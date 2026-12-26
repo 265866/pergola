@@ -1,6 +1,8 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 const SIGNS = ["pointermove", "pointerdown", "keydown", "wheel", "touchstart", "scroll"] as const;
+/** `setTimeout` runs at once for anything longer. */
+const LONGEST = 2 ** 31 - 1;
 
 /**
  * Whether somebody was here lately: false once nothing was moved, pressed or scrolled for `after`
@@ -10,25 +12,20 @@ const SIGNS = ["pointermove", "pointerdown", "keydown", "wheel", "touchstart", "
  */
 export function useWatched(after = 300_000): boolean {
   const [isWatched, setWatched] = useState(true);
+  /** The last sign, which a new `after` counts from too. */
+  const last = useRef<number | null>(null);
   useEffect(() => {
-    let last = performance.now();
-    let isHere = true;
+    last.current ??= performance.now();
     let timer: ReturnType<typeof setTimeout> | undefined;
     const look = () => {
-      const left = last + after - performance.now();
-      if (left > 0) timer = setTimeout(look, left);
-      else {
-        isHere = false;
-        setWatched(false);
-      }
+      const left = (last.current ?? 0) + after - performance.now();
+      timer = left > 0 ? setTimeout(look, Math.min(left, LONGEST)) : undefined;
+      setWatched(left > 0);
     };
-    // It runs for every move of a mouse, so it only notes the time.
+    // It runs for every move of a mouse, so it only notes the time while the timer is set.
     const note = () => {
-      last = performance.now();
-      if (isHere) return;
-      isHere = true;
-      setWatched(true);
-      look();
+      last.current = performance.now();
+      if (timer === undefined) look();
     };
     const options = { passive: true, capture: true };
     for (const sign of SIGNS) window.addEventListener(sign, note, options);

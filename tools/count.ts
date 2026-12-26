@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import type { Browser } from "playwright-core";
+import type { Browser, Page } from "playwright-core";
 import { DESKTOP, launch, openTab, STILL } from "../bench/lib/browser";
 import { type Bundler, build } from "../bench/lib/build";
 import { add, sizes } from "../bench/lib/compress";
@@ -55,6 +55,13 @@ const listed = (name: string, work: Counted): Counts => ({
   [`${name}.calls`]: work.calls,
 });
 
+/** What the page has read so far, and the row that `answer(rows, 1)` changes. */
+const shown = (page: Page) =>
+  page.evaluate(() => ({
+    polls: (window as unknown as { live: { polls: number } }).live.polls,
+    row: document.querySelectorAll("tbody tr")[5]?.textContent ?? "",
+  }));
+
 async function refresh(browser: Browser, stage: Stage, rows: number): Promise<Counts> {
   const site = await openSite(stage, ["live"], { minify: false });
   const { page, cdp, close } = await openLive(browser, site, { rows, every: null, count: true });
@@ -68,8 +75,17 @@ async function refresh(browser: Browser, stage: Stage, rows: number): Promise<Co
     }, text);
   // The first refresh sets things up that later ones find ready.
   await reload(answer(rows));
+  const before = await shown(page);
   const same = await countWork(browser, page, cdp, () => reload(answer(rows)));
+  const between = await shown(page);
   const one = await countWork(browser, page, cdp, () => reload(answer(rows, 1)));
+  const after = await shown(page);
+  // Work that did not happen is cheap, so a page that shows no new row must not be counted.
+  const polls = [between.polls - before.polls, after.polls - between.polls];
+  if (polls.join() !== "1,1") throw new Error(`Two refreshes read ${polls.join(" and ")} times`);
+  if (between.row !== before.row || after.row === before.row || !after.row.includes("Failing")) {
+    throw new Error(`The changed row shows "${after.row}", and "${between.row}" before that`);
+  }
   await close();
   await site.close();
   return { ...listed(`same-${rows}`, same), ...listed(`one-changed-${rows}`, one) };
@@ -86,6 +102,13 @@ async function hour(browser: Browser, stage: Stage, hidden: boolean): Promise<Co
     },
     [HOUR, hidden] as const,
   );
+  if (hidden) {
+    // A page that is broken sleeps well too. This one has to go on when it is looked at again.
+    const { polls } = await shown(tab.page);
+    await tab.page.evaluate(() => window.probe.setHidden(false));
+    const next = await shown(tab.page);
+    if (next.polls !== polls + 1) throw new Error("The hidden page did not read on its return");
+  }
   await tab.close();
   await site.close();
   const name = hidden ? "hour-hidden" : "hour-visible";

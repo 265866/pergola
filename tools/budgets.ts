@@ -61,12 +61,25 @@ export function budgets(): Counts {
   return limits;
 }
 
-/** What is over its budget, or was not counted at all. */
+/**
+ * The least that a number may be. Far less means that the work did not happen, or that the library got so
+ * much better that its budget should say so. The pretend clock always leaves time for the same polls, and
+ * a page may well need no layout at all.
+ */
+function leastOf(name: string, most: number): number {
+  if (name.endsWith(".polls")) return most;
+  return /\.(?:styles|layouts)$/.test(name) ? 0 : Math.ceil(most / 2);
+}
+
+/** What is over its budget, was not counted at all, or is too little to be true. */
 export function overBudget(counts: Counts, limits = budgets()): string[] {
   return Object.entries(limits).flatMap(([name, most]) => {
     const now = counts[name];
     if (now === undefined) return [`${name} was not counted. At most ${most}`];
-    return now > most ? [`${name} is ${now}. At most ${most}`] : [];
+    if (now > most) return [`${name} is ${now}. At most ${most}`];
+    const least = leastOf(name, most);
+    // Not `now < least`, which is false for what is no number.
+    return now >= least ? [] : [`${name} is ${now}. At least ${least}`];
   });
 }
 
@@ -77,5 +90,5 @@ if (import.meta.main) {
     console.error(problems.join("\n"));
     process.exit(1);
   }
-  console.log(`${Object.keys(budgets()).length} budgets: none is exceeded.`);
+  console.log(`${Object.keys(budgets()).length} budgets: all are met.`);
 }

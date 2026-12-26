@@ -1,4 +1,4 @@
-import { expect, jest, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, jest, spyOn, test } from "bun:test";
 import { act, renderHook } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { createPollCache, PergolaProvider, usePoll } from "../../../index";
@@ -130,29 +130,68 @@ test("without the channel, or with data that cannot be sent, each tab reads by i
   }
 });
 
-test("somebody is here until nothing has moved for a while, and again at the first sign", () => {
-  jest.useFakeTimers();
-  try {
-    let draws = 0;
-    const { result, unmount } = renderHook(() => {
-      draws += 1;
-      return useWatched(60_000);
+describe("somebody is here", () => {
+  beforeEach(() => void jest.useFakeTimers());
+  afterEach(() => void jest.useRealTimers());
+  const pass = (milliseconds: number) =>
+    act(() => {
+      jest.advanceTimersByTime(milliseconds);
     });
-    const pass = (milliseconds: number) =>
-      act(() => {
-        jest.advanceTimersByTime(milliseconds);
-      });
+  const press = () =>
+    act(() => void document.body.dispatchEvent(new Event("keydown", { bubbles: true })));
+  const watch = (first: number) => {
+    const draws = { count: 0 };
+    const view = renderHook(
+      (after: number) => {
+        draws.count += 1;
+        return useWatched(after);
+      },
+      { initialProps: first },
+    );
+    return { ...view, draws };
+  };
+
+  test("until nothing has moved for a while, and again at the first sign", () => {
+    const { result, draws, unmount } = watch(60_000);
     pass(50_000);
     act(() => void window.dispatchEvent(new Event("pointermove")));
     pass(50_000);
     expect(result.current).toBe(true);
-    expect(draws).toBe(1);
+    expect(draws.count).toBe(1);
     pass(20_000);
     expect(result.current).toBe(false);
-    act(() => void document.body.dispatchEvent(new Event("keydown", { bubbles: true })));
+    press();
     expect(result.current).toBe(true);
+    pass(59_000);
+    expect(result.current).toBe(true);
+    pass(1000);
+    expect(result.current).toBe(false);
     unmount();
-  } finally {
-    jest.useRealTimers();
-  }
+    expect(jest.getTimerCount()).toBe(0);
+  });
+
+  test("by the new limit when it changes, counted from the last sign", () => {
+    const { result, rerender } = watch(15);
+    pass(20);
+    expect(result.current).toBe(false);
+    rerender(60_000);
+    press();
+    expect(result.current).toBe(true);
+    pass(1000);
+    rerender(500);
+    expect(result.current).toBe(false);
+    rerender(2000);
+    expect(result.current).toBe(true);
+    pass(1000);
+    expect(result.current).toBe(false);
+  });
+
+  test("always, with a limit that is never reached", () => {
+    const { result } = watch(Number.POSITIVE_INFINITY);
+    const waits = spyOn(globalThis, "setTimeout");
+    pass(10_000);
+    expect(waits).not.toHaveBeenCalled();
+    waits.mockRestore();
+    expect(result.current).toBe(true);
+  });
 });
