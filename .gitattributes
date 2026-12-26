@@ -16,3 +16,4 @@ static.css linguist-generated
 /bunfig.toml export-ignore
 /bun.lock export-ignore
 /tsconfig.json export-ignore
+/bench export-ignore
