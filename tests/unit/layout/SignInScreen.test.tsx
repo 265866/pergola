@@ -165,6 +165,17 @@ describe("signing in", () => {
     expect([password().selectionStart, password().selectionEnd]).toEqual([1, 2]);
     view.unmount();
 
+    // Gone and come back, without a change.
+    view = start();
+    await userEvent.type(password(), "wrong{Enter}");
+    await userEvent.tab({ shift: true });
+    await userEvent.tab();
+    password().setSelectionRange(2, 2);
+    await act(async () => fail());
+    expectFocus(password());
+    expect([password().selectionStart, password().selectionEnd]).toEqual([2, 2]);
+    view.unmount();
+
     // Changed something and come back to the button.
     view = start();
     await userEvent.type(password(), "wrong");

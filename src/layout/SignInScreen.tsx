@@ -67,7 +67,7 @@ export function SignInScreen({
   const text = useText();
   const form = useRef<HTMLFormElement>(null);
   const running = useRef(false);
-  /** What had focus as it was sent, until somebody types on. */
+  /** What had focus as it was sent, until somebody types on or leaves it. */
   const waits = useRef<Element | null>(null);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
@@ -141,6 +141,10 @@ export function SignInScreen({
             onSubmit={submit}
             onInput={() => {
               waits.current = null;
+            }}
+            onBlur={({ target }) => {
+              // With the whole window it only pauses. The browser gives it back.
+              if (target !== document.activeElement) waits.current = null;
             }}
             ref={form}
           >

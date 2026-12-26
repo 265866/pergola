@@ -140,6 +140,63 @@ describe("SettingRow", () => {
     expect(screen.getByRole("textbox", { name: "Field" })).toBeTruthy();
   });
 
+  test("Escape ends the try that was refused", async () => {
+    const onCommit = mock();
+    function Row({ error }: { error?: string }) {
+      const [text, setText] = useState("60");
+      return (
+        <SettingRow label="Check every" error={error}>
+          <NumberField value={text} savedValue="60" onValueChange={setText} onCommit={onCommit} />
+        </SettingRow>
+      );
+    }
+    const view = show(<Row />);
+    const field = screen.getByRole<HTMLInputElement>("spinbutton");
+    await userEvent.clear(field);
+    await userEvent.type(field, "72");
+    await userEvent.tab();
+    view.rerender(<Row error="The server refused it." />);
+    await userEvent.click(field);
+    await userEvent.keyboard("{Escape}");
+    expect(field.value).toBe("60");
+    await userEvent.tab();
+    await userEvent.click(field);
+    await userEvent.keyboard("{Enter}");
+    await userEvent.tab();
+    expect(onCommit.mock.calls).toEqual([[72]]);
+    // The same number again is a new try.
+    await userEvent.clear(field);
+    await userEvent.type(field, "72");
+    await userEvent.tab();
+    expect(onCommit.mock.calls).toEqual([[72], [72]]);
+  });
+
+  test("a refusal that comes while the field has focus again can be tried again", async () => {
+    const onCommit = mock();
+    function Row(props: Partial<SettingRowProps>) {
+      const [text, setText] = useState("60");
+      return (
+        <SettingRow label="Check every" {...props}>
+          <NumberField value={text} onValueChange={setText} onCommit={onCommit} />
+        </SettingRow>
+      );
+    }
+    for (const key of ["{Tab}", "{Enter}"]) {
+      onCommit.mockClear();
+      const view = show(<Row />);
+      const field = screen.getByRole("spinbutton");
+      await userEvent.clear(field);
+      await userEvent.type(field, "72");
+      await userEvent.tab();
+      view.rerender(<Row state="saving" />);
+      await userEvent.click(field);
+      view.rerender(<Row error="The server refused it." />);
+      await userEvent.keyboard(key);
+      expect(onCommit.mock.calls).toEqual([[72], [72]]);
+      view.unmount();
+    }
+  });
+
   test("a number that could not be saved is tried again when it is left again", async () => {
     const onCommit = mock();
     const setting = (props: Partial<SettingRowProps>, savedValue: string | undefined) => (

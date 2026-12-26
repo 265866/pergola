@@ -119,9 +119,9 @@ export function NumberField({
     if (onCommit && typed !== null && typed !== value) onValueChange(typed, number);
     setDraft(null);
     if (number === null) return;
-    const changed =
-      number !== (committed.current ?? base.current.number) ||
-      (again && !field?.isSaving && number !== base.current.number);
+    const isUnsaved = again && !field?.isSaving && number !== base.current.number;
+    const isNew = typed !== null && number !== (committed.current ?? base.current.number);
+    const changed = isNew || isUnsaved;
     if (!changed) return;
     committed.current = number;
     onCommit?.(number);
@@ -148,6 +148,8 @@ export function NumberField({
       event.stopPropagation();
       setDraft(null);
       setSettled(true);
+      // The try is over, whether it was refused or not. The same number later is another one.
+      committed.current = null;
       onValueChange(savedValue, read(savedValue).number);
     }
   };
@@ -179,8 +181,8 @@ export function NumberField({
         aria-valuemin={min}
         aria-valuemax={max}
         onFocus={() => {
-          // After a failure, what it was before is still what is saved.
-          if (savedValue !== undefined || field?.hasError) return;
+          // Until a number is saved, and after a failure, what it was before is still the saved one.
+          if (savedValue !== undefined || field?.hasError || field?.isSaving) return;
           base.current = { saved: undefined, number };
           committed.current = null;
         }}
