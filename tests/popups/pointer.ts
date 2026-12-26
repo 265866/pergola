@@ -64,6 +64,7 @@ for (const [kind, width] of [
           if (input === "mouse") {
             await page.mouse.move(x, y);
             await page.mouse.down();
+            await menu.waitFor();
             await page.waitForTimeout(400);
             if (jitter) await page.mouse.move(x + jitter, y - jitter, { steps: 3 });
             await page.mouse.up();
@@ -105,7 +106,7 @@ for (const [kind, width] of [
           if (input !== "touch") check(await menu.isVisible(), "The menu closed again");
         },
         {
-          query: "part=menu&edge=sw",
+          query: "part=menu&edge=se",
           width,
           touch: input === "touch",
           chromium: input !== "mouse",

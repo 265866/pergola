@@ -339,10 +339,14 @@ export function usePlace(
     const view = window.visualViewport;
     // An observer reports once when it starts, which is the size just measured.
     let started = false;
+    let frame = 0;
     const observer =
       typeof ResizeObserver === "function"
-        ? new ResizeObserver(() => {
-            if (started) update();
+        ? new ResizeObserver((entries) => {
+            // The list is as wide as its control. Changing it in here would be a loop, and an error.
+            const isControl = entries.some(({ target }) => target === from);
+            if (started && isControl) frame = requestAnimationFrame(update);
+            else if (started) update();
             started = true;
           })
         : null;
@@ -360,6 +364,7 @@ export function usePlace(
     return () => {
       release?.();
       observer?.disconnect();
+      cancelAnimationFrame(frame);
       unwatch();
       document.removeEventListener("scroll", scrolled, { capture: true });
       window.removeEventListener("resize", update);
