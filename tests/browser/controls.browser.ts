@@ -491,6 +491,24 @@ describe("a choice of segments", () => {
     expect(await range.evaluate((element) => element.contains(document.activeElement))).toBe(false);
   });
 
+  test("a line of segments that scrolls shows where there is more, and keeps the choice in view", async () => {
+    const { page } = await open({ part: "SegmentedControl", ...PHONE });
+    const line = page.locator('[data-state="Many, on one line that scrolls"] .pg-segments');
+    expect(await line.getAttribute("data-more")).toBe("end");
+    expect(await line.evaluate((box) => getComputedStyle(box).maskImage)).toContain("gradient");
+    await line
+      .getByRole("radio", { name: /Documents/ })
+      .evaluate((radio: HTMLElement) => radio.click());
+    await page.locator('.pg-segments[data-more="start"]').waitFor();
+    expect(
+      await line.evaluate((box) => {
+        const chosen = box.querySelector('[aria-checked="true"]')?.getBoundingClientRect();
+        const frame = box.getBoundingClientRect();
+        return chosen !== undefined && chosen.left >= frame.left && chosen.right <= frame.right + 1;
+      }),
+    ).toBe(true);
+  });
+
   test("on a phone it fills the width in equal 44px parts", async () => {
     const { page } = await open({ part: "SegmentedControl", ...PHONE });
     const parts = await page.locator('[data-state="Range"]').getByRole("radio").all();

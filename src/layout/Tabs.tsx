@@ -9,6 +9,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { reveal, useSideScroll } from "../lib/useSideScroll";
 import { useLabels } from "../provider/context";
 import { Link } from "../provider/link";
 import { useText } from "../provider/text";
@@ -56,17 +57,6 @@ export interface TabsProps {
   children?: ReactNode | undefined;
 }
 
-/** How near the edge the current tab may be before it is moved to the middle. */
-const EDGE = 28;
-
-/** Scrolls the bar and never the window. */
-function reveal(list: HTMLElement, tab: Element): void {
-  const frame = list.getBoundingClientRect();
-  const box = tab.getBoundingClientRect();
-  if (box.left >= frame.left + EDGE && box.right <= frame.right - EDGE) return;
-  list.scrollLeft += box.left + box.width / 2 - (frame.left + frame.width / 2);
-}
-
 /**
  * With addresses it is navigation: a list of links with `aria-current`. Without them it is a real
  * tab list with a panel. Only the current panel is in the page.
@@ -86,7 +76,6 @@ export function Tabs({
   const id = useId();
   const bar = useRef<HTMLElement>(null);
   const list = useRef<HTMLElement>(null);
-  const [more, setMore] = useState<"start" | "end" | "both" | undefined>();
   const [stuck, setStuck] = useState(false);
   const [reason, setReason] = useState<{ text: string; left: number } | null>(null);
   const isLinks = tabs.some((tab) => tab.href !== undefined);
@@ -94,54 +83,12 @@ export function Tabs({
   const order = tabs.map((tab) => tab.id).join();
   const hasPanel = !isLinks && children !== undefined;
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: new tabs have to be measured too.
-  useLayoutEffect(() => {
-    const box = list.current;
-    if (!box || !scrolls) {
-      setMore(undefined);
-      return;
-    }
-    const look = () => {
-      const start = box.scrollLeft > 1;
-      const end = box.scrollLeft + box.clientWidth < box.scrollWidth - 1;
-      setMore(start && end ? "both" : start ? "start" : end ? "end" : undefined);
-    };
-    // A mouse has no other way along the bar. At its end, the wheel moves the page again.
-    const turn = (event: WheelEvent) => {
-      if (event.ctrlKey || event.shiftKey || Math.abs(event.deltaY) <= Math.abs(event.deltaX))
-        return;
-      const before = box.scrollLeft;
-      box.scrollLeft += event.deltaY;
-      if (box.scrollLeft !== before) event.preventDefault();
-    };
-    look();
-    box.addEventListener("scroll", look, { passive: true });
-    box.addEventListener("wheel", turn, { passive: false });
-    const observer = typeof ResizeObserver === "function" ? new ResizeObserver(look) : null;
-    observer?.observe(box);
-    // Its own width stays the same when a count inside it grows.
-    for (const child of box.children) observer?.observe(child);
-    return () => {
-      box.removeEventListener("scroll", look);
-      box.removeEventListener("wheel", turn);
-      observer?.disconnect();
-    };
-  }, [scrolls, order]);
-
-  // biome-ignore lint/correctness/useExhaustiveDependencies: a new current tab is brought into view.
-  useLayoutEffect(() => {
-    const box = list.current;
-    if (!box || !scrolls) return;
-    const show = () => {
-      const tab = box.querySelector('[aria-current="page"], [aria-selected="true"]');
-      if (tab) reveal(box, tab);
-    };
-    show();
-    if (typeof ResizeObserver !== "function") return;
-    const observer = new ResizeObserver(show);
-    observer.observe(box);
-    return () => observer.disconnect();
-  }, [scrolls, current]);
+  const more = useSideScroll(list, {
+    on: scrolls,
+    order,
+    current,
+    selector: '[aria-current="page"], [aria-selected="true"]',
+  });
 
   // Its height moves what sticks under it, and depends on how the tabs wrap.
   useLayoutEffect(() => {

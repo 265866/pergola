@@ -1,6 +1,7 @@
 import { type KeyboardEvent, type ReactElement, type ReactNode, useId, useRef } from "react";
 import { cx } from "../lib/cx";
 import type { ControlSize } from "../lib/types";
+import { useSideScroll } from "../lib/useSideScroll";
 import { Link } from "../provider/link";
 import { useText } from "../provider/text";
 import { isGiven, useField } from "./field";
@@ -62,9 +63,17 @@ export function SegmentedControl<Value extends string = string>({
   const field = useField()?.control;
   const id = useId();
   const group = useRef<HTMLDivElement>(null);
+  const links = useRef<HTMLUListElement>(null);
   const shown = options.filter(
     (option) => !hideEmpty || option.value === value || !isZero(option.count),
   );
+  const isLinks = shown.some((option) => option.href !== undefined);
+  const more = useSideScroll(isLinks ? links : group, {
+    on: overflow === "scroll",
+    order: shown.map((option) => option.value).join(),
+    current: value,
+    selector: '[aria-current="true"], [aria-checked="true"]',
+  });
   const open = shown.filter((option) => !isGiven(option.disabledReason));
   const stop = shown.find((option) => option.value === value) ?? open[0] ?? shown[0];
   /** Only for a segment whose text does not already say it. */
@@ -94,6 +103,7 @@ export function SegmentedControl<Value extends string = string>({
     "data-size": size,
     "data-block": block || undefined,
     "data-overflow": overflow,
+    "data-more": more,
     "data-invalid": invalid || field?.["aria-invalid"] || undefined,
   };
   const notes =
@@ -107,10 +117,10 @@ export function SegmentedControl<Value extends string = string>({
       </ul>
     );
 
-  if (shown.some((option) => option.href !== undefined)) {
+  if (isLinks) {
     return (
       <div className="pg-segments-group" data-block={block || undefined}>
-        <ul {...looks} aria-label={text(label)}>
+        <ul {...looks} ref={links} aria-label={text(label)}>
           {shown.map((option) => (
             <li className="pg-segment-item" key={option.value}>
               {option.href === undefined || isGiven(option.disabledReason) ? (

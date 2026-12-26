@@ -38,7 +38,7 @@ const SECTIONS: readonly NavGroup[] = [
 ];
 
 const alerts = (
-  <Section title="Alerts" icon={<IconBell size={14} />} frame="padded">
+  <Section title="Alerts" icon={<IconBell size={14} />} frame="rows">
     <SettingRow label="Send alerts" description="By email, at most once an hour.">
       <Switch label="Send alerts" hideLabel checked onChange={() => {}} />
     </SettingRow>

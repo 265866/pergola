@@ -39,6 +39,18 @@
     scrollbar-width: none;
   }
 
+  .pg-segments[data-more="start"] {
+    mask-image: linear-gradient(to right, transparent, black 28px);
+  }
+
+  .pg-segments[data-more="end"] {
+    mask-image: linear-gradient(to left, transparent, black 28px);
+  }
+
+  .pg-segments[data-more="both"] {
+    mask-image: linear-gradient(to right, transparent, black 28px calc(100% - 28px), transparent);
+  }
+
   .pg-segment-item {
     display: flex;
   }

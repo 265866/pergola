@@ -33,6 +33,7 @@ and says so here.
   SettingRow, SaveBar and CopyButton.
 - Parts: Dialog, ConfirmDialog with `confirm()`, Toast with `toast()`, Menu, and ShortcutSheet with Keys.
 - `static.css` also styles `pg-field*` and `pg-text-field*`.
+- A SegmentedControl that scrolls keeps the chosen option in view and fades where there is more.
 - Labels: `blockedOption`, `keyNames`, `keyNamesMac`, `numberTooLarge` and `unsavedChanges`.
 - Parts: DataTable with `sortRows()`, FilterBar, SearchField, Pagination and LoadMore.
 - The `sortAscending` and `sortDescending` labels start with a capital, because they are written on a button.

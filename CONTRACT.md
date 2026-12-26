@@ -713,7 +713,8 @@ Shades are worked out on the root, so setting `--pg-page` on an element lower do
   `arrows="focus"`. With addresses it is a list of links with `aria-current`.
 - The reason for a blocked option is written under the group, after the option's name.
 - `hideEmpty` never hides the chosen option.
-- **Phone:** full width in equal parts, 44px, labels wrap. `overflow="scroll"` keeps one line.
+- **Phone:** full width in equal parts, 44px, labels wrap. `overflow="scroll"` keeps one line, with the
+  chosen option in view and a fade on each side that has more.
 - **Classes:** `pg-segments`, `-group`, `-reasons`, `pg-segment`, `-icon`, `-label`, `-count`.
 
 ### SettingRow (built)
