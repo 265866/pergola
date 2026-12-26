@@ -195,8 +195,8 @@ export function Tabs({
     if (!isLinks) {
       return (
         <button
-          {...hints}
           key={tab.id}
+          {...hints}
           type="button"
           role="tab"
           id={`${id}-${tab.id}`}

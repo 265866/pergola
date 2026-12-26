@@ -7,7 +7,13 @@
   },
   "files": {
     "ignoreUnknown": true,
-    "includes": ["**", "!static.css", "!theme-init.js", "!tests/screenshots"]
+    "includes": [
+      "**",
+      "!static.css",
+      "!theme-init.js",
+      "!tests/screenshots",
+      "!tests/fixtures/starters"
+    ]
   },
   "formatter": {
     "enabled": true,

@@ -8,6 +8,8 @@
     "types": [],
     "jsx": "react-jsx",
     "strict": true,
+    "erasableSyntaxOnly": true,
+    "noPropertyAccessFromIndexSignature": true,
     "isolatedModules": true,
     "verbatimModuleSyntax": true,
     "noUncheckedIndexedAccess": true,

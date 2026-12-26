@@ -30,7 +30,10 @@ describe("copyText", () => {
   test("a promise starts the write inside the click too", async () => {
     const written: unknown[] = [];
     const Item = class {
-      constructor(readonly data: Record<string, Promise<Blob>>) {}
+      readonly data: Record<string, Promise<Blob>>;
+      constructor(data: Record<string, Promise<Blob>>) {
+        this.data = data;
+      }
     };
     const kept = globalThis.ClipboardItem;
     Object.assign(globalThis, { ClipboardItem: Item });

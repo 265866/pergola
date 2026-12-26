@@ -65,7 +65,10 @@ test("differences that are easy to miss", () => {
 
 test("whatever is not plain data is left as it came", () => {
   class Money {
-    constructor(readonly cents: number) {}
+    readonly cents: number;
+    constructor(cents: number) {
+      this.cents = cents;
+    }
   }
   const map = new Map([["a", 1]]);
   for (const make of [() => new Money(1), () => new Map(map), () => new Set([1]), () => () => 1]) {

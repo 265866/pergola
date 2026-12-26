@@ -88,7 +88,11 @@ export class PollEntry {
   /** When the read of the data started, or the data was last called out of date. */
   private knownAt = 0;
 
-  constructor(private readonly onRead: (data: unknown, startedAt: number) => void = () => {}) {}
+  private readonly onRead: (data: unknown, startedAt: number) => void;
+
+  constructor(onRead: (data: unknown, startedAt: number) => void = () => {}) {
+    this.onRead = onRead;
+  }
 
   readonly get = (): PollState => this.state;
 

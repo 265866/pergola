@@ -11,8 +11,10 @@ export interface Ask {
 /** The server said no. `status` is its number, such as 401. */
 export class AnswerError extends Error {
   override readonly name = "AnswerError";
-  constructor(readonly status: number) {
+  readonly status: number;
+  constructor(status: number) {
     super(`HTTP ${status}`);
+    this.status = status;
   }
 }
 

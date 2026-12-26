@@ -1,40 +1,13 @@
 import { cp, mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { pack, ROOT, run } from "./pack";
 
 /**
  * Installs the package the way an app gets it from a GitHub tag, builds an app with `bun build` and
  * with Vite, and does the same with the folder copied in and reached through a path alias.
  */
-const ROOT = join(import.meta.dir, "..");
 const work = await mkdtemp(join(tmpdir(), "pergola-package-"));
-
-async function run(command: string[], cwd: string, env: Record<string, string> = {}) {
-  const child = Bun.spawn(command, {
-    cwd,
-    env: { ...process.env, ...env },
-    stdout: "pipe",
-    stderr: "pipe",
-  });
-  const [out, error] = await Promise.all([
-    new Response(child.stdout).text(),
-    new Response(child.stderr).text(),
-  ]);
-  if ((await child.exited) !== 0) {
-    throw new Error(`${command.join(" ")} failed in ${cwd}\n${out}\n${error}`);
-  }
-  return out.trim();
-}
-
-/** Makes the archive GitHub would, from the files as they are now, committed or not. */
-async function pack(): Promise<string> {
-  const env = { GIT_INDEX_FILE: join(work, "index") };
-  await run(["git", "add", "--all"], ROOT, env);
-  const tree = await run(["git", "write-tree"], ROOT, env);
-  const file = join(work, "pergola.tgz");
-  await run(["git", "archive", "--format=tgz", "--prefix=pergola/", "-o", file, tree], ROOT);
-  return file;
-}
 
 /** Without it, Bun writes each font into the stylesheet. */
 const FONTS = ["--external", "*.woff2"];
@@ -96,8 +69,8 @@ const versions = (await Bun.file(join(ROOT, "package.json")).json()).devDependen
 const react = { react: versions.react, "react-dom": versions["react-dom"] };
 
 try {
-  const archive = await pack();
-  const names = (await run(["tar", "-tzf", archive], work)).split("\n");
+  const archive = await pack(work);
+  const names = (await run(["tar", "-tzf", archive], work)).out.split("\n");
   const extra = names.filter((name) =>
     /^pergola\/(?:tests|gallery|tools|contract|\.github)\//.test(name),
   );
@@ -122,7 +95,7 @@ try {
     throw new Error("pergola-css kept the wrong styles");
   }
   console.log("ok   pergola-css");
-  const theme = await run(
+  const { out: theme } = await run(
     [join(installed, "node_modules/.bin/pergola-theme-check"), "app.css"],
     installed,
   );

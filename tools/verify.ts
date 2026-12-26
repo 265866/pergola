@@ -13,6 +13,7 @@ const CHECKS = [
   "static --check",
   "test",
   "check:package",
+  "check:starters",
   "screenshots",
   "stubs",
 ];

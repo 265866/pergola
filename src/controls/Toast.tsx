@@ -239,12 +239,12 @@ export function ToastHost({ max = DEFAULT_MAX }: ToastHostProps): ReactElement {
   const keyDown = (event: KeyboardEvent<HTMLElement>) => {
     const { target, currentTarget } = event;
     if (!(target instanceof Element)) return;
-    const card = target.closest<HTMLElement>(".pg-toast");
-    if (event.key === "Escape" && card?.dataset.toast) {
+    const { toast: id } = target.closest<HTMLElement>(".pg-toast")?.dataset ?? {};
+    if (event.key === "Escape" && id) {
       // Only the toast closes, not the dialog it is above.
       event.preventDefault();
       event.stopPropagation();
-      toasts.remove(card.dataset.toast);
+      toasts.remove(id);
     }
     if (event.key === "Tab" && isLayerOpen()) {
       // Past the last button, Tab would reach the page that the dialog covers.

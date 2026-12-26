@@ -323,8 +323,9 @@ function useRowFocus() {
     const { current: last } = held;
     if (!last) return;
     const { row } = last;
-    const changed = last.mode !== row.dataset.mode;
-    last.mode = row.dataset.mode;
+    const { mode } = row.dataset;
+    const changed = last.mode !== mode;
+    last.mode = mode;
     if (row.contains(document.activeElement)) return;
     held.current = null;
     if (!changed || document.activeElement !== document.body) return;
@@ -337,10 +338,10 @@ function useRowFocus() {
   const onFocus = useCallback((event: FocusEvent<HTMLElement>) => {
     let row: Element | null = event.target;
     while (row && row.parentElement !== event.currentTarget) row = row.parentElement;
-    held.current =
-      row instanceof HTMLElement && row.classList.contains("pg-table-row")
-        ? { row, mode: row.dataset.mode }
-        : null;
+    held.current = null;
+    if (!(row instanceof HTMLElement) || !row.classList.contains("pg-table-row")) return;
+    const { mode } = row.dataset;
+    held.current = { row, mode };
   }, []);
   const onBlur = useCallback(() => {
     held.current = null;
@@ -393,13 +394,13 @@ function TableRow<Row>({ row, state, columns, places, cuts }: RowProps<Row>): Re
   let content: ReactNode;
   if (removed) {
     content = (
-      <td {...ROLE.cell} key="removed" className="pg-table-wide" colSpan={columns.length}>
+      <td key="removed" {...ROLE.cell} className="pg-table-wide" colSpan={columns.length}>
         <Removed {...removed} />
       </td>
     );
   } else if (isEdited) {
     content = (
-      <td {...ROLE.cell} key="editor" className="pg-table-wide" colSpan={columns.length}>
+      <td key="editor" {...ROLE.cell} className="pg-table-wide" colSpan={columns.length}>
         {editor}
       </td>
     );
@@ -421,13 +422,13 @@ function TableRow<Row>({ row, state, columns, places, cuts }: RowProps<Row>): Re
       };
       if (index > 0) {
         return (
-          <td {...ROLE.cell} {...cell} key={id}>
+          <td key={id} {...ROLE.cell} {...cell}>
             {shown}
           </td>
         );
       }
       return (
-        <th {...ROLE.rowheader} {...cell} key={id} scope="row">
+        <th key={id} {...ROLE.rowheader} {...cell} scope="row">
           {href === undefined ? (
             shown
           ) : (
@@ -564,8 +565,8 @@ function GroupRow<Row>({
       {first > 0
         ? columns.slice(first).map(({ id, kind = "text", priority }, index) => (
             <td
-              {...ROLE.cell}
               key={id}
+              {...ROLE.cell}
               className="pg-table-group-cell"
               data-kind={kind}
               data-priority={priority}

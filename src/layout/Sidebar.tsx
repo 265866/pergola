@@ -132,7 +132,8 @@ export function Sidebar({
     }
     const box = link.getBoundingClientRect();
     const frame = event.currentTarget.getBoundingClientRect();
-    setTip({ text: link.dataset.tip ?? "", top: box.top - frame.top + box.height / 2 });
+    const { tip: text = "" } = link.dataset;
+    setTip({ text, top: box.top - frame.top + box.height / 2 });
   };
   const follow = (event: MouseEvent) => {
     if (menuOpen && (event.target as Element).closest("a[href]")) onMenuClose();

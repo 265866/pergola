@@ -249,8 +249,8 @@ export function ConfirmHost(): ReactElement | null {
   if (!asked) return null;
   return (
     <Question
-      {...asked.options}
       key={asked.id}
+      {...asked.options}
       open={asked.open}
       onResult={asked.answer}
       onClosed={asked.clear}

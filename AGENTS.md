@@ -51,6 +51,9 @@ when two apps need it.
   no React warning, no outside request and no accessibility failure.
 - `typecheck`: TypeScript 7 and 6, under the compiler settings of three kinds of app.
 - `check:package`: installs from the archive GitHub would make, and builds with Bun and with Vite.
+- `check:starters`: two brand new apps, from `bun init --react` and `create-vite`, follow the README with their own
+  compiler settings. Both build without a warning and open in a browser, also from Bun's development server.
+- `check:source` also fails when two files import each other. Bun's development server then draws nothing.
 
 Never loosen a check to get past it. If a rule is wrong, change the rule on purpose, in its own commit.
 
