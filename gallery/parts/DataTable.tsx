@@ -2,6 +2,8 @@ import { type ReactNode, useEffect, useState } from "react";
 import {
   Button,
   DataTable,
+  IconBox,
+  IconDatabase,
   Page,
   Section,
   type TableColumn,
@@ -61,6 +63,22 @@ const PLAIN: readonly TableColumn<WatchedItem>[] = [
     sortValue: ({ bytes }) => bytes,
   },
 ];
+
+const NOTED: readonly TableColumn<WatchedItem>[] = COLUMNS.map((column, index) =>
+  index > 0
+    ? column
+    : {
+        ...column,
+        before: ({ kind }) =>
+          kind === "model" ? <IconBox size={14} /> : <IconDatabase size={14} />,
+        under: ({ status }) =>
+          status === "gone" ? "Taken down on request of its owner. The copies stay." : null,
+      },
+);
+const older = (item: WatchedItem): WatchedItem => ({
+  ...item,
+  name: item.name.replace("example", "older"),
+});
 
 function Folding() {
   const [open, setOpen] = useState(true);
@@ -168,6 +186,41 @@ export default {
             columns={PLAIN}
             rows={ITEMS.slice(0, 2)}
             rowKey={({ name }) => name}
+          />
+        </Section>
+      ),
+    },
+    {
+      name: "Cards beside each other, where they fit",
+      Demo: () => (
+        <Section title="Watched items">
+          <DataTable
+            {...shared}
+            rows={undefined}
+            groups={[
+              { id: "a", title: "This week", count: ITEMS.length, rows: ITEMS },
+              { id: "b", title: "Before", count: 2, rows: ITEMS.slice(0, 2).map(older) },
+            ]}
+            rowState={(item) => ({
+              href: `#${item.name}`,
+              selected: item.name === "example/tools",
+              below: item.name === "older/emulator" ? "The last five checks got no answer." : null,
+            })}
+            cardsBelow={1120}
+            cardColumns="fit"
+          />
+        </Section>
+      ),
+    },
+    {
+      name: "An icon before the link, and a note under it",
+      Demo: () => (
+        <Section title="Watched items">
+          <DataTable
+            {...shared}
+            columns={NOTED}
+            rows={ITEMS}
+            rowState={(item) => ({ href: `#${item.name}` })}
           />
         </Section>
       ),

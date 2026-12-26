@@ -56,6 +56,21 @@ describe("DataTable", () => {
     ]);
   });
 
+  test("what is before and under a cell is not in the row's link, nor drawn when empty", () => {
+    const [first, ...rest] = columns as [TableColumn<Item>, ...TableColumn<Item>[]];
+    const noted: TableColumn<Item> = {
+      ...first,
+      before: ({ size }) => (size === null ? null : <i>kind</i>),
+      under: ({ size }) => (size === 9 ? "Taken down" : null),
+    };
+    const rowState = ({ id }: Item) => ({ href: `/${id}` });
+    show(table({ columns: [noted, ...rest], rowState }));
+    const links = screen.getAllByRole("link");
+    expect(links.map((link) => link.textContent)).toEqual(["beta", "alpha", "gamma"]);
+    expect(names()).toEqual(["kindbeta", "alpha", "kindgammaTaken down"]);
+    expect(links[1]?.closest(".pg-table-stack")).toBeNull();
+  });
+
   test("writes its roles out, because the styles change how it is displayed", () => {
     const html = renderToStaticMarkup(table({ rowState: () => ({ below: "why" }) }));
     for (const [, tag, rest] of html.matchAll(/<(table|thead|tbody|tr|th|td)\b([^>]*)/g)) {

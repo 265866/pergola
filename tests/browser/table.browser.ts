@@ -535,3 +535,47 @@ describe("a long table", () => {
     expect(await isLeftOut(page.locator(".pg-table-row").last())).toBe(false);
   });
 });
+
+test("cards stand beside each other where they fit, and one under the other where they do not", async () => {
+  const state = "Cards beside each other, where they fit";
+  const read = async (width: number) => {
+    const { page } = await open({ part: "DataTable", width });
+    const table = page.locator(`[data-state="${state}"] .pg-table-box`);
+    const boxes = await table.locator(".pg-table-row").evaluateAll((rows) =>
+      rows.map((row) => {
+        const { left, top, width, height } = row.getBoundingClientRect();
+        return { left, top, width, height };
+      }),
+    );
+    const room = await table.evaluate((box) => box.clientWidth);
+    return { boxes, room, table };
+  };
+  const { boxes, room } = await read(1100);
+  const [first, second, third] = boxes;
+  expect(first?.top).toBe(second?.top as number);
+  expect(first?.height).toBe(second?.height as number);
+  expect((second?.left ?? 0) - (first?.left ?? 0)).toBeCloseTo((first?.width ?? 0) + 1, 0);
+  expect(first?.width).toBeGreaterThanOrEqual(300);
+  const across = Math.floor((room + 1) / 301);
+  expect(across).toBeGreaterThan(2);
+  expect(third?.top).toBe(first?.top as number);
+  expect(boxes[across]?.top).toBeGreaterThan(first?.top as number);
+  // The first of the second group has a line below, and needs all of the width.
+  expect(boxes.at(-2)?.width).toBeCloseTo(room, 0);
+  const phone = await read(390);
+  expect(new Set(phone.boxes.map(({ left, width }) => `${left} ${width}`)).size).toBe(1);
+  expect(phone.boxes[0]?.width).toBeCloseTo(phone.room, 0);
+});
+
+test("a note under a linked name is cut by itself, and a press on it still opens the row", async () => {
+  const { page } = await open({ part: "DataTable" });
+  const table = page.locator('[data-state="An icon before the link, and a note under it"]');
+  const link = table.getByRole("link").first();
+  const note = table.locator(".pg-table-under").first();
+  await note.scrollIntoViewIfNeeded();
+  const [a, b] = [await box(link), await box(note)];
+  expect(b.y).toBeGreaterThanOrEqual(a.y + a.height - 2);
+  expect(Math.round(b.x)).toBe(Math.round(a.x));
+  await page.mouse.click(b.x + 5, b.y + 5);
+  await page.waitForURL(/#example\/emulator$/);
+});
