@@ -4,13 +4,17 @@ type Key = number | bigint | { folded: string; exact: string } | null;
 
 const PLAIN = /^[ -~]*$/;
 
+/** A number inside text counts as a number, so "disk-9" comes before "disk-10". Only for lengths up to this. */
+const DIGITS = 20;
+
 /** Null for a blank. Text is compared without case or accents first, and exactly only on a tie. */
 function toKey(value: SortValue): Key {
   if (value === null || value === undefined || value === "") return null;
   if (typeof value === "string") {
     // Taking marks off is slow, and plain letters have none.
     const bare = PLAIN.test(value) ? value : value.normalize("NFKD").replace(/\p{M}/gu, "");
-    return { folded: bare.toLowerCase(), exact: value };
+    const folded = bare.toLowerCase().replace(/\d+/g, (digits) => digits.padStart(DIGITS, "0"));
+    return { folded, exact: value };
   }
   if (typeof value === "bigint") return value;
   const number = Number(value);

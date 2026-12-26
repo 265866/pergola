@@ -48,6 +48,13 @@ describe("sortRows", () => {
     ]);
   });
 
+  test("a number inside text counts as a number", () => {
+    const sorted = ["disk-1", "disk-02", "disk-2", "disk-9", "disk-10", "v1.9.0", "v1.10.0"];
+    expect(order(sorted.toReversed(), "asc")).toEqual(sorted);
+    const long = `n${"9".repeat(30)}`;
+    expect(order([long, "n10"], "asc")).toEqual(["n10", long]);
+  });
+
   test("dates, big integers and numbers", () => {
     const [early, late] = [new Date(1), new Date(2)];
     expect(order([late, early], "asc")).toEqual([early, late]);
