@@ -42,6 +42,8 @@ when two apps need it.
   class, no `!important`, no element selectors.
 - `check:source`: `| undefined` on optional props, no imported CSS, no style tags, no fetching, no
   `Date.now()`, no dependency but React.
+- `tests/browser/css.browser.ts`: `pergola-css` keeps every style a part needs. It finds classes by reading
+  the source, so write each class name out whole.
 - `tests/unit/engine.test.ts`: the package loads, and every built part draws, in an engine with no window,
   no timers and no `Intl`.
 - `tests/browser/policy.browser.ts`: every state opens in both modes and both sizes with no policy error,

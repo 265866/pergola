@@ -114,6 +114,14 @@ try {
     run([bun, vite, "build", "--outDir", "vite", "--logLevel", "error"], installed),
   ]);
   await Promise.all([checkOutput(installed, "bun"), checkOutput(installed, "vite")]);
+  const cssTool = join(installed, "node_modules/.bin/pergola-css");
+  await run([cssTool, "app.tsx", "--out", "pergola.css"], installed);
+  await run([cssTool, "app.tsx", "--out", "pergola.css", "--check"], installed);
+  const trimmed = await Bun.file(join(installed, "pergola.css")).text();
+  if (!trimmed.includes(".pg-sidebar") || trimmed.includes(".pg-table")) {
+    throw new Error("pergola-css kept the wrong styles");
+  }
+  console.log("ok   pergola-css");
   const theme = await run(
     [join(installed, "node_modules/.bin/pergola-theme-check"), "app.css"],
     installed,

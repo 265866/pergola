@@ -30,6 +30,7 @@
     "./package.json": "./package.json"
   },
   "bin": {
+    "pergola-css": "./css-cli.ts",
     "pergola-theme-check": "./theme-check-cli.ts"
   },
   "scripts": {

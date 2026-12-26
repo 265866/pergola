@@ -42,6 +42,7 @@ and says so here.
   with them downloads 38 to 45 KB less. A combobox also draws without `Intl`.
 - Popups are tested by keyboard, pointer, touch and accessibility tree in Chromium, Firefox and WebKit, with
   `bun run test:popups`.
+- `pergola-css`, a command that writes only the styles an app uses.
 - `fonts.css`: small copies of Inter and JetBrains Mono, 30 KB for English instead of 85. Until they come,
   the system's font is drawn with their measures, so no text moves.
 

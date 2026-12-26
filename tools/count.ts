@@ -28,6 +28,24 @@ async function bytes(stage: Stage): Promise<Counts> {
   return Object.assign({}, ...(await Promise.all(jobs.map((job) => measure(...job)))));
 }
 
+/** The styles of a page that `pergola-css` made for it. */
+async function trimmed(stage: Stage): Promise<Counts> {
+  const library = join(stage.work, "node_modules/pergola");
+  const tool = join(library, "css-cli.ts");
+  if (!(await Bun.file(tool).exists())) return {};
+  const measure = async (app: string) => {
+    const file = `apps/${app}.trimmed.css`;
+    const shared = app === "button" ? [] : ["apps/shared/shell.tsx"];
+    if (app === "overview") shared.push("apps/shared/overview.tsx", "apps/shared/table.tsx");
+    const command = [process.execPath, tool, `apps/${app}.tsx`, ...shared, "--out", file];
+    const child = Bun.spawn(command, { cwd: stage.work, stdout: "ignore", stderr: "inherit" });
+    if ((await child.exited) !== 0) throw new Error(`pergola-css failed for ${app}`);
+    const built = await Bun.build({ entrypoints: [join(stage.work, file)], minify: true });
+    return { [`${app}.trimmed.css`]: sizes((await built.outputs[0]?.text()) ?? "").brotli };
+  };
+  return Object.assign({}, ...(await Promise.all(APPS.map(measure))));
+}
+
 const listed = (name: string, work: Counted): Counts => ({
   [`${name}.rendered`]: work.rendered,
   [`${name}.commits`]: work.commits,
@@ -126,6 +144,7 @@ export async function count(checkout: string): Promise<Counts> {
   try {
     const parts = await Promise.all([
       bytes(stage),
+      trimmed(stage),
       inBrowser((browser) => refresh(browser, stage, 500)),
       inBrowser((browser) => hour(browser, stage, true)),
       inBrowser((browser) => hour(browser, stage, false)),

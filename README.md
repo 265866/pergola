@@ -65,6 +65,18 @@ function AppLink({ scroll = "top", href, ...rest }: LinkProps) {
 `PergolaProvider` also takes `formatText` (to hide email addresses, for example), `labels`, `now` for a
 server's clock, `locale`, `timeZone`, `hour12`, `byteUnit` and `theme`.
 
+### Only the styles an app uses
+
+`styles.css` has every part. `pergola-css` writes a file with only the parts an app imports, and the classes
+it writes by hand. A page with a table and a few cards needs two thirds of it, and a plain page less than half.
+
+```sh
+bunx pergola-css src --out src/pergola.css
+```
+
+Import `./pergola.css` in place of `pergola/styles.css`, and run the command before each build. In CI, add
+`--check`, which fails when the file is out of date. It finds a class only where it is written out whole.
+
 ### Fonts
 
 The theme names Inter and JetBrains Mono, and falls back to the system's fonts. `fonts.css` brings small
