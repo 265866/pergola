@@ -1,0 +1,3 @@
+/* Styles of group D. One import per part. */
+@import "./Button.css";
+@import "./IconButton.css";

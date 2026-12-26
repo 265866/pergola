@@ -1,0 +1,4 @@
+/* Styles of group B. One import per part. */
+@import "./Spinner.css";
+@import "./Skeleton.css";
+@import "./Section.css";

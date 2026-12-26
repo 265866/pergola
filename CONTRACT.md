@@ -1,0 +1,746 @@
+# Contract for the first release
+
+This file is what five build groups code against, without talking to each other. It says who owns which
+files, what every part does, and how conflicting needs were settled.
+
+**The props are in the source.** Each part already has its file, with exported names, full types and a
+comment on every prop. That file is the contract for its API. This document adds what types cannot say:
+states, keys and focus, phone behavior, class names and reasons. Where the two disagree, the types win,
+and the group that finds it fixes this file in the same commit.
+
+- `bun run stubs` lists what is not built. A part is built when its files no longer call `stub()` or
+  `notBuilt()`.
+- `contract/parts.ts` is the same list for tools and tests.
+- Parts marked "(built)" exist, with tests and gallery pages. Extend them. Do not replace them.
+
+## Groups and files
+
+| Group                           | Owns                                                                                                                                    | Parts to build                                                                                                                                                                                    |
+| ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A. Layout and navigation        | `src/layout/`, `src/provider/labels/layout.ts`, `tests/unit/layout/`, `tests/browser/layout.browser.ts`, `gallery/example/shell.tsx`    | PageHeader (the title block), RouteFocus, Breadcrumbs, Tabs, SettingsLayout, SignInScreen                                                                                                         |
+| B. Status, sections and content | `src/content/`, `src/provider/labels/content.ts`, `tests/unit/content/`, `tests/browser/content.browser.ts`, `gallery/example/needs.ts` | Card, Headline, NeedsYouList, StatusLabel, StatusDot, SeverityTag, Badge, Callout, EmptyState, ErrorState, StatTiles, KeyValue, MetaRow, Timeline, ListRow, CodeText, Collapsible, Progress/Meter |
+| C. Tables                       | `src/table/`, `src/provider/labels/table.ts`, `tests/unit/table/`, `tests/browser/table.browser.ts`, `gallery/example/columns.tsx`      | DataTable, FilterBar, SearchField, Pagination/LoadMore                                                                                                                                            |
+| D. Controls                     | `src/controls/`, `src/provider/labels/controls.ts`, `tests/unit/controls/`, `tests/browser/controls.browser.ts`                         | Menu, Dialog, ConfirmDialog, Toast, FormField, TextField, NumberField, Select, Combobox, Switch, SegmentedControl, SettingRow, SaveBar, CopyButton, ShortcutSheet                                 |
+| E. Hooks, formatting and time   | `src/hooks/`, `src/provider/labels/hooks.ts`, `tests/unit/hooks/`, `tests/browser/hooks.browser.ts`                                     | usePoll, useClipboard, useUnsavedGuard, useShortcuts, the format helpers, RelativeTime, UpdatedAgo, Countdown                                                                                     |
+
+A group also owns `gallery/parts/<slug>.tsx` and `tests/screenshots/<slug>/` for each of its parts. The
+slug is in `contract/parts.ts`.
+
+**The base** belongs to nobody while groups work: files in the root, `contract/`, `tools/`, `src/lib/`,
+`src/provider/` except the label files, `src/theme/`, the rest of `gallery/` and `tests/`, and
+`gallery/parts/Example.tsx`. If a part cannot be built without changing one of these, or without
+changing another group's props, say so in the report instead of doing it.
+
+- `static.css` is generated. If it conflicts, run `bun run static` again and take the result.
+- A new icon goes in `src/<folder>/icons.tsx`, in the style of `src/lib/icons.tsx`, and is not exported.
+- A new label goes in the group's own file. No key may appear in two of them.
+- A new stylesheet is `src/<folder>/<Part>.css`, imported once from that folder's `index.css`.
+
+### Using another group's part
+
+Import it from its file, such as `../controls/Menu`, and use only its public props. It may still be a
+stub, which draws a dashed box with its name, so a test looks for a role or a name only of its own
+part. Hooks and format helpers that are not built throw. Until group E lands, a group that needs one
+tests its own logic with a passed-in value and lists the wait in its report.
+
+| Part                                | Needs                                                       |
+| ----------------------------------- | ----------------------------------------------------------- |
+| PageHeader                          | Menu (D), MetaRow (B)                                       |
+| PageStrip (built)                   | Breadcrumbs (A), UpdatedAgo (E)                             |
+| SignInScreen                        | Callout (B)                                                 |
+| SettingsLayout                      | nothing                                                     |
+| NeedsYouList                        | SeverityTag (B), `confirm` (D), RelativeTime (E)            |
+| Timeline                            | RelativeTime, `dayKey`, `formatDate` (E)                    |
+| KeyValue, CodeBlock                 | CopyButton (D)                                              |
+| DataTable                           | Select (D) for the sort menu, EmptyState and ErrorState (B) |
+| SearchField                         | useShortcuts (E)                                            |
+| CopyButton                          | useClipboard (E)                                            |
+| ConfirmDialog                       | KeyValue, Callout (B)                                       |
+| ShortcutSheet                       | useShortcutList (E)                                         |
+| useUnsavedGuard                     | `confirm` (D)                                               |
+| RelativeTime, UpdatedAgo, Countdown | the format helpers (E)                                      |
+
+## Rules for every part
+
+1. **CSS.** Every rule is in `@layer pergola`, on classes with the `pg-` prefix, in the part's own
+   stylesheet. Only tokens for colors and type sizes. A component never imports CSS or adds a style tag.
+2. **Every element a part draws has a `pg-` class.** The reset in `base.css` reaches only those.
+3. **Variants are data attributes**, such as `data-tone="danger"`, not more classes. An app may target
+   a class and its attributes, so both are public. Rename them only in a release that says so.
+4. **Nothing touches the browser when a module loads or when it renders on a server.** Read `window` in
+   effects, event handlers and store snapshots. No part uses `Intl` except through group E.
+5. **No layout by hook.** Both forms are in the markup and CSS picks one, or one element is rearranged.
+   A page drawn on a server must be right on the first paint.
+6. **Links go through `Link`.** It uses the app's component inside the app and a plain anchor elsewhere.
+7. **Time comes from `useNow()` or a `now` prop.** Never `Date.now()`.
+8. **Text from the app goes through `useText()`**, `aria-label` and `title` included. Ids come from
+   `useId()`, never from text.
+9. **The library's own words are labels.** No English in a component.
+10. **Optional props end in `| undefined`.** Apps with `exactOptionalPropertyTypes` need it.
+11. **Blocked is not gone.** Busy and disabled controls use `aria-disabled` and keep focus. A reason is
+    written on the page. A tooltip is never the only place for a fact.
+12. **Fingers.** Anything pressed answers to 44px where the pointer is coarse. Inputs use
+    `--pg-fs-input`, which is 16px there. Nothing makes the page scroll sideways at 320px.
+13. **Popups** from Base UI register with `useLayer(open)`, use the `--pg-z-*` tokens and carry `pg-`
+    classes. A key pressed in a popup closes only the top layer.
+14. **Text is never cut unless a prop asks for it.** Addresses, hashes and keys are never shortened,
+    recased, regrouped or linked, and no rule may match them through `code`, `td`, `dd` or `[title]`.
+15. **Motion** uses `--pg-press` and `--pg-move`, which reduced motion turns off.
+16. **Two breakpoints**, 768px and 1192px. 1024px is only for `phoneBelow`. Parts inside a page follow
+    the width of `@container pg-content`, not the window.
+17. **Base UI only under popups**: Dialog, ConfirmDialog, Menu, Select, Combobox. Everything else is
+    plain HTML.
+
+## Colors and sizes
+
+`theme.css` holds every token. An app sets only the six theme variables, on an unlayered `:root`.
+Shades are worked out on the root, so setting `--pg-page` on an element lower down does not change them.
+
+| Use           | Tokens                                                                                                                             |
+| ------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| Theme         | `--pg-accent`, `--pg-on-accent`, `--pg-secondary`, `--pg-on-secondary`, `--pg-page`, `--pg-surface`                                |
+| Text          | `--pg-text`, `--pg-text-muted`, `--pg-text-faint`                                                                                  |
+| Accent shades | `--pg-accent-hover`, `-soft` (a selected row), `-border`, `--pg-focus`                                                             |
+| Fills         | `--pg-band` (a group's line), `--pg-hover`, `--pg-fill` (chips, placeholders), `--pg-surface-hover` (in menus)                     |
+| Lines         | `--pg-line` (between rows), `--pg-line-strong` (frames), `--pg-line-hover`, `--pg-input-border` (3:1)                              |
+| Status        | `--pg-ok`, `-warning`, `-danger`, `-info`, `-neutral`, each with `-text`, `-soft` and `-border`                                    |
+| Filled danger | `--pg-danger-fill`, `--pg-danger-fill-hover`, `--pg-on-danger`                                                                     |
+| Switch        | `--pg-track-off`, `--pg-thumb`; on is the accent with a thumb of `--pg-on-accent`                                                  |
+| Charts        | `--pg-chart-1`, `-2` for one or two series, `--pg-series-1` to `-8` for categories                                                 |
+| Type          | `--pg-fs-tag`, `-small`, `-caption`, `-meta`, `-table`, `-body`, `-input`, `-title`, `-headline`, `-stat`, `-page`                 |
+| Frame         | `--pg-strip-height`, `--pg-phone-bar-height`, `--pg-banner-height`, `--pg-save-bar-height`, `--pg-sticky-top`, `--pg-bottom-inset` |
+
+- Faint text never sits on `--pg-surface-hover`. The theme check does not cover that pair.
+- Anything sticky inside a page uses `top: var(--pg-sticky-top)`. Anything fixed at the bottom uses
+  `bottom: var(--pg-bottom-inset)`.
+- `info` follows the secondary color. It is neutral in the base and stands out in an app that sets one.
+
+## Settled across parts
+
+| Conflict                                 | Choice                                                               | Why                                                                     |
+| ---------------------------------------- | -------------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| Five status tones, or more for one app   | Five. A meaning of the app's own is a `color` prop                   | A sixth shared tone would mean something only in one app                |
+| What scrolls                             | The window. The sidebar and a `scroll="self"` rail may scroll inside | Back, sticky heads and jumps to a line all read the window              |
+| Disabled buttons                         | `aria-disabled`, never `disabled`                                    | Focus must survive a button that becomes blocked while it has focus     |
+| Tabs as links, or as tabs                | Links when they have addresses, a tab list when they do not          | Both are in use, and each is right for its case                         |
+| Where a blocked reason goes              | On the page, by the control                                          | Phones have no hover                                                    |
+| Number fields that clamp                 | Never. Text in, text out, with a message                             | A clamp saves a value nobody typed                                      |
+| Confirm by callback or by promise        | One dialog, both ways                                                | Some apps ask from outside React                                        |
+| Dialog closes on an outside press        | Off for `Dialog`, on for `ConfirmDialog`                             | A form's text is lost easily; a question costs nothing to ask again     |
+| Toasts at the top or bottom on a phone   | Under the page strip                                                 | At the bottom they cover dialog buttons, the save bar and the phone bar |
+| Browser pickers or popups                | The browser's on touch, a popup elsewhere, and a prop to fix it      | Phone pickers are easier; popups show richer options                    |
+| Danger callouts announce                 | Danger interrupts, the rest is silent, and `announce` changes either | Text that is simply on the page should not be read out of turn          |
+| Dates and units                          | Provider settings                                                    | Apps differ in clock, zone and kB or KB                                 |
+| Media queries on a server: false or null | False, or whatever the second argument says                          | Most apps want a boolean, one wants to draw both                        |
+| Table cards at 720 or 1192px             | The table's own width, per table, from a fixed list                  | CSS alone can do it, so a server's page is right at once                |
+| Sort control on phones                   | In the table, not the filter bar                                     | It then always shows the sort a header set                              |
+
+## A. Layout and navigation
+
+### AppShell (built)
+
+- **States:** sidebar or `layout="topbar"`; banner; menu open; phone bar, menu or neither.
+- **Keys and focus:** Control+B or Command+B folds the sidebar, except in an editor. The open menu takes
+  focus, keeps Tab inside, closes on Escape, on a link and on the scrim, and gives focus back.
+- **Phone:** up to five links make a bottom bar, more make a slide-out menu, none makes neither.
+  `phoneItems` replaces the bar's links. Below `phoneBelow`, 768 or 1024.
+- **Classes:** `pg-shell`, `pg-shell-banner`, `pg-shell-main`, `pg-shell-scrim`.
+- **Settled:** the menu is the sidebar itself, moved by CSS, so half-typed text in it survives.
+  A signed-out app draws `SignInScreen` without a shell. A page with two sizes of phone tokens is not
+  offered: with `phoneBelow={1024}` the frame changes at 1024 and type sizes still change at 768.
+
+### Sidebar (built)
+
+- **States:** 200px, 52px with icons only, current link, parent of the current link, badges.
+- **Keys and focus:** plain links with `aria-current="page"` on exactly one. When folded, a tooltip shows
+  the label on hover and on focus.
+- **Current link:** the longest matching address among `href` and `matches`, or the item with
+  `current`. The root matches only itself. Addresses in the hash work.
+- **Phone:** 44px rows, and always unfolded.
+- **Classes:** `pg-sidebar` and `pg-sidebar-*`, `pg-brand*`, `pg-nav*`.
+- **Not a component of its own:** it needs the shell's state, so `AppShell` takes its props. The width is
+  200px in every app.
+
+### SidebarSlot (built)
+
+- `sidebarTop` does not scroll, `sidebarBody` scrolls with or instead of the links, `sidebarFooter` sits
+  above the version. The function form gets `{ collapsed }`.
+- The library adds no text styles, cuts nothing and hides nothing in a slot.
+- **Phone:** slots are in the menu. In bar mode the app opens the menu with `useAppShell()` or an item
+  with `opensMenu`. What must always be seen goes in `phoneStatus`, which the strip shows.
+
+### NavBadge (built)
+
+- A count hides at 0. Text such as "100+" shows as it is. A dot always shows, also on the current link.
+- It is hidden from screen readers. The link reads its `label` after its own name.
+- **Classes:** `pg-nav-badge`, `pg-nav-dot`, `pg-nav-dot-text`, `pg-nav-dot-mark`.
+
+### PhoneNav (built)
+
+- Drawn by `AppShell`. An item with `opensMenu` is a button, lit while no other item is current.
+- `Page` has `hidePhoneBar` for one page that needs the whole screen.
+- **Classes:** `pg-phone-bar`, `pg-phone-bar-item`, `-icon`, `-label`, `-badge`.
+
+### PageHeader
+
+`Page` and `PageStrip` are built. The title block, `PageHeader`, is not.
+
+- **Page:** strip, then one main heading, tabs, rail and content. With a `headline`, the headline is the
+  h1. Without one, `PageHeader` is. It sets the window's title.
+- **Strip:** crumbs or the page's name, then `stripEnd`, the updated time and Refresh. Refresh stays
+  focused while busy, and a rejected promise is announced. It sticks under the banner.
+- **PageHeader states:** title only; count; status; one line of facts; one to many actions; actions that
+  are busy or blocked; `end` content; a title that wraps anywhere.
+- **Actions:** on a desktop up to three are buttons and the rest are in a menu. `danger` ones always go
+  to the menu when it exists, last. An action with a `disabledReason` shows it under the button, or in
+  the menu row.
+- **Phone:** the `primary` action stays, with up to two marked `keep`. The rest move into the menu. The
+  strip shows the name, or Back.
+- **Keys and focus:** the h1 has `tabIndex={-1}` so `ref` and `RouteFocus` can focus it.
+- **Classes:** `pg-page*`, `pg-strip*`, and `pg-page-header`, `-title`, `-count`, `-meta`, `-actions`.
+- **Settled:** an app with no page-wide refresh leaves `updatedAt` and `onRefresh` out, and the strip has
+  no stamp.
+
+### RightRail (built)
+
+- One element. From 1192px it is a 344px column; below that it sits right after the headline or title.
+  Reading order never changes, and state inside survives.
+- `scroll="self"` keeps it in view with its own scrolling, and goes back to the top for a new `subject`.
+- **Classes:** `pg-rail`, `pg-rail-inside`.
+- **Settled:** a rail is one block. An app whose second block belongs further down in narrow windows
+  puts that block in the page's content instead.
+
+### SkipLink/RouteFocus
+
+`SkipLink` is built, and `AppShell` draws it. `RouteFocus` is not built.
+
+- **SkipLink:** focuses the content by script and leaves the address alone, because it may be a route.
+- **RouteFocus:** when `path` changes, waits up to one second for a visible h1 inside `#pg-main`, focuses
+  it without scrolling, and announces `document.title` in a polite region. If no h1 comes, it focuses
+  the content. It does nothing on first load, while a layer is open, or once the reader has moved focus
+  to something else on the new page.
+- **Classes:** `pg-skip-link`, `pg-sr-only` for the region.
+
+### Breadcrumbs
+
+- **States:** pages, or a file `path` in the code font with slashes; with or without a copy button.
+- A `<nav>` with a list. The last item has `aria-current="page"` and no link. When space runs out, the
+  last item is cut first, with its full text in the tooltip.
+- **Phone:** the strip hides them. Used elsewhere, links are 44px tall.
+- **Classes:** `pg-crumbs`, `pg-crumb`, `pg-crumb-separator`.
+
+### Tabs
+
+- **States:** current, count, badge, dirty, disabled with a reason, stuck.
+- **With addresses:** a `<nav>` of links with `aria-current="page"` and `scroll="keep"`. Tab moves through
+  them. **Without:** `tablist`, `tab` and `tabpanel`, one Tab stop, Left and Right move and choose, Home
+  and End jump, disabled tabs are reached but not chosen.
+- The current tab scrolls into view on change and on resize. A fade shows that there is more.
+- `sticky` puts them under the strip, and `stuckLead` shows only then.
+- **Phone:** one line that scrolls, 44px. `overflow="wrap"` for an app that must show all of them.
+- **Classes:** `pg-tabs`, `pg-tab`, `pg-tab-count`, `pg-tab-panel`, `pg-tabs-lead`.
+- **Settled:** keys such as `[` and `]` belong to the app, through `useShortcuts`.
+
+### SettingsLayout
+
+- **States:** with or without a list of pages; one column (720px at most) or cards in two.
+- The list is a `<nav>` with the current page marked, chosen the way the sidebar does.
+- **Phone:** all pages stay visible, as wrapped links above the content. Never a hidden sideways list.
+- **Classes:** `pg-settings`, `pg-settings-nav`, `pg-settings-link`, `pg-settings-content`.
+
+### SignInScreen
+
+- **States:** form, busy, error, notice, waiting, and a message with no form at all.
+- `onSubmit` runs in a real `<form>` and awaits. What it throws shows as an alert, and focus goes to the
+  first field with its text selected. A `<main>` with the title as h1.
+- **Phone:** the card fills the width, and stays clear of the keyboard.
+- **Classes:** `pg-sign-in`, `pg-sign-in-card`, `-brand`, `-title`, `-body`, `-footer`. These, with
+  `pg-button`, `pg-field*`, `pg-text-field*` and `pg-callout`, are what a static page uses with
+  `static.css`, so they must work without JavaScript and without any inline style.
+- **Settled:** it knows nothing about tokens, names or passwords. The app gives the fields.
+
+### ThemeSwitch (built)
+
+- `button` steps through the choices. `icons` and `labels` are a radio group.
+- **Classes:** `pg-theme-switch`, `pg-theme-switch-choice`, `pg-theme-switch-input`.
+
+## B. Status, sections and content
+
+### Section (built)
+
+- **States:** content; first load; first load failed; refresh failed over old data; stale; not loaded;
+  empty.
+- An error is an alert. Content is never replaced by a failure. A `null`, `false` or empty list is no
+  content.
+- **Phone:** the action wraps under the title.
+- **Classes:** `pg-section` and `pg-section-*`. `data-frame` is on the body.
+- **Settled:** the frame clips with `overflow: clip`, so a sticky table head inside still works. One title
+  style everywhere, instead of a second, smaller one for panels.
+
+### Card
+
+- **States:** plain, raised, busy, a whole-card link.
+- With `href`, the title holds the anchor and covers the card, and controls inside sit above it.
+- It never clips its content, because menus and sticky heads live inside. `min-width: 0`.
+- **Phone:** 12px of space inside. `bleed` drops the side borders and the corners.
+- **Classes:** `pg-card`, `pg-card-head`, `-title`, `-subtitle`, `-end`, `-body`, `-footer`.
+- **Settled:** `Section` has its title outside and handles loading. `Card` has its title inside and does
+  not.
+
+### Headline
+
+- **States:** good, warning, problem, idle, unknown, loading, stale, and an error with Retry.
+- Each state has its own icon and color, and the words say it too. `loading` keeps the height of a title
+  and a detail line. An error keeps the last title and marks it stale. With no last title, the state is
+  `unknown`.
+- Parts are separated by a dot that never starts a line. A part with `onToggle` is a button with
+  `aria-pressed`, inside the heading.
+- **Phone:** a tinted card in the state's color, 18px title, the action under the text. Good and idle
+  have no tint.
+- **Classes:** `pg-headline`, `-icon`, `-title`, `-part`, `-detail`, `-eyebrow`, `-action`.
+
+### NeedsYouList
+
+- **States:** items, empty, first load, failed, stale; per item idle, running, done, failed.
+- A section with a count colored by the worst severity. `blocking` gets a primary button, the rest a
+  secondary one. The app sorts. The list never does.
+- A run's result stays for ten minutes after its item has gone, and takes the focus the button had. It
+  is announced politely. A failure shows under its item, with the button ready again.
+- **Phone:** title, tag, age and the short label. The detail is behind the first row's toggle for all but
+  the first item.
+- **Classes:** `pg-needs`, `pg-needs-item`, `-icon`, `-title`, `-detail`, `-action`, `-result`.
+- **Settled:** results live in `useNeedsYouRuns()` above the list, because a fix removes its own item.
+  Pinning an item to other content on the page is not offered yet.
+
+### StatusLabel
+
+- **States:** five tones in four looks. `auto` is quiet for `ok` and `neutral`, and a pill for the rest.
+- Never wraps unless asked. Digits are even. Case is kept as given. It has no live region. The app adds
+  one where a change must be heard.
+- **Classes:** `pg-status`, `pg-status-dot`, `pg-status-text`. `data-tone`, `data-look`.
+- **Settled:** the approved table uses `look="dot"`, where every row has a status. Everywhere else `auto`
+  keeps pills for problems.
+
+### StatusDot
+
+- **States:** solid, ring, halo, pulse, two sizes.
+- With `label` it is an `img` with that name. Without, it is hidden. `pulse` stops with reduced motion.
+- `color` is set through a custom property, so a chain or a brand keeps its own color.
+- **Classes:** `pg-dot`.
+
+### SeverityTag
+
+- Nine severities on four tones, in `SEVERITY_TONE`. Words come from labels.
+- **Classes:** `pg-severity`.
+- **Settled:** a whole sentence with an icon is a `Callout` with `look="line"`, not a long tag. An accent
+  line on an alert's row comes from the row.
+
+### Badge
+
+- **States:** neutral, toned, colored, outline, mono; link; toggle.
+- A toggle is a button with `aria-pressed`. A link and a toggle answer to 44px, and are drawn at 18px.
+- **Classes:** `pg-badge`.
+
+### Callout
+
+- **States:** five tones, `block` and `line`, solid, with an action, dismissible.
+- `announce="now"` is `role="alert"`, `soon` is `role="status"`, `off` has no role. Drawing it again with
+  the same text must not announce it again. It can take focus from script.
+- Never cuts text. Unbroken codes wrap.
+- **Phone:** the action goes under the text.
+- **Classes:** `pg-callout`, `-icon`, `-title`, `-body`, `-action`.
+
+### EmptyState
+
+- **States:** nothing yet, no match, not loaded; `line`, `panel`, `page`.
+- `page` makes the title an h1. `no-match` is announced politely when it appears.
+- **Classes:** `pg-empty`, `-icon`, `-title`, `-body`, `-action`.
+
+### ErrorState
+
+- **States:** with Retry, retrying, without; `line`, `panel`, `page`; a note instead of Retry.
+- `role="alert"`. The message wraps and is never cut. Retry only when it can help, which the app decides.
+- `ErrorBoundary` shows a page-sized one, with Retry as reset. It resets when `resetKey` changes.
+- **Classes:** `pg-error`, `-title`, `-message`, `-note`, `-action`.
+
+### Skeleton (built)
+
+- Invisible for 150ms, then still or pulsing. Always hidden from screen readers.
+- **Classes:** `pg-skeleton`, `pg-skeleton-lines`.
+
+### Spinner (built)
+
+- With a label it is a `status`. Without, decoration. Slower with reduced motion, never stopped.
+- **Classes:** `pg-spinner`, `pg-spinner-box`, `pg-spinner-label`. The `pg-spin` animation is shared.
+
+### StatTiles
+
+- **States:** value, unit, delta, tone, note, chart, loading, unknown; a link tile.
+- A `<dl>` with each tile a `<div>`. The label comes first. An unknown value is a dash, never 0. While
+  loading, the real label stays.
+- Columns follow the container: all, then half, then two. A chart leaves under 480px.
+- **Classes:** `pg-stats`, `pg-stat`, `-label`, `-value`, `-unit`, `-delta`, `-note`, `-chart`.
+- **Settled:** both the joined tiles and a frameless `inline` form, because one app's rules forbid boxes.
+
+### KeyValue
+
+- **States:** rows, grid, ends; mono, tone, note, action, strong, wide; no value.
+- A real `<dl>`. In `rows` the label column fits the longest label, from 76 to 160px. Values wrap
+  anywhere. Null, undefined and "" show a dash. 0 and false do not.
+- **Phone:** `rows` puts the label above the value under 420px of container. `ends` stays on one line.
+- **Classes:** `pg-kv`, `pg-kv-row`, `-label`, `-value`, `-note`, `-action`.
+- **Settled:** for facts only. Lists that a person signs stay in the app.
+
+### MetaRow
+
+- A dot between items that never starts or ends a line. Children stay as they are.
+- **Classes:** `pg-meta`, `pg-meta-item`.
+
+### Timeline
+
+- **States:** ages, times or both; day headings with counts; detail, end, more, link, muted, selected.
+- An `<ol>` whose time column is as wide as the longest time. New items at the top move no focus and are
+  not announced.
+- **Phone:** the end goes under the title. A row with `href` is one target.
+- **Classes:** `pg-timeline`, `pg-timeline-day`, `-item`, `-time`, `-mark`, `-title`, `-detail`, `-end`.
+
+### ListRow
+
+- **States:** plain, link, expandable, selected, muted, fresh.
+- A `<ul>`. With `href`, the title holds the anchor and covers the row, and actions sit above it. With
+  `more`, the title is a button with `aria-expanded`, and actions stay outside it.
+- **Phone:** detail and tags wrap under the title, `end` stays beside it, rows are at least 44px.
+- **Classes:** `pg-list`, `pg-row`, `-start`, `-title`, `-detail`, `-end`, `-actions`, `-more`, `-below`.
+- **Settled:** a row that is both a link and expandable is not offered. Rows with columns are a table.
+
+### CodeText
+
+- **States:** plain, chip, muted; wrap, nowrap, middle; a block with a title and a copy button.
+- No ligatures. `middle` cuts only when it does not fit, measures again on resize and once fonts load,
+  and keeps the full text for screen readers, copying and the tooltip.
+- `CodeBlock` keeps spaces, scrolls past `maxHeight`, takes focus when it scrolls, and applies `redact`
+  before showing or copying. `CodeSpans` reads backticks and nothing else.
+- **Classes:** `pg-code`, `pg-code-block`, `-head`, `-body`.
+
+### Collapsible
+
+- **States:** row, text; open, closed; with actions.
+- A button with `aria-expanded` and `aria-controls`. Actions are beside it, never inside. Closed content
+  is not in the page unless `keepMounted`, which hides it with `hidden`.
+- `LineClamp` shows its button only when text is hidden, and measures again on resize.
+- **Classes:** `pg-collapsible`, `-head`, `-toggle`, `-body`, `pg-clamp`.
+- **Settled:** remembering what is open belongs to the app, through `open` and `onOpenChange`.
+
+### Progress/Meter
+
+- **Progress:** `progressbar`, with a moving bar when nobody knows how far.
+- **Meter:** `role="meter"` with a name and the value in words. Unknown draws an empty track and says so.
+  The order of `thresholds` tells which end is bad. Parts have a legend in text and are not told apart by
+  color alone. A full bar is never green by itself.
+- **Classes:** `pg-progress`, `pg-meter`, `-head`, `-track`, `-fill`, `-part`, `-marker`, `-note`.
+
+## C. Tables, filters, search and pages
+
+### DataTable
+
+- **Markup:** a real `<table>` with a caption, `<colgroup>` and `<th scope>`. The first column is the row
+  header. Roles are written out, because cards change `display`. Each row is in the page once, keyed by
+  `rowKey`, in every layout. Nothing remounts when the layout, the sort or the data changes.
+- **States:** rows, groups, first load, failed, failed over old rows, stale, nothing yet, no match; per
+  row selected, muted, fresh, edited, removed with Undo, a line below.
+- **Sort:** the header is a button, or a link with `sortHref`. The first click uses the column's
+  direction, the next turns it around. `aria-sort` is on the header. Blanks are last both ways, and equal
+  rows keep their order. The app holds the sort. Groups stay in order, and rows sort inside them.
+- **Row links:** the first cell holds the anchor and covers the row. Links and buttons in other cells sit
+  above it. Do not wrap a row in a click handler.
+- **Narrow:** columns of priority 4, 3 and 2 leave under 960, 760 and 600px of the table's own width.
+  Under `cardsBelow` each row is a card: `card.line` and `card.side` place the cells, all columns are
+  back, and a sort menu stands above the rows. All of it is container queries, with no measuring.
+- **Sideways:** `cardsBelow={false}` scrolls, with an edge that shows there is more and a focusable
+  region.
+- **Sizes:** 36 or 28px rows, 30px group lines. Rows grow for cells that wrap. On touch, rows are 44px.
+- **Keys and focus:** Tab goes through controls in reading order. Focus and selected text survive a
+  refresh. After Undo, focus goes to the row's link or first control.
+- **Classes:** `pg-table`, `pg-table-box`, `-head`, `-sort`, `-group`, `-row`, `-cell`, `-link`, `-below`,
+  `-sort-menu`, `-state`. `data-kind`, `data-priority`, `data-line`, `data-side`.
+- **Settled:** no virtual rows, because the browser's find must reach every one. No copy of a row for
+  phones. Selection, totals, sub-groups and a layer over the rows come with the app that needs them. The
+  names `selection` and `totals` are kept for that.
+- **Text in cells:** one line, cut with an ellipsis, except `code`, `actions` and `wrap`. The full text
+  goes in the tooltip only for plain strings, and a card always shows all of it.
+
+### FilterBar
+
+- **States:** search, filters, an active count with Clear, a result count, a main action.
+- `role="search"` with a name. The result is a polite status that is not repeated while typing.
+- **Phone:** the action first, then the search on its own line, then filters in two columns.
+- **Classes:** `pg-filters`, `-search`, `-controls`, `-result`, `-action`.
+- **Settled:** sorting belongs to the table.
+
+### SearchField
+
+- **States:** empty with the key hint, with text and a clear button, busy.
+- `type="search"`, one clear button. Escape clears, a second Escape leaves. Enter sends a waiting value
+  and calls `onEnter`. Ignores keys while a character is being composed. A value the app sets shows at
+  once and cancels a waiting one.
+- The shortcut works through `useShortcuts`, so it is listed and stays quiet in fields and under dialogs.
+- **Phone:** full width, 16px text, no hint.
+- **Classes:** `pg-search`, `-icon`, `-input`, `-hint`, `-clear`.
+
+### Pagination/LoadMore
+
+- **Pagination:** a `<nav>`. A side with nothing is a blocked button in its place. No total needed.
+- **LoadMore:** idle, busy, failed with Retry, ended. `auto` also loads in view, stops on an error, and
+  keeps the button. Focus stays on the button while rows arrive above it, and goes to the end text when
+  there is no more.
+- **Classes:** `pg-pages`, `pg-pages-range`, `pg-more`, `-note`, `-end`, `-error`.
+
+## D. Buttons, menus, dialogs, toasts and forms
+
+### Button (built)
+
+- **States:** six variants, two sizes, busy, disabled, blocked with a reason, pressed, block.
+- Defaults to `secondary`, so each main action is chosen on purpose, and to `type="button"`.
+- Busy and blocked ignore clicks and submits and keep focus. A held Enter key acts once. The label wraps
+  and is never cut. The click event reaches the app unchanged.
+- **Phone:** at least 44px tall.
+- **Classes:** `pg-button`, `pg-button-label`, `pg-button-group`, `pg-button-reason`. `data-variant`,
+  `data-size`.
+- **Settled:** no larger size, no dashed variant, no success state.
+
+### IconButton (built)
+
+- Named by `label`, which is also the tooltip. `spin` turns its own icon while busy, for Refresh.
+- Drawn at 28 or 32px with a 44px area on touch. With `href` it is a link.
+- **Classes:** `pg-icon-button`, `-icon`, `-badge`, with `pg-button`.
+
+### LinkButton (built)
+
+- An anchor in the looks of `Button`. `external` adds an icon and says that a new tab opens. Blocked, it
+  becomes a button in the same place.
+- **Classes:** those of `Button`.
+
+### Menu
+
+- **States:** closed, open; actions, links, downloads, choices, headings, notes; danger, busy, blocked.
+- Base UI Menu. Arrows, Home, End, typing ahead, Escape. Blocked items take focus and show their reason
+  under the label. Focus returns to the trigger before an action runs, so an action can open a dialog.
+  A link item is a real anchor.
+- **Phone:** a sheet from the bottom with 48px rows and a scrim.
+- **Classes:** `pg-menu`, `pg-menu-item`, `-label`, `-reason`, `-heading`, `-separator`, `-note`.
+
+### Dialog
+
+- **States:** open, busy, scrolling, with status; four sizes.
+- Base UI Dialog, always controlled. Escape, the close button and, if allowed, an outside press call
+  `onClose` with the reason, and nothing closes until `open` is false. A press on a toast is not outside.
+  `busy` blocks all three.
+- Focus starts on the dialog, or on `initialFocus`, never on a footer button. It returns to what had it,
+  and falls back to the content when that has gone.
+- Header, status and footer stay while the body scrolls, at 85dvh at most.
+- **Phone:** a sheet from the bottom, full width, buttons stacked with the main one on top.
+- **Classes:** `pg-dialog`, `-backdrop`, `-head`, `-title`, `-description`, `-body`, `-status`, `-footer`.
+- **Settled:** long forms belong on a page. The library never wraps one in a dialog by itself.
+
+### ConfirmDialog
+
+- **States:** normal, danger, busy, failed, tell only, type to confirm; facts, changes, a warning.
+- Base UI AlertDialog. Focus starts on Cancel. Escape and an outside press cancel, except while busy.
+  With `onConfirm` it stays open and busy, shows what was thrown, and allows another try.
+- `confirm()` works outside React and resolves once. A second call cancels the first. The text stays
+  while it closes. `cancelConfirm()` is for a forced sign-out.
+- **Classes:** those of `Dialog`, with `pg-confirm`.
+- **Settled:** it never replaces a control whose words carry the amount or the risk, such as placing an
+  order or signing.
+
+### Toast
+
+- **States:** four tones, detail, one action, up to `max` at once.
+- `ok` and `info` leave after 4 seconds, or 8 with an action. `warning` and `danger` stay. Time stops
+  under the pointer, with focus inside, and in a hidden tab. When there are too many, quiet ones leave
+  first. A problem waits and comes back, and is never dropped.
+- `danger` is an alert, the rest a status. F6 moves to the toasts. After one closes, focus goes to the
+  next, then back to where it was.
+- Text passes through `useText()` when drawn, so hiding addresses changes toasts already open.
+- Above dialogs, and usable while one is open. Publishes `--pg-toast-height` for pages that need it.
+- **Phone:** under the strip.
+- **Classes:** `pg-toasts`, `pg-toast`, `-title`, `-detail`, `-action`, `-close`.
+- **Settled:** a store of the library's own, because Base UI's limit makes the oldest inert, errors
+  included.
+
+### FormField
+
+- **States:** hint, error, warning, optional, required, tag, action; a hidden label; a reserved line.
+- Wires `id`, `aria-describedby`, `aria-invalid` and `aria-required` through context for the library's
+  controls and through a function for others. `aria-describedby` names only what is drawn. An error
+  replaces the hint. It is not an alert: the app moves focus with `focusFirstInvalid`.
+- `FieldGroup` is a real `<fieldset>` and never sets `disabled` on it, which would drop focus.
+- **Phone:** fields in a row stack.
+- **Classes:** `pg-field`, `-label`, `-tag`, `-action`, `-hint`, `-error`, `-warning`, `pg-fieldset`,
+  `-legend`.
+
+### TextField
+
+- **States:** empty, filled, invalid, locked, disabled, code, password with Show.
+- One native `<input>`. All its attributes pass through, and the ref is the input. It never trims,
+  recases or corrects. It keeps nothing and writes no value into an attribute beyond the input's own.
+- **Phone:** 16px text, 44px tall.
+- **Classes:** `pg-text-field`, `-input`, `-prefix`, `-suffix`, `-reveal`.
+
+### NumberField
+
+- **States:** empty, valid, unreadable, not whole, out of range, locked.
+- `type="text"` with `inputmode`. The text stays as typed. The number is null unless it is valid. Enter
+  and leaving commit a valid change, Escape returns to `savedValue`. No arrows, no wheel, no separators.
+- A new value from outside does not replace what is being typed.
+- **Classes:** `pg-number-field`, `-unit`, `-reading`, with those of `TextField`.
+- **Settled:** money is this field with a `prefix`, and the app parses with `parseMoney`. Amounts beyond
+  a JavaScript number use `TextField`.
+
+### Select
+
+- **States:** chosen, placeholder, a value that is not listed, blocked options, invalid, disabled.
+- `native="touch"` draws the browser's `<select>` where the pointer is coarse and Base UI's elsewhere.
+  On a server it is the native one. The change keeps focus and value.
+- The trigger shows a label, never the raw value. New options keep the value. The popup opens over
+  dialogs, turns up when there is no room, and is as wide as its longest option.
+- **Classes:** `pg-select`, `-trigger`, `-popup`, `-option`, `-group`.
+
+### Combobox
+
+- **States:** closed, open, filtering, no match, loading, a value that is not listed, create, free text.
+- Base UI Combobox with the library's own match, so typing needs no `Intl`. Arrows, Home, End, Page Up and
+  Page Down, Enter, Escape. Keys are ignored while a character is being composed. "No match" is announced.
+- A popup over clipped tables and dialogs. A `detail` line is never cut.
+- **Phone:** 44px options, the full width.
+- **Classes:** `pg-combobox`, `-trigger`, `-input`, `-popup`, `-option`, `-detail`, `-hint`, `-create`.
+- **Known limit:** Base UI's combobox builds an `Intl.Collator` when drawn, so it cannot be drawn in an
+  engine without `Intl`. It loads there. `tests/unit/engine.test.ts` leaves only this part out.
+
+### Switch
+
+- **States:** on, off, busy, failed, locked.
+- A `<button role="switch">`. Space and Enter ask for the change. It moves only when `checked` does.
+  Locked still reads as on or off, with the reason in text.
+- **Phone:** 44px for the whole row, label included.
+- **Classes:** `pg-switch`, `-track`, `-thumb`, `-label`, `-description`, `-error`.
+
+### SegmentedControl
+
+- **States:** chosen, none chosen, counts, icons only, blocked options, invalid, links.
+- A radio group with one Tab stop. Arrows skip blocked options and choose, or only move with
+  `arrows="focus"`. With addresses it is a list of links with `aria-current`.
+- `hideEmpty` never hides the chosen option.
+- **Phone:** full width in equal parts, 44px, labels wrap. `overflow="scroll"` keeps one line.
+- **Classes:** `pg-segments`, `pg-segment`, `-icon`, `-count`.
+
+### SettingRow
+
+- **States:** idle, saving, saved, failed, tagged, with a reset, a fact.
+- Labels its control through the same context as `FormField`. "Saved" is polite and lasts 2.5 seconds.
+- **Phone:** the control goes under the words, at full width for a text field.
+- **Classes:** `pg-setting`, `-label`, `-description`, `-state`, `-control`, `-error`.
+
+### SaveBar
+
+- **States:** closed, open, busy, blocked, failed with Retry; page and inline.
+- Sets `--pg-save-bar-height` on the root while open and clears it after. Its text does not change to
+  "0 changes" as it leaves. The bar is a named region. It takes no focus when it opens.
+- **Phone:** above the phone bar, with 44px buttons.
+- **Classes:** `pg-save-bar`, `-status`, `-error`, `-actions`.
+
+### CopyButton
+
+- **States:** idle, copied, failed with the value shown; icon only or with its label; quiet.
+- Copies exactly `value`. A tick for two seconds and a polite "Copied" each time. When blocked it never
+  says "Copied": it calls `onFailed`, or shows the whole value in a selected field.
+- `quiet` only hides it where there is hover, and never from the keyboard.
+- **Classes:** `pg-copy`, `pg-copy-value`.
+
+### ShortcutSheet
+
+- A `Dialog` with groups of keys and what they do. `Keys` draws Command or Control by platform, read in an
+  effect so a server's page matches.
+- **Classes:** `pg-shortcuts`, `-group`, `-row`, `pg-keys`, `pg-key`.
+
+## E. Hooks, formatting and time
+
+### usePoll
+
+- One read at a time per key. The next starts `every` after the last one ends. A reload during a read
+  queues one more. A newer answer is never replaced by an older one. `invalidate` drops reads that began
+  before it. A failure keeps `data` and sets `error`. `updatedAt` moves only on success, `checkedAt` on
+  every try. A timeout aborts and counts as a failure.
+- Hidden tabs pause and read at once on return. A new `key` keeps the old data until the new arrives, or
+  shows what the cache has. Nothing is set after it unmounts.
+- Writes are the app's own, and never time out here.
+- **Settled:** a push from a server calls `reload`. Paging stays in the app for now.
+
+### useClipboard
+
+- Uses the clipboard API where there is one, and a copy event with a hidden field on plain HTTP and
+  inside dialogs. A promise starts the write inside the click, which Safari needs. Restores focus and
+  selection. Resolves to false when it cannot be sure.
+
+### useMediaQuery (built)
+
+- Right on the first render in a browser. On a server it returns the second argument, or false.
+- The library's own parts choose layouts with CSS instead.
+
+### useTheme (built)
+
+- `choice` is what was picked, `mode` what is on screen. Kept under `storageKey`, followed across tabs,
+  and safe when storage is blocked. Older values such as "white" and "system" still read.
+- `<html>` has `data-theme` with the choice and `data-pg-mode` with the result.
+- `themeScript()` or `theme-init.js` does the same before the first paint. An app that also keeps a
+  cookie or a class uses `onChange`.
+
+### useUnsavedGuard
+
+- Any number may be dirty. `confirmLeave()` asks once for all of them and resolves to true at once when
+  there are none. `allowLeave()` lets exactly the next one pass. Closing the tab asks with the browser's
+  own dialog, only while something is dirty.
+- **Settled:** the router stays in the app. It awaits `confirmLeave()` before each move.
+
+### useShortcuts
+
+- Off in text fields, in editors, while composing, inside `data-pg-keys="own"`, and under a layer,
+  unless a shortcut says otherwise. Single letters ignore keys held with Control, Command or Alt. The
+  second key of a pair must come within 1 second. A handled key is stopped, and a held one acts once
+  unless it is an arrow, `j` or `k`.
+
+### format helpers
+
+- Pure. `now` and settings come in as arguments. `useFormat()` gives them the provider's.
+- Unknown, unreadable and not-a-number values print a dash, never 0.
+- Only `formatDate`, `formatAges`, `formatLocalDay` and `dayKey` may use `Intl`, and `dateText` replaces
+  it. Numbers are grouped without it, with a comma unless the locale is known to differ.
+- Ages: "just now" under 5 seconds, then s, min, h, d, then a date. The future reads "in 40 min".
+- `formatPercent(…, { rounding: "down" })` is for uptime. `formatBytes` counts by 1000 (kB) or 1024 (KB).
+- **Settled:** one byte rule and one percent rule per app. Phone numbers, addresses and token amounts
+  stay in the apps.
+
+### RelativeTime
+
+- A `<time datetime>` with the full date and zone in its tooltip. Past and future. Seconds in the first
+  minute, then once every 30 seconds. After `dateAfter` it is a date.
+- Not a live region.
+- **Classes:** `pg-time`.
+
+### UpdatedAgo
+
+- **States:** fresh, failed (red, and still says how old), nothing loaded, compact, hidden until old.
+- Keeps its widest width, so nothing beside it moves. Never negative. Not a live region. The error is in
+  the text for a screen reader, not only in the tooltip.
+- **Classes:** `pg-updated`.
+
+### Countdown
+
+- **States:** running, warning, danger, over; a verdict from the app.
+- `role="timer"`, named by `label`, silent as it ticks. With `status` the clock decides nothing.
+- **Classes:** `pg-countdown`.
+
+### Link adapter (built)
+
+- `link` on the provider. It gets `href`, `scroll` and every anchor attribute, and must render one `<a>`.
+- Other sites, new tabs and downloads never reach it.
