@@ -168,7 +168,11 @@ export function usePoll<T>(options: PollOptions<T>): Poll<T> {
   useEffect(() => {
     if (given) entry.seed(given.data, given.at, clock.get());
   }, [entry, given?.at]);
-  useEffect(() => entry.join(reader), [entry, reader]);
+  useEffect(() => {
+    if (!(cache instanceof Cache) || cache.adopt(key, entry)) return entry.join(reader);
+    setPlace((now) => placeAt(key, cache, now));
+    return;
+  }, [entry, reader, cache, key]);
 
   const actions = useMemo(
     () => ({ reload: () => entry.reload(), invalidate: () => entry.invalidate() }),

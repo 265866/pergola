@@ -88,7 +88,14 @@ export class PollEntry {
   /** When the read of the data started, or the data was last called out of date. */
   private knownAt = 0;
 
-  constructor(private readonly onRead: (data: unknown, startedAt: number) => void = () => {}) {}
+  private readonly home: Cache | null;
+  private readonly key: string;
+
+  /** Without a `home`, the data is for one part only. */
+  constructor(home: Cache | null = null, key = "") {
+    this.home = home;
+    this.key = key;
+  }
 
   readonly get = (): PollState => this.state;
 
@@ -129,6 +136,7 @@ export class PollEntry {
         if (this.readers.size > 0) return;
         this.seeded = false;
         this.stop();
+        this.home?.trim();
       });
     };
   }
@@ -206,6 +214,12 @@ export class PollEntry {
     this.set(EMPTY);
     if (this.pick()) this.start(waiters);
     else settle(waiters);
+  }
+
+  /** Leaves nothing behind for a part that still holds it. */
+  forget(): void {
+    this.state = EMPTY;
+    this.endedAt = null;
   }
 
   private set(change: Partial<PollState>): void {
@@ -302,7 +316,7 @@ export class PollEntry {
       this.knownAt = Math.max(startedAt, this.knownAt);
       const data = this.state.has ? keep(this.state.data, answer) : answer;
       this.set({ has: true, data, error: null, updatedAt: now, checkedAt: now, running: false });
-      if (!isOlder) this.onRead(data, startedAt);
+      if (!isOlder) this.home?.onRead?.(this.key, data, startedAt);
       settle(run.waiters);
     } else if (reader) {
       this.endedAt = elapsed();
@@ -377,20 +391,45 @@ export class Cache implements PollCache {
   onRead: ((key: string, data: unknown, startedAt: number) => void) | null = null;
   private readonly entries = new Map<string, PollEntry>();
 
+  private trims = false;
+
   /** Oldest use first, so the ones to forget are at the front. */
   entry(key: string): PollEntry {
-    const entry =
-      this.entries.get(key) ??
-      new PollEntry((data, startedAt) => this.onRead?.(key, data, startedAt));
+    const entry = this.entries.get(key) ?? new PollEntry(this, key);
+    this.use(key, entry);
+    return entry;
+  }
+
+  /**
+   * Call it when a part begins to use an entry. It may have been forgotten since it was drawn, and is
+   * then kept again, or it is no longer the one of its key, and the part has to take the other.
+   */
+  adopt(key: string, entry: PollEntry): boolean {
+    const other = this.entries.get(key);
+    if (other && other !== entry) return false;
+    this.use(key, entry);
+    return true;
+  }
+
+  /** Forgets what nobody uses. It waits a moment, because parts that were just drawn use theirs only then. */
+  trim(): void {
+    if (this.trims || this.entries.size <= KEPT) return;
+    this.trims = true;
+    void Promise.resolve().then(() => {
+      this.trims = false;
+      for (const [key, entry] of this.entries) {
+        if (this.entries.size <= KEPT) break;
+        if (!entry.idle) continue;
+        entry.forget();
+        this.entries.delete(key);
+      }
+    });
+  }
+
+  private use(key: string, entry: PollEntry): void {
     this.entries.delete(key);
     this.entries.set(key, entry);
-    if (this.entries.size > KEPT) {
-      for (const [name, one] of this.entries) {
-        if (this.entries.size <= KEPT) break;
-        if (one.idle && one !== entry) this.entries.delete(name);
-      }
-    }
-    return entry;
+    this.trim();
   }
 
   invalidate(key: string | null): void {
