@@ -847,7 +847,8 @@ Shades are worked out on the root, so setting `--pg-page` on an element lower do
 ### RelativeTime (built)
 
 - A `<time datetime>` with the full date and zone in its tooltip. Past and future. Seconds in the first
-  minute. From then on it is drawn again only when its words change, at the next half minute. After `dateAfter`, past or future, it is a date.
+  minute. From then on it is drawn again only when its words change, at the next half minute. After
+  `dateAfter`, past or future, it is a date.
 - Null shows `fallback` alone, without `prefix`. An unreadable moment is a dash, because "never" would be
   a claim.
 - `exact` puts the date or clock time after the age. Beside a date it adds only what the date lacks.

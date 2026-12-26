@@ -48,6 +48,48 @@ describe("text", () => {
 });
 
 describe("the clock", () => {
+  test("sleeps in a hidden tab, also one that opened hidden, and is right at once when it is seen", () => {
+    jest.useFakeTimers();
+    let hidden = true;
+    let now = 0;
+    const read = () => now;
+    const change = (value: boolean) => {
+      hidden = value;
+      act(() => {
+        document.dispatchEvent(new Event("visibilitychange"));
+      });
+    };
+    Object.defineProperty(document, "hidden", { configurable: true, get: () => hidden });
+    try {
+      const view = renderHook((every: number) => useNow(every), {
+        wrapper: ({ children }) => <PergolaProvider now={read}>{children}</PergolaProvider>,
+        initialProps: 30_000,
+      });
+      expect(jest.getTimerCount()).toBe(0);
+      now = 60_000;
+      change(false);
+      expect(view.result.current).toBe(60_000);
+      expect(jest.getTimerCount()).toBe(1);
+      change(true);
+      expect(jest.getTimerCount()).toBe(0);
+      now += 3_600_000;
+      change(false);
+      expect(view.result.current).toBe(now);
+      view.rerender(1000);
+      now += 1000;
+      act(() => {
+        jest.advanceTimersByTime(1000);
+      });
+      expect(view.result.current).toBe(now);
+      view.unmount();
+      change(false);
+      expect(jest.getTimerCount()).toBe(0);
+    } finally {
+      Reflect.deleteProperty(document, "hidden");
+      jest.useRealTimers();
+    }
+  });
+
   test("ticks once for everyone, from the app's own time, and stops when nobody looks", () => {
     jest.useFakeTimers();
     try {

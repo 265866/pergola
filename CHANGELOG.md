@@ -17,6 +17,7 @@ and says so here.
   Section, Skeleton, Spinner, Button, IconButton, LinkButton, Link, `useTheme` and `useMediaQuery`.
 - Format helpers for numbers, sizes, shares, money, lengths of time, ages and dates, with `useFormat()`.
 - RelativeTime, UpdatedAgo and Countdown, which share one clock and set no timer on a server.
+- The clock wakes a page only when a text on it changes, and never in a hidden tab.
 - `useShortcuts()` and `useShortcutList()`.
 - `useClipboard()` and `copyText()`, which also work on plain HTTP and inside dialogs.
 - `useUnsavedGuard()`, `confirmLeave()`, `allowLeave()` and `hasUnsaved()`.
