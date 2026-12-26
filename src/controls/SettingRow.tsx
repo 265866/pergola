@@ -18,6 +18,11 @@ export interface SettingRowProps {
   error?: ReactNode | undefined;
   /** Goes back to the default. Shows a small button. */
   onReset?: (() => void) | undefined;
+  /**
+   * The width of a field in it: 160, 280 or 440px, and never more than 55% of the row. Defaults to 220px. On a
+   * phone a field is as wide as the row.
+   */
+  controlWidth?: "sm" | "md" | "lg" | undefined;
   /** An id for a link to this setting. */
   anchor?: string | undefined;
   /** The control, or a plain value for a fact that cannot change. It is wired to the label. */
@@ -34,6 +39,7 @@ export function SettingRow({
   state = "idle",
   error,
   onReset,
+  controlWidth,
   anchor,
   children,
 }: SettingRowProps): ReactElement {
@@ -128,7 +134,7 @@ export function SettingRow({
           </span>
         ) : null}
       </div>
-      <div className="pg-setting-control" data-fact={isFact || undefined}>
+      <div className="pg-setting-control" data-fact={isFact || undefined} data-width={controlWidth}>
         <FieldContext value={field}>{isFact ? text(children) : children}</FieldContext>
       </div>
     </div>

@@ -1244,3 +1244,17 @@ describe("with a scrollbar that takes room", () => {
     expect(await box(line)).toEqual(before);
   });
 });
+
+test("a field in a setting has the width it is given, and all of it on a phone", async () => {
+  const state = '[data-state="Fields of 160, 280 and 440px"]';
+  const widths = async (width: number) => {
+    const { page } = await open({ part: "SettingRow", width });
+    return page
+      .locator(`${state} .pg-text-field`)
+      .evaluateAll((all) => all.map((field) => field.getBoundingClientRect().width));
+  };
+  expect(await widths(1100)).toEqual([160, 280, 440]);
+  const phone = await widths(390);
+  expect(new Set(phone).size).toBe(1);
+  expect(phone[0]).toBeGreaterThan(300);
+});

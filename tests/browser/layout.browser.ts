@@ -597,3 +597,16 @@ describe.concurrent("a sign-in page that a server writes", () => {
     expect(footer.y - (card.y + card.height)).toBe(16);
   });
 });
+
+test("a menu that is a page's only button on a phone stands beside the title", async () => {
+  const name = "Nothing to keep on a phone, so only a menu";
+  const { page } = await open({ part: "PageHeader", width: 390 });
+  const state = page.locator(`[data-state="${name}"]`);
+  const [title, menu] = await Promise.all([
+    state.getByRole("heading").boundingBox(),
+    state.getByRole("button", { name: "More actions" }).boundingBox(),
+  ]);
+  expect(menu?.y).toBeLessThan((title?.y ?? 0) + 20);
+  expect((menu?.x ?? 0) + (menu?.width ?? 0)).toBeLessThanOrEqual(390);
+  expect((title?.x ?? 0) + (title?.width ?? 0)).toBeLessThanOrEqual(menu?.x ?? 0);
+});

@@ -204,7 +204,8 @@ Shades are worked out on the root, so setting `--pg-page` on an element lower do
   the menu when it exists, last. An action with a `disabledReason` shows it under the button, or in the
   menu row.
 - **Phone:** the `primary` action stays, with up to two marked `keep`. The rest move into the menu. A
-  page's only action stays a button, because a menu of one thing saves no space. A short title shares its
+  page's only action stays a button, because a menu of one thing saves no space. With nothing but the menu left, it
+  stands beside the title's first line. A short title shares its
   line with the buttons. The strip shows the name, or Back.
 - **Count and status** follow the title's last word, outside the heading, so its name is only the title.
 - **Keys and focus:** the h1 has `tabIndex={-1}` and no focus ring, so `ref` and `RouteFocus` can focus
@@ -525,6 +526,10 @@ Shades are worked out on the root, so setting `--pg-page` on an element lower do
   Under `cardsBelow` each row is a card: `card.line` and `card.side` place the cells, all columns are
   back, and a sort menu stands above the rows. Two columns never share a place: the second gets its own
   line. All of it is container queries, with no measuring.
+  `cardColumns="fit"` puts as many cards beside each other as have 300px each. They read from left to right, are as
+  tall as their neighbors, and a group's line, or a row with a line `below`, takes the whole width.
+- **Around a cell:** `before` is an icon in front, and `under` a quieter line below. In the first column both are
+  outside the link, so its name is only what `cell` gives. The link still covers the row.
 - **Sideways:** `cardsBelow={false}` scrolls, with an edge that shows there is more and a region that takes
   focus only while there is. Its header does not stay in view, because the table scrolls by itself.
 - **Sizes:** 36 or 28px rows, 30px group lines. Rows grow for cells that wrap. On touch, rows are 44px.
@@ -778,6 +783,7 @@ Shades are worked out on the root, so setting `--pg-page` on an element lower do
 - Labels its control through the same context as `FormField`. A fact, or a group of buttons, gets plain words
   with the same class, because a `<label>` would belong to nothing. "Saved" is polite and lasts 2.5 seconds.
   An error is an alert, because it comes after the person has moved on.
+- A field is 220px wide, or 160, 280 or 440 with `controlWidth`, and never more than 55% of the row.
 - **Phone:** the control goes under the words, at full width for a text field. A lone `Switch` stays
   beside them.
 - **Classes:** `pg-setting`, `-words`, `-label`, `-tag`, `-description`, `-state`, `-reset`, `-control`,

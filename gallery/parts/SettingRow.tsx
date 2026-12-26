@@ -60,6 +60,22 @@ export default {
       ),
     },
     {
+      name: "Fields of 160, 280 and 440px",
+      Demo: () => (
+        <Section title="Storage">
+          <SettingRow label="Region" controlWidth="sm">
+            <TextField mono value="us-west" onValueChange={() => {}} />
+          </SettingRow>
+          <SettingRow label="Bucket" controlWidth="md">
+            <TextField mono value="example-copies-of-everything" onValueChange={() => {}} />
+          </SettingRow>
+          <SettingRow label="Address" description="Where the copies are kept." controlWidth="lg">
+            <TextField mono value="https://storage.us-west.example.com" onValueChange={() => {}} />
+          </SettingRow>
+        </Section>
+      ),
+    },
+    {
       name: "Other controls, and long text",
       Demo: () => (
         <Section title="Copies">

@@ -5,6 +5,16 @@ and says so here.
 
 ## 0.1.1 - unreleased
 
+### Added
+
+- DataTable: `cardColumns="fit"` puts cards beside each other where they have 300px each.
+- DataTable columns: `before`, an icon in front, and `under`, a quieter second line. Both are outside the row's link.
+- SettingRow: `controlWidth`, for a field that holds more or less than 220px does.
+
+### Changed
+
+- PageHeader on a phone: when every action is in the menu, its button stands beside the title, not on a line of its own.
+
 ### Fixed
 
 - Combobox, Select and Menu answer PageUp and PageDown, by eight items. In a Combobox without a search field, a space
