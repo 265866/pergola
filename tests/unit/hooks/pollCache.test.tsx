@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { act, render } from "@testing-library/react";
-import { Activity, StrictMode } from "react";
+import { Activity } from "react";
 import { createPollCache, type PollCache, usePoll } from "../../../index";
 import { pass, poll, pretend, server, wrapper } from "./pollKit";
 
@@ -114,14 +114,12 @@ test("a part that was hidden during the sign-out returns without its data", asyn
   const cache = createPollCache();
   const { read, last } = server();
   const Kept = ({ hidden }: { hidden: boolean }) => (
-    <StrictMode>
-      <Activity mode={hidden ? "hidden" : "visible"}>
-        <Secret />
-      </Activity>
-    </StrictMode>
+    <Activity mode={hidden ? "hidden" : "visible"}>
+      <Secret />
+    </Activity>
   );
   const Secret = () => <p>{usePoll({ key: "kept", read, every: null, cache }).data}</p>;
-  const page = render(<Kept hidden={false} />, { wrapper });
+  const page = render(<Kept hidden={false} />, { wrapper, reactStrictMode: true });
   await last().answer("secret");
   expect(page.container.textContent).toBe("secret");
   page.rerender(<Kept hidden />);

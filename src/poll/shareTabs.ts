@@ -1,4 +1,4 @@
-import { Cache } from "../hooks/pollEntry";
+import { Cache, elapsed } from "../hooks/pollEntry";
 import type { PollCache } from "../hooks/usePoll";
 
 interface Message {
@@ -23,13 +23,17 @@ export function shareTabs(cache: PollCache, name: string): () => void {
   const channel = new BroadcastChannel(`pergola.poll.${name}`);
   cache.onRead = (key, data, startedAt) => {
     try {
-      channel.postMessage({ key, data, startedAt } satisfies Message);
+      const at = performance.timeOrigin + startedAt;
+      channel.postMessage({ key, data, startedAt: at } satisfies Message);
     } catch {
       // Data that cannot be copied, such as a function. The other tabs read for themselves.
     }
   };
   channel.onmessage = ({ data: message }: MessageEvent<unknown>) => {
-    if (isMessage(message)) cache.receive(message.key, message.data, message.startedAt);
+    if (!isMessage(message)) return;
+    // The clock of a tab stands still while the computer sleeps, so another tab's may be ahead.
+    const startedAt = Math.min(message.startedAt - performance.timeOrigin, elapsed());
+    cache.receive(message.key, message.data, startedAt);
   };
   return () => {
     cache.onRead = null;
