@@ -6,8 +6,11 @@ export type PatchStep =
 
 type Json = Record<string, unknown>;
 
-const toToken = (name: string) => name.replaceAll("~", "~0").replaceAll("/", "~1");
-const toName = (name: string) => name.replaceAll("~1", "/").replaceAll("~0", "~");
+// No `replaceAll`: apps compile this source with the library of ES2020.
+const toToken = (name: string) => name.replace(/~/g, "~0").replace(/\//g, "~1");
+const toName = (name: string) => name.replace(/~1/g, "/").replace(/~0/g, "~");
+// biome-ignore lint/suspicious/noPrototypeBuiltins: `Object.hasOwn` came after ES2020.
+const has = (value: Json, name: string) => Object.prototype.hasOwnProperty.call(value, name);
 const isObject = (value: unknown): value is Json =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
@@ -25,11 +28,11 @@ export function toPatch(before: unknown, after: unknown): PatchStep[] {
       return;
     }
     for (const name of Object.keys(was)) {
-      if (!Object.hasOwn(is, name)) steps.push({ op: "remove", path: `${path}/${toToken(name)}` });
+      if (!has(is, name)) steps.push({ op: "remove", path: `${path}/${toToken(name)}` });
     }
     for (const [name, value] of Object.entries(is)) {
       const at = `${path}/${toToken(name)}`;
-      if (Object.hasOwn(was, name)) visit(was[name], value, at);
+      if (has(was, name)) visit(was[name], value, at);
       else steps.push({ op: "add", path: at, value });
     }
   };
@@ -83,7 +86,7 @@ function follow(data: unknown, step: PatchStep, [name, ...rest]: readonly string
     else copy[index] = step.value;
     return copy;
   }
-  const isThere = isObject(data) && Object.hasOwn(data, name);
+  const isThere = isObject(data) && has(data, name);
   // Writing to `__proto__` would change what the copy is.
   if (!isObject(data) || name === "__proto__" || (!isThere && !(isLast && step.op === "add"))) {
     throw new Error("step");

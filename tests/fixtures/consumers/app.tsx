@@ -1,15 +1,20 @@
 import {
   AppShell,
   Button,
+  createPollCache,
   type LinkProps,
   type NavItem,
   Page,
   PergolaProvider,
   RightRail,
   Section,
+  usePoll,
   useTheme,
 } from "pergola";
 import { formatBytes } from "pergola/format";
+import { drawPage } from "pergola/page";
+import { readChanges, shareTabs, useWatched } from "pergola/poll";
+import { answerPolls } from "pergola/poll-server";
 import { themeScript } from "pergola/theme-script";
 
 /** What an app writes. It is only compiled, under each app's compiler settings. */
@@ -23,6 +28,19 @@ const nav: NavItem[] = [
 ];
 
 export const script = themeScript({ storageKey: "app.theme" });
+
+const cache = createPollCache();
+export const signOut = shareTabs(cache, "robin");
+const read = readChanges<{ size: number }>((request) => fetch("/api/size", request));
+
+export function Size() {
+  const every = useWatched() ? 15_000 : 120_000;
+  const { data } = usePoll({ key: "size", read, every, cache });
+  return <p>{data?.size}</p>;
+}
+
+export const answer = answerPolls({ versions: 2 });
+export const page = () => drawPage({ app: <Size />, title: "Size", css: "", scripts: ["/app.js"] });
 
 export function App({ path, note }: { path: string; note?: string }) {
   const { mode } = useTheme();
