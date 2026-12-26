@@ -1,9 +1,10 @@
-import { type ReactElement, useLayoutEffect, useRef, useState } from "react";
+import { type ReactElement, useRef, useState } from "react";
 import {
   type CopySource,
-  isSameSource,
+  newestCopy,
   type UseClipboard,
   useClipboard,
+  useTurn,
 } from "../hooks/useClipboard";
 import { IconCheck, IconCopy } from "../lib/icons";
 import type { ControlSize } from "../lib/types";
@@ -27,13 +28,34 @@ export interface CopyButtonProps {
   /** Hides it until its row has the pointer or focus. Touch screens always show it. */
   quiet?: boolean | undefined;
   disabledReason?: string | undefined;
-  /** Not called when `value` has become another one by then. The same goes for `onFailed`. */
+  /**
+   * Not called when the button has gone by then, has another `value`, or something else was copied on the page. The
+   * same goes for `onFailed`.
+   */
   onCopied?: (() => void) | undefined;
   /**
    * Copying is blocked. Without this, the button shows the whole value in a selected field, to copy
    * by hand.
    */
   onFailed?: (() => void) | undefined;
+}
+
+/** What it makes is made once, and an error too. Asked again for the same press, it might be another key. */
+function once<Made>(make: () => Made): () => Made {
+  let again: (() => Made) | null = null;
+  return () => {
+    if (!again) {
+      try {
+        const made = make();
+        again = () => made;
+      } catch (error) {
+        again = () => {
+          throw error;
+        };
+      }
+    }
+    return again();
+  };
 }
 
 /** Copies a value and says whether it worked, in place and to a screen reader. */
@@ -60,13 +82,9 @@ export function CopyControl({
   const labels = useLabels();
   const text = useText();
   const [times, setTimes] = useState(0);
-  const [byHand, setByHand] = useState<{ text: string; source: CopySource } | null>(null);
+  const [byHand, setByHand] = useState<{ text: string; turn: number } | null>(null);
   const [open, setOpen] = useState(false);
-  const latest = useRef(value);
-  useLayoutEffect(() => {
-    latest.current = value;
-  });
-  const isStill = (source: CopySource) => isSameSource(source, latest.current);
+  const { turn, now } = useTurn(value);
   const field = useRef<HTMLTextAreaElement>(null);
   const copied = clipboard.state === "copied";
   const name = label ?? labels.copy;
@@ -74,9 +92,13 @@ export function CopyControl({
   const icon = copied ? <IconCheck size={iconSize} /> : <IconCopy size={iconSize} />;
 
   const copy = async () => {
-    const isCopied = await clipboard.copy(value);
-    // A new key may stand here by now. What came of the one before it would be taken for its own.
-    if (!isStill(value)) return;
+    const source = typeof value === "function" ? once(value) : value;
+    const copying = clipboard.copy(source);
+    const number = newestCopy();
+    // Another value may stand here by now, or something else was copied. What came of this one is no longer news.
+    const isOver = () => now.current !== turn || newestCopy() !== number;
+    const isCopied = await copying;
+    if (isOver()) return;
     if (isCopied) {
       setTimes((count) => count + 1);
       onCopied?.();
@@ -87,9 +109,9 @@ export function CopyControl({
       return;
     }
     try {
-      const made = typeof value === "function" ? await value() : value;
-      if (!isStill(value)) return;
-      setByHand({ text: made, source: value });
+      const text = await (typeof source === "function" ? source() : source);
+      if (isOver()) return;
+      setByHand({ text, turn });
       setOpen(true);
     } catch {
       // There is no value to show either. The state "failed" is all there is to say.
@@ -114,7 +136,7 @@ export function CopyControl({
       {byHand === null ? null : (
         <DialogFrame
           size="sm"
-          open={open && isSameSource(byHand.source, value)}
+          open={open && byHand.turn === turn}
           onClose={() => setOpen(false)}
           onClosed={() => setByHand(null)}
           closeOnOutside
