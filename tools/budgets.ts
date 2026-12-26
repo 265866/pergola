@@ -16,14 +16,15 @@ import { type Counts, count } from "./count";
  * - `form`, 950: the same, and a password stays out of the page's HTML.
  * - `overview`, 2,000: the same, and one rule for which answer of a poll may show, also after a write or a sign-out
  *   and across tabs, with `set()` for what a write answered.
- * - `everything`, 2,500: all of these.
+ * - `everything`, 3,600: all of these. A held press ends with any change in its menu, a field gives the app what was
+ *   typed before the script came, and a failed action keeps its item: 540 of them.
  */
 const BYTES = {
   button: { bun: 59_978, vite: 60_953, trimmed: 2_772 },
   frame: { bun: 75_311, vite: 74_332, trimmed: 7_796 },
   overview: { bun: 89_720, vite: 88_252, trimmed: 13_815 },
   form: { bun: 80_931, vite: 79_539, trimmed: 9_395 },
-  everything: { bun: 112_324, vite: 110_294, trimmed: 18_775 },
+  everything: { bun: 113_474, vite: 111_388, trimmed: 18_775 },
 } as const;
 /** `styles.css`, which is the same for every page. */
 const STYLES = { bun: 18_828, vite: 18_036 } as const;

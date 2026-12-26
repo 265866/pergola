@@ -54,6 +54,7 @@ The first release.
 - `drawPage()` in `pergola/page` draws a page ahead, so the frame comes with the first answer of the server.
   It works under `style-src 'self'`, and `strictMarkup()` does the same for markup that an app's own server
   draws.
+- What somebody types or chooses in a drawn page before the script has come reaches the app as it starts.
 - `fonts.css`: small copies of Inter and JetBrains Mono, 30 KB for English instead of 85. Their names change
   with what is in them. Until they come,
   the system's font is drawn with their measures, so hardly any text moves.
