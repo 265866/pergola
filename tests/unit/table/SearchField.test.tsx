@@ -1,7 +1,7 @@
 import { describe, expect, mock, test } from "bun:test";
-import { act, fireEvent, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { useState } from "react";
+import { type KeyboardEvent, useState } from "react";
 import { SearchField, type SearchFieldProps } from "../../../index";
 import { expectFocus, show } from "../../render";
 
@@ -158,13 +158,15 @@ describe("SearchField", () => {
 
 describe("answers that come late and out of order", () => {
   /** An app that gives values back only when the test says so. */
-  function late() {
+  function late(onKeyDown?: (event: KeyboardEvent) => void) {
     const sent = mock((_: string) => {});
     let set: (value: string) => void = () => {};
     function App() {
       const [value, setValue] = useState("");
       set = setValue;
-      return <SearchField label="Search items" value={value} onChange={sent} />;
+      return (
+        <SearchField label="Search items" value={value} onChange={sent} onKeyDown={onKeyDown} />
+      );
     }
     show(<App />);
     return { sent, set: (value: string) => act(() => set(value)) };
@@ -183,8 +185,24 @@ describe("answers that come late and out of order", () => {
     expect(field().value).toBe("abc");
   });
 
-  test("an older text that a key brings back is the app's own choice", async () => {
-    const { set } = late();
+  test("moving the caret changes nothing about that", async () => {
+    for (const key of ["ArrowLeft", "ArrowRight", "Home", "End", "ArrowUp", "Enter"]) {
+      const { sent, set } = late();
+      await userEvent.type(field(), "abc");
+      set("abc");
+      await userEvent.keyboard(`{${key}}`);
+      set("ab");
+      expect([key, field().value]).toEqual([key, "abc"]);
+      await wait(10);
+      expect(sent.mock.calls.at(-1)).toEqual(["abc"]);
+      cleanup();
+    }
+  });
+
+  test("an older text that the app brings back with a key it keeps for itself shows", async () => {
+    const { set } = late((event) => {
+      if (event.key === "ArrowUp") event.preventDefault();
+    });
     await userEvent.type(field(), "abc");
     set("abc");
     await userEvent.keyboard("{ArrowUp}");

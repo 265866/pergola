@@ -3,12 +3,12 @@ import {
   type ReactElement,
   type Ref,
   useEffect,
-  useImperativeHandle,
   useRef,
   useState,
 } from "react";
 import { Spinner } from "../content/Spinner";
 import { IconButton } from "../controls/IconButton";
+import { useBothRefs } from "../controls/refs";
 import { Keys } from "../controls/ShortcutSheet";
 import { useShortcuts } from "../hooks/useShortcuts";
 import { IconSearch, IconX } from "../lib/icons";
@@ -30,7 +30,10 @@ export interface SearchFieldProps {
   settle?: number | undefined;
   /** Enter, such as to open the first match. */
   onEnter?: ((value: string) => void) | undefined;
-  /** Runs before the field's own keys. Prevent the default to keep a key, such as an arrow. */
+  /**
+   * Runs before the field's own keys. Prevent the default to keep a key, such as an arrow that brings an
+   * older search back.
+   */
   onKeyDown?: ((event: KeyboardEvent<HTMLInputElement>) => void) | undefined;
   /** A key that focuses it from anywhere on the page, usually "/". Shown inside while it is empty. */
   shortcut?: string | undefined;
@@ -87,7 +90,7 @@ export function SearchField({
   const labels = useLabels();
   const text = useText();
   const input = useRef<HTMLInputElement>(null);
-  useImperativeHandle(ref, () => input.current as HTMLInputElement, []);
+  const setInput = useBothRefs<HTMLInputElement>(input, ref);
 
   const [kept, setDraft] = useState<Draft>({
     text: null,
@@ -122,17 +125,16 @@ export function SearchField({
     if (settle > 0) setDraft({ ...draft, text: next });
     else send(next);
   };
-  // From here on, an older text is one that the app chose, such as from its history.
-  const forget = () => {
-    if (draft.past.length > 0) setDraft({ ...draft, past: [] });
-  };
   const keyDown = (event: KeyboardEvent<HTMLInputElement>) => {
-    if (/^(?:Arrow|Page|Home|End|Enter|Tab|Escape)/.test(event.key)) forget();
     // While a character is being composed, Enter and Escape belong to that.
     // Safari ends composing before the key that ended it, and marks that key 229.
     if (event.nativeEvent.isComposing || event.keyCode === 229) return;
     onKeyDown?.(event);
-    if (event.defaultPrevented) return;
+    if (event.defaultPrevented) {
+      // The app does something of its own, such as going back to an older text. That is no late answer.
+      setDraft({ ...draft, past: [] });
+      return;
+    }
     if (event.key === "Enter") {
       flush();
       onEnter?.(shown);
@@ -170,7 +172,7 @@ export function SearchField({
         {busy ? <Spinner size={14} /> : <IconSearch size={14} />}
       </span>
       <input
-        ref={input}
+        ref={setInput}
         type="search"
         className="pg-search-input"
         aria-label={text(label)}
