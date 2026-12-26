@@ -1,8 +1,10 @@
+import { availableParallelism } from "node:os";
 import { join } from "node:path";
 
 /**
  * Runs every check at once, prints each one's output when it ends, and fails if any did. Each file of
  * browser tests is a check of its own, because one after another they take longer than all the rest.
+ * A small machine, such as GitHub's, takes a few at a time, or the tests that measure time wait for the rest.
  */
 const ROOT = join(import.meta.dir, "..");
 const CHECKS = [
@@ -18,6 +20,7 @@ const CHECKS = [
   "screenshots",
   "stubs",
 ];
+const CORES = availableParallelism();
 /** Browsers for the tests at one time. More of them only wait for each other. */
 const BROWSERS = 4;
 
@@ -47,23 +50,36 @@ const weight = (file: string) =>
   file.includes("policy") ? Number.POSITIVE_INFINITY : Bun.file(join(ROOT, file)).size;
 tests.sort((a, b) => weight(b) - weight(a));
 
-async function runTests() {
-  const done: Awaited<ReturnType<typeof run>>[] = [];
-  for (let file = tests.shift(); file; file = tests.shift()) {
-    const command = ["test", "--timeout", "30000", `./${file}`];
-    done.push(await run(file, command, { PERGOLA_BROWSER: "1" }));
-  }
+type Job = () => ReturnType<typeof run>;
+const checkJobs = CHECKS.map(
+  (check): Job =>
+    () =>
+      run(check, ["run", ...check.split(" ")]),
+);
+const testJobs = tests.map((file): Job => {
+  const command = ["test", "--timeout", "30000", `./${file}`];
+  return () => run(file, command, { PERGOLA_BROWSER: "1" });
+});
+
+/** Runs the jobs in their order, so many at a time. */
+async function runAll(jobs: Job[], atOnce: number) {
+  const queue = [...jobs];
+  const done: Awaited<ReturnType<Job>>[] = [];
+  const work = async () => {
+    for (let job = queue.shift(); job; job = queue.shift()) done.push(await job());
+  };
+  await Promise.all(Array.from({ length: atOnce }, work));
   return done;
 }
 
 const started = performance.now();
-const together = await Promise.all([
-  ...CHECKS.map((check) => run(check, ["run", ...check.split(" ")])),
-  ...Array.from({ length: BROWSERS }, runTests),
-]);
+const together =
+  CORES < 16
+    ? [await runAll([...checkJobs, ...testJobs], Math.max(1, Math.floor(CORES / 2)))]
+    : await Promise.all([runAll(checkJobs, checkJobs.length), runAll(testJobs, BROWSERS)]);
 // After the rest, because popups wait for real focus and real time, which a crowded machine delays.
 const last = await Promise.all([
-  run("test:popups", ["run", "test:popups", "--jobs", "6"]),
+  run("test:popups", ["run", "test:popups", "--jobs", String(Math.min(6, CORES))]),
   run("check:budgets", ["run", "check:budgets"]),
 ]);
 const results = [...together.flat(), ...last];
