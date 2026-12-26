@@ -3,8 +3,9 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { act, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { useState } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { SignInScreen } from "../../../index";
+import { SignInScreen, TextField } from "../../../index";
 import { expectFocus, show } from "../../render";
 
 const field = <input aria-label="Token" name="token" />;
@@ -17,6 +18,29 @@ describe("signing in", () => {
       "Sign in",
     ]);
     expect(document.title).toBe("Sign in · Lookout");
+  });
+
+  test("what is typed as a password is never in the page's HTML", async () => {
+    function Form() {
+      const [token, setToken] = useState("");
+      return (
+        <SignInScreen
+          brand="Lookout"
+          title="Sign in"
+          onSubmit={async () => {
+            throw new Error("Not this one");
+          }}
+          fields={
+            <TextField aria-label="Token" type="password" value={token} onValueChange={setToken} />
+          }
+        />
+      );
+    }
+    show(<Form />);
+    await userEvent.type(screen.getByLabelText("Token"), "not a secret{Enter}");
+    expect(screen.getByRole("alert").textContent).toBe("Not this one");
+    expect(screen.getByLabelText<HTMLInputElement>("Token").value).toBe("not a secret");
+    expect(document.documentElement.outerHTML).not.toContain("not a secret");
   });
 
   test("names the window as the app says", () => {
