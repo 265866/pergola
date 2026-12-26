@@ -91,7 +91,8 @@ copies of both: 30 KB for English text, and 21 KB more only on a page with accen
 
 Vite needs nothing more. Bun writes fonts into the stylesheet, where a strict policy blocks them, so leave
 them out with `--external '*.woff2'` and copy `node_modules/pergola/fonts` to a `fonts` folder beside the
-built stylesheet.
+built stylesheet. A font that changes in a release gets another name, so a server may let browsers keep the
+files for good.
 
 Until a font has come, the page draws the system's with the same widths and heights, so no line moves.
 

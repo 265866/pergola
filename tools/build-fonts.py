@@ -1,4 +1,4 @@
-"""Writes fonts/*.woff2, the small copies of Inter and JetBrains Mono that fonts.css names.
+"""Writes fonts/*.woff2, the small copies of Inter and JetBrains Mono, and their names in fonts.css.
 
     uv run --with fonttools==4.69.1 --with brotli==1.2.1 python tools/build-fonts.py
 
@@ -12,8 +12,10 @@ With the path of a system font and a weight, it prints how to give that font the
     ... python tools/build-fonts.py inter 400 /usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf
 """
 
+import hashlib
 import io
 import pathlib
+import re
 import sys
 
 from fontTools import subset
@@ -110,7 +112,11 @@ for name, features in (("inter", INTER), ("jetbrains-mono", MONO)):
     source = SOURCE / name / f"files/{name}-latin-wght-normal.woff2"
     for part in ("text", "more"):
         data = cut(source, features, part == "more")
-        (ROOT / f"fonts/{name}-{part}.woff2").write_bytes(data)
-        print(
-            f"{name}-{part}.woff2 {len(data)} B\n  unicode-range: {ranges(source, part == 'more')};"
-        )
+        # A server may keep a file for a year, so a font that changes gets another name.
+        file = f"{name}-{part}-{hashlib.sha256(data).hexdigest()[:8]}.woff2"
+        for old in (ROOT / "fonts").glob(f"{name}-{part}*.woff2"):
+            old.unlink()
+        (ROOT / "fonts" / file).write_bytes(data)
+        styles = ROOT / "fonts.css"
+        styles.write_text(re.sub(rf"{name}-{part}[\w-]*\.woff2", file, styles.read_text()))
+        print(f"{file} {len(data)} B\n  unicode-range: {ranges(source, part == 'more')};")
