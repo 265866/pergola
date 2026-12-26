@@ -3,7 +3,7 @@
 Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a minor version may break things,
 and says so here.
 
-## 0.1.1 - unreleased
+## 0.1.2 - unreleased
 
 ### Added
 
@@ -21,7 +21,6 @@ and says so here.
 ### Changed
 
 - PageHeader on a phone: when every action is in the menu, its button stands beside the title, not on a line of its own.
-
 - `drawPage` writes other scripts into the page than before. Take the hashes that it returns, as LOADING.md says.
 
 ### Fixed
@@ -34,6 +33,13 @@ and says so here.
 - IconButton keeps an app's `title`, and with `href` also its `id`, `data-*`, `aria-*` and handlers.
 - SettingRow and FormField write a `<label>` only around a control that can have one. The words of a fact, or of a
   group of buttons, are a `<span>` with the same class.
+
+## 0.1.1 - 2026-12-26
+
+### Fixed
+
+- `pergola-theme-check` and `checkTheme()` work in Bun 1.3. That version leaves out calls to a function named
+  `declare`, so every color was reported as "not set".
 
 ## 0.1.0 - 2026-12-26
 

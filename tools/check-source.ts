@@ -12,6 +12,9 @@ const imports = new Map<string, string[]>();
 /** The one folder that may ask the browser for the time. */
 const CLOCK = "src/provider/";
 
+/** Bun 1.3 takes a line that starts with this for a TypeScript statement, and leaves out the call. */
+const LOST_CALL = "declare";
+
 const files = new Set(await Array.fromAsync(new Bun.Glob("src/**/*.{ts,tsx}").scan(ROOT)));
 
 /** Whether an import or export brings in anything but types. */
@@ -71,6 +74,11 @@ for (const file of files) {
     }
     if (ts.isPropertyAccessExpression(node) && node.getText() === "Date.now") {
       if (!file.startsWith(CLOCK)) report(node, "take the time from useNow() or a `now` argument");
+    }
+    if (ts.isExpressionStatement(node) && ts.isCallExpression(node.expression)) {
+      const name = node.expression.expression.getText();
+      if (name === LOST_CALL)
+        report(node, "Bun 1.3 leaves out a call to declare(). Give it another name");
     }
     if (ts.isNewExpression(node) && node.expression.getText() === "Date") {
       if (!node.arguments?.length) report(node, "take the time from useNow() or a `now` argument");

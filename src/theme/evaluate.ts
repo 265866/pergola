@@ -84,7 +84,7 @@ export function readDeclarations(css: string): Declaration[] {
     let index = 0;
     let quote = "";
     let round = 0;
-    const declare = (raw: string) => {
+    const keep = (raw: string) => {
       const match = /^(--[\w-]+)\s*:\s*(.*)$/s.exec(raw.trim());
       if (match?.[1]) found.push({ name: match[1], value: (match[2] ?? "").trim(), ...scope });
     };
@@ -97,7 +97,7 @@ export function readDeclarations(css: string): Declaration[] {
       else if (char === "(") round += 1;
       else if (char === ")") round -= 1;
       else if (char === ";" && round === 0) {
-        declare(text.slice(start, index));
+        keep(text.slice(start, index));
         start = index + 1;
       } else if (char === "{") {
         let depth = 1;
@@ -114,7 +114,7 @@ export function readDeclarations(css: string): Declaration[] {
       }
       index += 1;
     }
-    declare(text.slice(start));
+    keep(text.slice(start));
   };
 
   walk(source, { selector: "", media: [], layer: null });

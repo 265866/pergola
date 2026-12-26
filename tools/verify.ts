@@ -57,7 +57,9 @@ const checkJobs = CHECKS.map(
       run(check, ["run", ...check.split(" ")]),
 );
 const testJobs = tests.map((file): Job => {
-  const command = ["test", "--timeout", "30000", `./${file}`];
+  // Bun takes twenty tests of a file at once, each with a page of its own.
+  const pages = String(Math.min(20, CORES));
+  const command = ["test", "--timeout", "30000", "--max-concurrency", pages, `./${file}`];
   return () => run(file, command, { PERGOLA_BROWSER: "1" });
 });
 
