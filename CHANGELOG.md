@@ -1,0 +1,18 @@
+# Changelog
+
+Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a minor version may break things,
+and says so here.
+
+## Unreleased
+
+### Added
+
+- The theme: `--pg-*` tokens for dark and light, six variables an app may set, and shades that follow.
+- `pergola-theme-check`, and `checkTheme()` in `pergola/theme-check`.
+- `PergolaProvider`: link component, text changes, labels, clock, formats, theme and security policy.
+- `isLayerOpen()`, `useIsLayerOpen()` and `useLayer()`, for shortcuts that must wait for a dialog.
+- A script that sets the theme before the first paint, inline or as a file.
+- `static.css` for pages without JavaScript, and `shadcn.css` for shadcn/ui color names.
+- Parts: AppShell with Sidebar, SidebarSlot, NavBadge, PhoneNav and SkipLink, Page, RightRail, ThemeSwitch,
+  Section, Skeleton, Spinner, Button, IconButton, LinkButton, Link, `useTheme` and `useMediaQuery`.
+- The API of the other parts of the first release. They draw a placeholder or throw until they are built.
