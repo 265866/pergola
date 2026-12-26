@@ -30,7 +30,7 @@ interface File {
 /** Always as long, so a tag never changes how many bytes an answer has. */
 const hash = (data: string | Uint8Array) => Bun.hash(data).toString(36).padStart(13, "0");
 
-const page = (name: string, scripts: string[], styles: string[]) => `<!doctype html>
+const page = (name: string, scripts: string[], styles: string[], drawn: string) => `<!doctype html>
 <html lang="en">
   <head>
     <meta charset="utf-8" />
@@ -47,7 +47,7 @@ ${scripts
   .join("\n")}
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">${drawn}</div>
   </body>
 </html>
 `;
@@ -59,7 +59,16 @@ ${scripts
 export async function openSite(
   stage: Stage,
   apps: readonly string[],
-  { bundler = "bun", minify = true }: { bundler?: Bundler; minify?: boolean } = {},
+  {
+    bundler = "bun",
+    minify = true,
+    drawn = {},
+  }: {
+    bundler?: Bundler;
+    minify?: boolean;
+    /** Markup that an app's page already has, by the app's name. */
+    drawn?: Readonly<Record<string, string>>;
+  } = {},
 ): Promise<Site> {
   const files = new Map<string, File>();
   const bundles = new Map<string, Bundle>();
@@ -102,6 +111,7 @@ export async function openSite(
           app,
           [entry, ...scripts.map(({ name }) => name)].map((name) => `/assets/${name}`),
           [`/assets/${app}-${hash(style)}.css`],
+          drawn[app] ?? "",
         ),
         false,
       );

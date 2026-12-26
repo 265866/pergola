@@ -61,7 +61,7 @@ when two apps need it.
 
 Never loosen a check to get past it. If a rule is wrong, change the rule on purpose, in its own commit.
 
-- `check:budgets`: the bytes of five apps, and what a refresh, an hour and an opened menu make a page do.
+- `check:budgets`: the bytes of five apps, and what a start, a refresh, an hour and an opened menu make a page do.
   The limits are in `tools/budgets.ts`. `bun run count` prints the numbers of a checkout. Raise a limit only
   for something worth its cost, and say so in the commit.
 
