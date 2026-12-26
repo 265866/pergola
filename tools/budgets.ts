@@ -10,16 +10,20 @@ import { type Counts, count } from "./count";
 /**
  * Script and styles of a page that is built with Bun and with Vite. A build may be 1% larger.
  *
- * The scripts of `overview` and `everything` grew by about 1,000 and 1,300 bytes before 0.1.0. An open popup
- * now follows a control that moves, hands focus back to one that is there, and leaves the page alone where
- * it scrolls by its body. A poll decides which of several answers is the newest, across tabs too.
+ * What was added before 0.1.0, against the first measure, and why:
+ * - `frame`, 800 bytes with Bun: a popup follows its control and gives focus back to one that is there. One order of
+ *   open layers decides on Escape, focus and covering. A failed refresh ends with newer data.
+ * - `form`, 950: the same, and a password stays out of the page's HTML.
+ * - `overview`, 2,000: the same, and one rule for which answer of a poll may show, also after a write or a sign-out
+ *   and across tabs, with `set()` for what a write answered.
+ * - `everything`, 2,500: all of these.
  */
 const BYTES = {
   button: { bun: 59_978, vite: 60_953, trimmed: 2_772 },
-  frame: { bun: 74_510, vite: 73_549, trimmed: 7_796 },
-  overview: { bun: 88_767, vite: 87_227, trimmed: 13_815 },
-  form: { bun: 79_977, vite: 78_640, trimmed: 9_395 },
-  everything: { bun: 111_169, vite: 108_964, trimmed: 18_775 },
+  frame: { bun: 75_311, vite: 73_549, trimmed: 7_796 },
+  overview: { bun: 89_720, vite: 88_252, trimmed: 13_815 },
+  form: { bun: 80_931, vite: 79_539, trimmed: 9_395 },
+  everything: { bun: 112_324, vite: 110_294, trimmed: 18_775 },
 } as const;
 /** `styles.css`, which is the same for every page. */
 const STYLES = { bun: 18_828, vite: 18_036 } as const;
@@ -29,15 +33,16 @@ const STYLES = { bun: 18_828, vite: 18_036 } as const;
  * a few, so it may be half a percent more.
  */
 const WORK: Record<string, Record<string, number>> = {
-  // 500 rows, read again.
-  "same-500": { rendered: 66, commits: 2, domWrites: 10, styles: 1, layouts: 0, calls: 25_969 },
+  // 500 rows, read again. About 1,000 of the calls are two for each row, which see that nothing about it is hidden
+  // from a comparison, such as a getter.
+  "same-500": { rendered: 66, commits: 2, domWrites: 10, styles: 1, layouts: 0, calls: 26_892 },
   "one-changed-500": {
     rendered: 69,
     commits: 2,
     domWrites: 16,
     styles: 1,
     layouts: 1,
-    calls: 38_538,
+    calls: 39_452,
   },
   // 70 rows and a poll every 30 seconds.
   "hour-hidden": { wakeups: 0, polls: 0, rendered: 0, domWrites: 0 },
