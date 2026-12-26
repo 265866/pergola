@@ -9,8 +9,10 @@ import { useKeptFocus } from "./refs";
 export interface IconButtonProps
   extends Omit<
     ButtonProps,
-    "variant" | "icon" | "iconEnd" | "block" | "busyLabel" | "disabledReason" | "children"
+    "ref" | "variant" | "icon" | "iconEnd" | "block" | "busyLabel" | "disabledReason" | "children"
   > {
+  /** A button, or an anchor with `href` while it is neither busy nor disabled. */
+  ref?: Ref<HTMLAnchorElement | HTMLButtonElement> | undefined;
   /** What it does. The accessible name, and the tooltip. */
   label: string;
   /** 16px for "md" and 14px for "sm" look right. */
@@ -47,7 +49,7 @@ export function IconButton({
   ...rest
 }: IconButtonProps): ReactElement {
   const name = useText()(label);
-  const kept = useKeptFocus<HTMLElement>(ref as Ref<HTMLElement> | undefined);
+  const kept = useKeptFocus(ref);
   const classes = cx("pg-icon-button", className);
   const content = (
     <>

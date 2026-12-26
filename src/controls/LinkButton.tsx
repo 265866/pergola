@@ -8,7 +8,9 @@ import { useText } from "../provider/text";
 import { Button, type ButtonVariant } from "./Button";
 import { useKeptFocus } from "./refs";
 
-export interface LinkButtonProps extends Omit<AdaptedLinkProps, "children"> {
+export interface LinkButtonProps extends Omit<AdaptedLinkProps, "children" | "ref"> {
+  /** An anchor, or a button while it is disabled. */
+  ref?: Ref<HTMLAnchorElement | HTMLButtonElement> | undefined;
   /** The same looks as `Button`. "link" is underlined text. Defaults to "secondary". */
   variant?: ButtonVariant | undefined;
   size?: ControlSize | undefined;
@@ -40,7 +42,7 @@ export function LinkButton({
 }: LinkButtonProps): ReactElement {
   const text = useText();
   const labels = useLabels();
-  const kept = useKeptFocus<HTMLElement>(ref as Ref<HTMLElement> | undefined);
+  const kept = useKeptFocus(ref);
   const end = external ? (
     <IconExternalLink size={13} />
   ) : arrow ? (

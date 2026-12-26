@@ -270,7 +270,7 @@ function Pick(props: ComboboxPickProps): ReactElement {
             role="combobox"
             {...choices.control}
             {...choices.name}
-            ref={setControl as Ref<HTMLInputElement>}
+            ref={setControl}
             className="pg-combobox-input"
             placeholder={text(placeholder)}
             aria-expanded={open}
@@ -295,7 +295,7 @@ function Pick(props: ComboboxPickProps): ReactElement {
         {...choices.control}
         {...choices.name}
         {...press}
-        ref={setControl as Ref<HTMLButtonElement>}
+        ref={setControl}
         type="button"
         className="pg-combobox-trigger"
         role="combobox"
@@ -333,7 +333,7 @@ function Free(props: ComboboxFreeProps): ReactElement {
           role="combobox"
           {...choices.control}
           {...choices.name}
-          ref={setControl as Ref<HTMLInputElement>}
+          ref={setControl}
           className="pg-combobox-input"
           placeholder={text(placeholder)}
           aria-expanded={open}

@@ -2,6 +2,8 @@ import {
   AppShell,
   Button,
   createPollCache,
+  IconButton,
+  LinkButton,
   type LinkProps,
   type NavItem,
   Page,
@@ -26,6 +28,15 @@ function AppLink({ scroll, href, ...rest }: LinkProps) {
 const nav: NavItem[] = [
   { label: "Overview", href: "/" },
   { label: "Alerts", href: "/alerts", badge: { kind: "count", count: 2, label: "2 alerts" } },
+];
+
+/** A ref gets what is drawn, which is another element while the part cannot be used. */
+export const refs = [
+  // @ts-expect-error: a disabled one is a button and has no address.
+  <LinkButton key="1" href="/a" ref={(link) => void link?.href.length} />,
+  // @ts-expect-error: with an address it is an anchor and has no form.
+  <IconButton key="2" href="/a" label="A" icon={null} ref={(box) => void box?.checkValidity()} />,
+  <LinkButton key="3" href="/a" ref={(link) => link?.focus()} />,
 ];
 
 export const script = themeScript({ storageKey: "app.theme" });
