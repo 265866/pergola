@@ -130,7 +130,19 @@ async function press(
 
 type Role = "button" | "combobox" | "switch" | "columnheader";
 
-export async function count(checkout: string): Promise<Counts> {
+/** What pressing something does, besides opening a menu. No budget is about these. */
+const PRESSES = [
+  { name: "select", rows: 70, role: "combobox", label: "Kind" },
+  { name: "dialog", rows: 70, role: "button", label: "New item" },
+  { name: "switch", rows: 70, role: "switch", label: "Paused" },
+  { name: "sort-500", rows: 500, role: "columnheader", label: "Size" },
+] as const;
+const MENU = { name: "menu", rows: 70, role: "button", label: "Item actions" } as const;
+
+export async function count(
+  checkout: string,
+  { presses = true }: { presses?: boolean | undefined } = {},
+): Promise<Counts> {
   const stage = await openStage(checkout);
   // Tracing takes the whole browser, so each scene that is traced has one of its own.
   const inBrowser = async (work: (browser: Browser) => Promise<Counts>) => {
@@ -148,15 +160,9 @@ export async function count(checkout: string): Promise<Counts> {
       inBrowser((browser) => refresh(browser, stage, 500)),
       inBrowser((browser) => hour(browser, stage, true)),
       inBrowser((browser) => hour(browser, stage, false)),
-      ...(
-        [
-          { name: "menu", rows: 70, role: "button", label: "Item actions" },
-          { name: "select", rows: 70, role: "combobox", label: "Kind" },
-          { name: "dialog", rows: 70, role: "button", label: "New item" },
-          { name: "switch", rows: 70, role: "switch", label: "Paused" },
-          { name: "sort-500", rows: 500, role: "columnheader", label: "Size" },
-        ] as const
-      ).map((scene) => inBrowser((browser) => press(browser, stage, scene))),
+      ...[MENU, ...(presses ? PRESSES : [])].map((scene) =>
+        inBrowser((browser) => press(browser, stage, scene)),
+      ),
     ]);
     return Object.assign({}, ...parts);
   } finally {

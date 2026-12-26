@@ -59,9 +59,12 @@ const together = await Promise.all([
   ...CHECKS.map((check) => run(check, ["run", ...check.split(" ")])),
   ...Array.from({ length: BROWSERS }, runTests),
 ]);
-// By itself, because it waits for real focus and real time, which a crowded machine delays.
-const popups = await run("test:popups", ["run", "test:popups", "--jobs", "6"]);
-const results = [...together.flat(), popups];
+// After the rest, because popups wait for real focus and real time, which a crowded machine delays.
+const last = await Promise.all([
+  run("test:popups", ["run", "test:popups", "--jobs", "6"]),
+  run("check:budgets", ["run", "check:budgets"]),
+]);
+const results = [...together.flat(), ...last];
 
 const failed = results.filter(({ passed }) => !passed).map(({ check }) => check);
 const total = ((performance.now() - started) / 1000).toFixed(1);

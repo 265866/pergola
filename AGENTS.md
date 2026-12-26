@@ -19,6 +19,7 @@ for, not which app asked.
 - `bun run screenshots:update <Part>` saves new pictures for the parts named. **Look at them** before
   committing.
 - `bun run static` writes `static.css` and `theme-init.js` again.
+- `bun run count` prints the bytes and the counts that the budgets are about, for this or another checkout.
 - `bun run format` fixes formatting. Use Bun, never npm or yarn.
 
 ## Adding or finishing a part
@@ -52,6 +53,36 @@ when two apps need it.
 - `check:package`: installs from the archive GitHub would make, and builds with Bun and with Vite.
 
 Never loosen a check to get past it. If a rule is wrong, change the rule on purpose, in its own commit.
+
+- `check:budgets`: the bytes of five apps, and what a refresh, an hour and an opened menu make a page do.
+  The limits are in `tools/budgets.ts`. `bun run count` prints the numbers of a checkout. Raise a limit only
+  for something worth its cost, and say so in the commit.
+
+## What keeps it fast
+
+Know these before you change the files named.
+
+- **Clock** (`src/provider/clock.ts`): one timer, for the next moment at which a text changes. A part that
+  shows time gives `useClock` a `next` that is never later than its text's next change, and an `id` with
+  all that `next` uses. A `next` that is late leaves an old text on the page.
+- **Same objects** (`src/lib/keep.ts`): a poll's answer is made of the objects of the last one wherever they
+  read the same. So `===` means "says the same", and nobody may change an answer or a row in place.
+- **Row elements** (`src/table/DataTable.tsx`): a row, its state and `columns` stand for one React element,
+  and React skips an element that it is given again. Whatever a row draws must come from those three or from
+  a hook inside the row. A new field of `TableRowState` goes in `STATE`, and the types say so if it is missing.
+- **Settling** (`src/lib/settleRows.ts`): after a sort of more than 150 rows, those out of view wait for idle
+  time. They have to be back within a second, because find and screen readers miss them.
+- **Popups** (`src/controls/popup.tsx`): the highlight is an attribute that the code sets by hand, so moving
+  through a list draws nothing. `watchPlace` follows a control that moves, with an IntersectionObserver.
+- **`aria-modal`** (`src/controls/overDialog.ts`): it is set by hand and goes while something outside the
+  dialog can be reached. Anything new that is drawn over a dialog calls `reachOverDialogs()`.
+- **Icons** (`src/lib/icons.tsx`): each call to `icon()` has `/* @__PURE__ */`, or Bun keeps icons that
+  nothing draws.
+- **`pergola-css`** (`src/build/css.ts`): it finds class names by reading the source, so write each out whole.
+- **Fonts** (`fonts.css`): another version of Inter or JetBrains Mono needs `tools/build-fonts.py` again, for
+  the files and for the measures of the fonts drawn until they come.
+- **`drawPage`** (`src/build/page.tsx`): it turns `style` attributes into `data-pg-style`. Its script's hash is
+  part of what an app puts in its policy, so a change to it is one an app can see.
 
 ## Style
 

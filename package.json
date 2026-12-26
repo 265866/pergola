@@ -45,6 +45,8 @@
     "check:css": "bun run tools/check-css.ts",
     "check:source": "bun run tools/check-source.ts",
     "check:package": "bun run tools/check-package.ts",
+    "check:budgets": "bun run tools/budgets.ts",
+    "count": "bun run tools/count.ts",
     "static": "bun run tools/build-static.ts",
     "test": "bun test tests/unit",
     "test:browser": "PERGOLA_BROWSER=1 bun test --timeout 30000 ./tests/browser/*.browser.ts",
