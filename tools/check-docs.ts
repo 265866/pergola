@@ -226,6 +226,15 @@ Object.assign(window, { read, stopSharing });
     ),
   );
   await write(
+    "src/files.ts",
+    inFunction(
+      "async function split(html: string)",
+      "",
+      take("ts", "Bun.hash(text)"),
+      "return { page, files };",
+    ),
+  );
+  await write(
     "src/saved.tsx",
     `import { usePoll } from "pergola";
 import { useEffect, useState } from "react";
@@ -245,7 +254,11 @@ export { loadSaved, save, useOverview };
   );
   await write(
     "src/main.tsx",
-    'import { createRoot } from "react-dom/client";\nimport { App } from "./App";\nimport "./app.css";\nconst root = document.getElementById("root");\nif (root) createRoot(root).render(<App />);\n',
+    `import { startTransition } from "react";
+import { createRoot, hydrateRoot } from "react-dom/client";
+import { App } from "./App";
+import "./app.css";
+${take("tsx", "startTransition(")}`,
   );
   await write(
     "index.html",
@@ -275,6 +288,13 @@ export { loadSaved, save, useOverview };
   const ahead = await (await load("src/ahead.tsx")).draw();
   process.chdir(here);
   if (!ahead.html.includes("<style>") || !ahead.hashes.style) throw new Error("No styles inside");
+  process.chdir(app);
+  const apart = await (await load("src/files.ts")).split(ahead.html);
+  process.chdir(here);
+  const short = Object.keys(apart.files);
+  if (short.length === 0 || apart.page.includes("<script>")) {
+    throw new Error("A short script stayed in the page");
+  }
 
   const stored = new Map<string, string>();
   Object.assign(globalThis, {
@@ -351,16 +371,74 @@ export { loadSaved, save, useOverview };
     html(`<!doctype html><link rel="stylesheet" href="/static.css">${take("html", "pg-button")}`),
   );
   answers.set(
+    "/prose",
+    html(
+      `<!doctype html><meta name="viewport" content="width=device-width"><link rel="stylesheet" href="/static.css">${take("html", "pg-prose")}`,
+    ),
+  );
+  answers.set(
     "/preload",
     html(
       `<!doctype html><head>${take("html", 'rel="preload"')}</head><script type="module">window.data = await (await fetch("/api/overview")).json()</script>`,
     ),
   );
+  for (const name of ["react", "app"]) {
+    const text = `(window.ran ??= []).push("${name}")`;
+    answers.set(
+      `/assets/${name}.js`,
+      () => new Response(text, { headers: { "content-type": "text/javascript" } }),
+    );
+  }
+  answers.set("/turns", html(`<!doctype html><head>${take("html", "/assets/react.js")}</head>`));
+  answers.set(
+    "/dates",
+    html(
+      `<!doctype html><script>const { DateTimeFormat } = Intl; Intl.DateTimeFormat = function (...given) { window.made = (window.made ?? 0) + 1; return new DateTimeFormat(...given); }</script>${take("html", "requestIdleCallback")}`,
+    ),
+  );
+  await visit("/turns");
+  equal(await page.evaluate(() => (window as { ran?: string[] }).ran), ["react", "app"], "Turns");
+  await visit("/dates");
+  await page.waitForFunction(() => (window as { made?: number }).made === 1);
+  // Under the strict policy that is meant, with the files that were written, and an app that does not load.
+  answers.delete("/assets/app.js");
+  const refused: string[] = [];
+  page.on("console", (message) => {
+    if (/script-src/.test(message.text())) refused.push(message.text());
+  });
+  for (const name of short) {
+    const text = await Bun.file(join(app, "dist", name)).text();
+    answers.set(name, () => new Response(text, { headers: { "content-type": "text/javascript" } }));
+  }
+  answers.set(
+    "/apart",
+    () =>
+      new Response(apart.page, {
+        headers: { "content-type": "text/html", "content-security-policy": "script-src 'self'" },
+      }),
+  );
+  await visit("/apart");
+  equal(await page.evaluate(() => document.documentElement.dataset.pgMode), "light", "Theme");
+  await page.getByRole("alert").waitFor();
+  equal(refused, [], "Scripts that the policy refused");
+  problems.length = 0;
   await visit("/theme");
   equal(await page.evaluate(() => document.documentElement.dataset.pgMode), "dark", "Mode");
   await visit("/static");
   const button = page.getByRole("button", { name: "Sign in" });
   equal((await button.boundingBox())?.height, 32, "Height of the button");
+  await visit("/prose");
+  const text = await page.getByRole("main").evaluate((main) => {
+    const { left, right } = main.getBoundingClientRect();
+    const [heading, cell] = [main.querySelector("h1"), main.querySelector("tbody th")];
+    if (!heading || !cell) throw new Error("The text is not there");
+    return {
+      isCentered: Math.abs(left - (innerWidth - right)) < 1,
+      heading: getComputedStyle(heading).fontSize,
+      line: getComputedStyle(cell).borderBottomWidth,
+    };
+  });
+  equal(text, { isCentered: true, heading: "26px", line: "1px" }, "Running text");
   asked.length = 0;
   await visit("/preload");
   await page.waitForFunction(() => "data" in window);

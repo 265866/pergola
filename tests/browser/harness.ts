@@ -12,6 +12,8 @@ export interface OpenOptions {
   height?: number;
   mode?: "dark" | "light";
   theme?: string;
+  /** A touch screen. Always so below 768px. */
+  touch?: boolean;
 }
 
 /** Draws letters the same on every machine. A person's browser on Linux rounds them, by the font's hints. */
@@ -29,7 +31,7 @@ export function launch(args = STEADY): Promise<Browser> {
 /** A phone has touch and no hover, as a real one does. */
 export async function openFrame(browser: Browser, base: string, options: OpenOptions) {
   const { part, state, width = 1280, height = 800, mode = "dark", theme = "base" } = options;
-  const phone = width < 768;
+  const phone = options.touch ?? width < 768;
   const context = await browser.newContext({
     viewport: { width, height },
     colorScheme: mode,

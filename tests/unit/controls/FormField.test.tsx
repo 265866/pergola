@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { fireEvent, screen } from "@testing-library/react";
 import {
+  Combobox,
   FieldGroup,
   FormField,
   focusFirstInvalid,
@@ -27,10 +28,31 @@ describe("FormField", () => {
       </FormField>,
     );
     const input = screen.getByRole("textbox", { name: "Name" });
-    expect(descriptionOf(input)).toEqual(["Shown in alerts."]);
+    expect(descriptionOf(input)).toEqual(["optional", "Shown in alerts."]);
     expect(input.getAttribute("aria-required")).toBe("true");
     expect(input.hasAttribute("aria-invalid")).toBe(false);
     expect(screen.getByText("optional")).toBeTruthy();
+  });
+
+  test("a control that may stay empty says so, with an error and in every kind of control too", () => {
+    const pick = {
+      label: "Kind",
+      options: [{ value: "a", label: "A" }],
+      value: null,
+      onChange: () => {},
+    };
+    for (const control of [field, <Select key="s" {...pick} />, <Combobox key="c" {...pick} />]) {
+      const view = show(
+        <FormField label="Name" optional error="Taken.">
+          {control}
+        </FormField>,
+      );
+      const input = screen.getByRole(control === field ? "textbox" : "combobox", { name: "Name" });
+      expect(descriptionOf(input)).toEqual(["optional", "Taken."]);
+      view.rerender(<FormField label="Name">{control}</FormField>);
+      expect(descriptionOf(input)).toEqual([]);
+      view.unmount();
+    }
   });
 
   test("an error takes the hint's place and points only at what is drawn", () => {

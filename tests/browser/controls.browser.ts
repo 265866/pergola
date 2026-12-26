@@ -1244,3 +1244,65 @@ describe("with a scrollbar that takes room", () => {
     expect(await box(line)).toEqual(before);
   });
 });
+
+test("a field in a setting has the width it is given, and all of it on a phone", async () => {
+  const state = '[data-state="Fields of 160, 280 and 440px"]';
+  const widths = async (width: number) => {
+    const { page } = await open({ part: "SettingRow", width });
+    return page
+      .locator(`${state} .pg-text-field`)
+      .evaluateAll((all) => all.map((field) => field.getBoundingClientRect().width));
+  };
+  expect(await widths(1100)).toEqual([160, 280, 440]);
+  const phone = await widths(390);
+  expect(new Set(phone).size).toBe(1);
+  expect(phone[0]).toBeGreaterThan(300);
+});
+
+test("links of a choice stand side by side on a line that scrolls", async () => {
+  for (const width of [390, 1280]) {
+    const { page } = await open({ part: "SegmentedControl", width });
+    for (const name of ["Many links, on one line that scrolls", "Many, on one line that scrolls"]) {
+      const tight = await page
+        .locator(`[data-state="${name}"] .pg-segment`)
+        .evaluateAll((all) =>
+          all.filter((one) => one.scrollWidth > one.clientWidth).map((one) => one.textContent),
+        );
+      expect({ width, name, tight }).toEqual({ width, name, tight: [] });
+    }
+  }
+});
+
+test("a choice at the end of a section's line breaks no word on a phone", async () => {
+  const { page } = await open({ part: "SegmentedControl", width: 390 });
+  const labels = page.locator(`[data-state="At the end of a section's line"] .pg-segment-label`);
+  const heights = await labels.evaluateAll((all) =>
+    all.map((one) => one.getClientRects().length * one.getBoundingClientRect().height),
+  );
+  expect(Math.max(...heights)).toBeLessThan(24);
+});
+
+test("the fade beside a line of choices is right in the first frame of a new width", async () => {
+  const { page } = await open({ part: "SegmentedControl", width: 390 });
+  const wrong = await page.evaluate(async () => {
+    const found: string[] = [];
+    const frame = () => new Promise(requestAnimationFrame);
+    for (const line of document.querySelectorAll('.pg-segments[data-overflow="scroll"]')) {
+      for (const width of ["44px", "", "80px", ""]) {
+        if (line.parentElement) line.parentElement.style.width = width;
+        // The first of these is before the browser has laid out the new width, and the second after it has drawn it.
+        await frame();
+        await frame();
+        const says = line.getAttribute("data-more") ?? "none";
+        const isMoved = line.scrollLeft > 1;
+        if (["both", "start"].includes(says) !== isMoved) {
+          found.push(`${says} at ${line.scrollLeft} of ${width || "all"}`);
+        }
+        await frame();
+        await frame();
+      }
+    }
+    return found;
+  });
+  expect(wrong).toEqual([]);
+});

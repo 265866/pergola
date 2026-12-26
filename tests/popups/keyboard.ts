@@ -429,3 +429,94 @@ test(
     else equal(log.at(-1), "select 5", "Collapsed type-ahead");
   },
 );
+for (const how of ["button", "input", "select", "menu"] as const) {
+  test(
+    `${how}-page-keys`,
+    how === "select" ? "select" : how === "menu" ? "menu" : "combo",
+    2,
+    `Open twenty items in ${how} → PageDown twice and once more → PageUp → Enter`,
+    async ({ page, key, role, results, settle }) => {
+      const control = how === "menu" ? role("button", "Actions") : role("combobox", "Fruit");
+      await control.focus();
+      await key("ArrowDown");
+      await settle();
+      const now = () =>
+        page.evaluate(() => {
+          const { activeElement: e } = document;
+          const id = e?.getAttribute("aria-activedescendant");
+          return (id ? document.getElementById(id) : e)?.textContent?.trim();
+        });
+      await key("Home");
+      if (how === "input" || how === "button") await key("ArrowDown", "ArrowUp");
+      equal(await now(), "Fruit 0", "Start");
+      const seen = [];
+      for (const k of ["PageDown", "PageDown", "PageDown", "PageUp"]) {
+        await key(k);
+        seen.push(await now());
+      }
+      equal(seen, ["Fruit 8", "Fruit 16", "Fruit 19", "Fruit 11"], "Page keys");
+      await key("Enter");
+      equal(await results(), ["Fruit 11"], "Choice");
+    },
+    { query: `scene=long-${how}` },
+  );
+}
+test(
+  "combo-read-only-space",
+  "combo",
+  2,
+  "Open a short list without a search field → End → Space",
+  async ({ key, role, list, results, gone }) => {
+    await role("combobox", "Fruit").focus();
+    await key("Enter");
+    await list.waitFor();
+    await key("End", "Space");
+    await gone(list);
+    equal(await results(), ["Three"], "Choice");
+    await key("Space");
+    await list.waitFor();
+    await key("Home", "Space");
+    await gone(list);
+    equal(await results(), ["Three", "One"], "Second choice");
+  },
+  { query: "scene=short-list" },
+);
+test(
+  "combo-search-space",
+  "combo",
+  2,
+  "Open a list with a search field → type a space in it",
+  async ({ key, role, list, results, settle }) => {
+    await role("combobox", "Fruit").focus();
+    await key("Enter");
+    await list.waitFor();
+    await key("ArrowDown", "Space");
+    await settle();
+    check(await list.isVisible(), "The space closed the list");
+    equal(await results(), [], "Choice");
+  },
+  { query: "scene=long-button" },
+);
+test(
+  "escape-with-shift",
+  "layer",
+  2,
+  "Open Editor → Shift+Escape, Control+Escape, Alt+Escape → Escape",
+  async ({ open, page, dialog, gone, settle, results }) => {
+    await open("dialog");
+    // Not pressed: a system may keep some of these for itself.
+    for (const name of ["shiftKey", "ctrlKey", "altKey", "metaKey"]) {
+      const isLeft = await page.evaluate((modifier) => {
+        const event = { key: "Escape", bubbles: true, cancelable: true, [modifier]: true };
+        return document.activeElement?.dispatchEvent(new KeyboardEvent("keydown", event));
+      }, name);
+      check(isLeft, `The dialog took Escape with ${name}`);
+    }
+    await settle();
+    check(await dialog.isVisible(), "The dialog closed");
+    await page.keyboard.press("Escape");
+    await gone(dialog);
+    equal(await results(), ["escape"], "Reasons");
+  },
+  { query: "part=dialog" },
+);

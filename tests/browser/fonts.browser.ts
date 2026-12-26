@@ -1,5 +1,7 @@
 import { describe, expect, test } from "bun:test";
+import { join } from "node:path";
 import type { Page } from "playwright-core";
+import { staticCss } from "../../tools/build-static";
 import { galleryPages } from "./harness";
 
 const open = galleryPages();
@@ -52,4 +54,27 @@ describe("until the fonts have come", () => {
       });
     }
   }
+});
+
+test("a callout and an error in plain English need no font for other letters", async () => {
+  const { page } = await open({ part: "Callout" });
+  const html = await page
+    .locator(".pg-callout")
+    .first()
+    .evaluate((one) => one.outerHTML);
+  const root = join(import.meta.dir, "../..");
+  const [css, fonts] = [await staticCss(), await Bun.file(join(root, "fonts.css")).text()];
+  const asked: string[] = [];
+  await page.route("http://localhost/**", (route) => {
+    const { pathname } = new URL(route.request().url());
+    if (pathname.endsWith(".woff2")) {
+      asked.push(pathname.replace(/-\w+\.woff2$/, ""));
+      return route.fulfill({ path: join(root, pathname) });
+    }
+    const body = `<!doctype html><meta charset="utf-8"><style>${css}${fonts}</style>${html}`;
+    return route.fulfill({ contentType: "text/html", body });
+  });
+  await page.goto("http://localhost/");
+  await page.evaluate(() => document.fonts.ready);
+  expect(asked).toEqual(["/fonts/inter-text"]);
 });

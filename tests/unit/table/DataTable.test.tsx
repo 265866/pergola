@@ -56,11 +56,82 @@ describe("DataTable", () => {
     ]);
   });
 
+  test("what is before and under a cell is not in the row's link, nor drawn when empty", () => {
+    const [first, ...rest] = columns as [TableColumn<Item>, ...TableColumn<Item>[]];
+    const noted: TableColumn<Item> = {
+      ...first,
+      before: ({ size }) => (size === null ? null : <i>kind</i>),
+      under: ({ size }) => (size === 9 ? "Taken down" : null),
+    };
+    const rowState = ({ id }: Item) => ({ href: `/${id}` });
+    show(table({ columns: [noted, ...rest], rowState }));
+    const links = screen.getAllByRole("link");
+    expect(links.map((link) => link.textContent)).toEqual(["beta", "alpha", "gamma"]);
+    expect(names()).toEqual(["kindbeta", "alpha", "kindgammaTaken down"]);
+    expect(links[1]?.closest("tr")?.querySelector(".pg-table-before, .pg-table-under")).toBeFalsy();
+  });
+
+  test("a note or an icon that comes and goes takes no focus and no typed text", async () => {
+    interface Noted extends Item {
+      note?: string;
+    }
+    const noted: readonly TableColumn<Noted>[] = [
+      { id: "id", header: "Item", cell: ({ id }) => id, under: ({ note }) => note },
+      {
+        id: "size",
+        header: "Size",
+        cell: ({ id }) => <input aria-label={`Size of ${id}`} defaultValue="1" />,
+        before: ({ note }) => note && <i>*</i>,
+      },
+    ];
+    const draw = (note?: string) => (
+      <DataTable
+        label="Items"
+        columns={noted}
+        rows={[{ id: "beta", size: 2, ...(note ? { note } : {}) }]}
+        rowKey={({ id }) => id}
+        rowState={() => ({ href: "/beta" })}
+      />
+    );
+    const view = show(draw());
+    const link = screen.getByRole("link");
+    const field = screen.getByRole<HTMLInputElement>("textbox");
+    for (const note of ["Taken down", undefined, "Taken down"]) {
+      link.focus();
+      view.rerender(draw(note));
+      expectFocus(link);
+      await userEvent.type(field, "x");
+      field.setSelectionRange(1, 2);
+      const { value } = field;
+      view.rerender(draw(note ? undefined : "Another"));
+      expectFocus(field);
+      expect([field.value, field.selectionStart, field.selectionEnd]).toEqual([value, 1, 2]);
+    }
+    expect(field.value).toBe("1xxx");
+  });
+
   test("writes its roles out, because the styles change how it is displayed", () => {
     const html = renderToStaticMarkup(table({ rowState: () => ({ below: "why" }) }));
     for (const [, tag, rest] of html.matchAll(/<(table|thead|tbody|tr|th|td)\b([^>]*)/g)) {
       expect({ tag, role: rest?.includes('role="') }).toEqual({ tag, role: true });
     }
+  });
+
+  test("placeholders stay the same elements while it waits, and follow what they are made of", () => {
+    const waiting = { rows: [], loading: true, loadingRows: 2 };
+    const view = show(table(waiting));
+    const rows = () => [...view.container.querySelectorAll("tbody tr")];
+    const [first] = rows();
+    view.rerender(table(waiting));
+    expect(rows()).toHaveLength(2);
+    expect(rows()[0] === first).toBe(true);
+    view.rerender(table({ ...waiting, loadingRows: 4 }));
+    expect(rows()).toHaveLength(4);
+    view.rerender(table({ ...waiting, columns: columns.slice(0, 2) }));
+    expect(rows()[0]?.children).toHaveLength(2);
+    view.rerender(table());
+    expect(names()).toEqual(["beta", "alpha", "gamma"]);
+    expect(view.container.querySelector(".pg-skeleton")).toBeNull();
   });
 
   test("the first click sorts the column's own way, and the next turns it around", async () => {

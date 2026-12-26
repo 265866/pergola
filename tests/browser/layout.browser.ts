@@ -59,6 +59,39 @@ describe("the frame on a phone", () => {
     expect(await shown(page, ".pg-strip-phone-status")).toBe(true);
   });
 
+  test("a menu costs the page nothing before it is opened, and is whole until it has slid away", async () => {
+    const { page } = await open({ part: "AppShell", state: "Banner and phone status", width: 390 });
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    // Whether the browser has drawn a link in the menu, wherever that is.
+    const isDrawn = () =>
+      page.evaluate(() => document.querySelector(".pg-sidebar .pg-nav-link")?.checkVisibility());
+    expect(await isDrawn()).toBe(false);
+    await page.getByRole("button", { name: "Open menu, 3 need attention" }).tap();
+    await page.getByRole("dialog", { name: "Lookout" }).waitFor();
+    expect(await isDrawn()).toBe(true);
+    await page.waitForFunction(
+      () => document.querySelector(".pg-sidebar")?.getAnimations().length === 0,
+    );
+    const closing = await page.evaluate(async () => {
+      const menu = document.querySelector<HTMLElement>(".pg-sidebar");
+      const link = menu?.querySelector(".pg-nav-link");
+      const seen: { right: number; drawn: boolean | undefined }[] = [];
+      menu?.querySelector<HTMLElement>(".pg-sidebar-close button")?.click();
+      for (let frame = 0; frame < 60; frame += 1) {
+        await new Promise((resolve) => requestAnimationFrame(resolve));
+        const { right = 0 } = menu?.getBoundingClientRect() ?? {};
+        seen.push({ right: Math.round(right), drawn: link?.checkVisibility() });
+      }
+      return seen;
+    });
+    const inView = closing.filter(({ right }) => right > 0);
+    expect(inView.length).toBeGreaterThan(2);
+    expect(inView.filter(({ drawn }) => !drawn)).toEqual([]);
+    expect(closing.at(-1)?.right).toBe(0);
+    // Still out of reach for the Tab key, a screen reader and the browser's find.
+    expect(await shown(page, ".pg-sidebar .pg-nav-link")).toBe(false);
+  });
+
   test("everything a finger presses is at least 44px", async () => {
     const { page } = await open({
       part: "AppShell",
@@ -596,4 +629,82 @@ describe.concurrent("a sign-in page that a server writes", () => {
     const footer = await box(wide.page, ".pg-sign-in-footer");
     expect(footer.y - (card.y + card.height)).toBe(16);
   });
+});
+
+test("a menu that is a page's only button on a phone stands beside the title", async () => {
+  const name = "Nothing to keep on a phone, so only a menu";
+  const { page } = await open({ part: "PageHeader", width: 390 });
+  const state = page.locator(`[data-state="${name}"]`);
+  const [title, menu] = await Promise.all([
+    state.getByRole("heading").boundingBox(),
+    state.getByRole("button", { name: "More actions" }).boundingBox(),
+  ]);
+  expect(menu?.y).toBeLessThan((title?.y ?? 0) + 20);
+  expect((menu?.x ?? 0) + (menu?.width ?? 0)).toBeLessThanOrEqual(390);
+  expect((title?.x ?? 0) + (title?.width ?? 0)).toBeLessThanOrEqual(menu?.x ?? 0);
+});
+
+describe("a line of tabs that scrolls", () => {
+  const MANY = '[data-state="More than fit"] .pg-tabs-list';
+  const inView = (page: Page) =>
+    page.locator(MANY).evaluate((list) => {
+      const frame = list.getBoundingClientRect();
+      const tab = list.querySelector('[aria-current="page"]')?.getBoundingClientRect();
+      return !!tab && tab.left >= frame.left - 1 && tab.right <= frame.right + 1;
+    });
+  /** Numbers that come later make the first tabs wider. */
+  const grow = (page: Page) =>
+    page.locator(MANY).evaluate(async (list) => {
+      for (const tab of [...list.querySelectorAll(".pg-tab")].slice(0, 3)) tab.append(" 1,234,567");
+      await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+    });
+
+  test("keeps the current one in view while the others grow", async () => {
+    for (const width of [420, 560, 700]) {
+      const { page } = await open({ part: "Tabs", width });
+      expect({ width, isInView: await inView(page) }).toEqual({ width, isInView: true });
+      await grow(page);
+      await grow(page);
+      expect({ width, isInView: await inView(page) }).toEqual({ width, isInView: true });
+    }
+  });
+
+  test("stays there too when another tab comes", async () => {
+    const { page } = await open({ part: "Tabs", width: 420 });
+    const list = page.locator('[data-state="One more tab"] .pg-tabs-list');
+    await list.evaluate((one) => one.scrollTo({ left: 0 }));
+    await page.evaluate(() => new Promise((done) => requestAnimationFrame(done)));
+    await page.getByRole("button", { name: "Add a tab" }).click();
+    await page.getByRole("link", { name: "Archive" }).waitFor({ state: "attached" });
+    await page.waitForTimeout(100);
+    expect(await list.evaluate((one) => one.scrollLeft)).toBe(0);
+  });
+
+  test("stays where the reader scrolled it to", async () => {
+    const { page } = await open({ part: "Tabs", width: 420 });
+    const list = page.locator(MANY);
+    await list.evaluate((one) => one.scrollTo({ left: 0 }));
+    await page.evaluate(() => new Promise((done) => requestAnimationFrame(done)));
+    await grow(page);
+    expect(await list.evaluate((one) => one.scrollLeft)).toBe(0);
+  });
+});
+
+test("a long version stays in the sidebar, beside its button", async () => {
+  const { page } = await open({ part: "Sidebar", state: "Groups and badges" });
+  const line = page.locator(".pg-sidebar-foot-line").first();
+  await line.evaluate((one) => {
+    const version = one.querySelector(".pg-sidebar-version");
+    if (version) version.textContent = "7f3c9d21e8b04a6f9c1d2e3f4a5b6c7d8e9f0a1b";
+  });
+  const [version, button] = await line.evaluate((one) =>
+    [...one.children].map((child) => {
+      const { left, right } = child.getBoundingClientRect();
+      const { scrollWidth, clientWidth } = child;
+      return { left, right, isCut: scrollWidth > clientWidth + 1 };
+    }),
+  );
+  expect(version?.isCut).toBe(false);
+  expect(version?.right).toBeLessThanOrEqual(button?.left as number);
+  expect(button?.right).toBeLessThanOrEqual(200);
 });

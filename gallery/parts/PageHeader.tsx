@@ -84,6 +84,17 @@ export default {
       ),
     },
     {
+      name: "Nothing to keep on a phone, so only a menu",
+      Demo: () => (
+        <PageHeader
+          title="example/a-repository-with-quite-a-long-name"
+          status={<StatusLabel tone="ok">Up</StatusLabel>}
+          meta="Copied 2 min ago"
+          actions={MANY.slice(2, 4)}
+        />
+      ),
+    },
+    {
       name: "Five actions, so some are in a menu",
       Demo: () => <PageHeader title="Watchlist" count={6} actions={MANY} />,
     },

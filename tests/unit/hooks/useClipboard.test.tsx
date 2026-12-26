@@ -162,3 +162,36 @@ describe("useClipboard", () => {
     }
   });
 });
+
+test("the hook too forgets a result when another text is offered, for good", async () => {
+  const { result, rerender } = renderHook(({ offered }) => useClipboard(offered), {
+    initialProps: { offered: "a" },
+  });
+  await act(async () => void (await result.current.copy("a")));
+  expect(result.current.state).toBe("copied");
+  rerender({ offered: "b" });
+  expect(result.current.state).toBe("idle");
+  rerender({ offered: "a" });
+  expect(result.current.state).toBe("idle");
+});
+
+test("a copy outside React is the newest one too", async () => {
+  const { result } = renderHook(() => useClipboard());
+  let come: (text: string) => void = () => {};
+  let first: Promise<boolean> | undefined;
+  act(() => {
+    first = result.current.copy(
+      () =>
+        new Promise((resolve) => {
+          come = resolve;
+        }),
+    );
+  });
+  expect(await copyText("second")).toBe(true);
+  await act(async () => {
+    come("first");
+    expect(await first).toBe(false);
+  });
+  expect(writeText.mock.calls).toEqual([["second"]]);
+  expect(result.current.state).toBe("idle");
+});

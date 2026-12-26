@@ -1,10 +1,11 @@
-import { afterAll, beforeAll, expect, test } from "bun:test";
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { join } from "node:path";
-import type { Browser } from "playwright-core";
+import type { Browser, Page } from "playwright-core";
 import { createElement } from "react";
 import { renderToString } from "react-dom/server";
-import { drawPage, strictMarkup } from "../../page";
+import { type DrawnPage, drawPage, type PageOptions, strictMarkup } from "../../page";
 import { app } from "../fixtures/drawn/app";
+import { Forms } from "../fixtures/drawn/formApp";
 import { table } from "../fixtures/drawn/tableApp";
 import { launch } from "./harness";
 
@@ -161,42 +162,253 @@ test("styles with the line ends of Windows still have the hash that the browser 
   }
 });
 
-test("a form that is sent before the script has come waits for it, and works after", async () => {
-  const form = createElement(
-    "form",
-    { action: "/sent" },
-    createElement("input", { "aria-label": "Name" }),
-  );
-  const { html, hashes } = await drawPage({ app: form, title: "a", scripts: ["/late.js"] });
-  for (const policy of ["form-action 'none'; ", ""]) {
+describe("forms, until React has taken over", () => {
+  let entry = "";
+  let drawn: DrawnPage;
+  beforeAll(async () => {
+    const built = await Bun.build({
+      entrypoints: [join(ROOT, "tests/fixtures/drawn/form.tsx")],
+      target: "browser",
+      format: "esm",
+      define: { "process.env.NODE_ENV": '"production"' },
+    });
+    entry = (await built.outputs[0]?.text()) ?? "";
+    drawn = await drawPage({
+      app: createElement(Forms),
+      title: "a",
+      scripts: ["/entry.js", "/own.js"],
+    });
+  });
+  /** The page, and what lets its script come. `files` replaces a script. */
+  async function visit(how: string, files: Record<string, string> = {}, policy = "") {
     const page = await browser.newPage();
     let send = () => {};
     const wanted = new Promise<void>((resolve) => {
       send = resolve;
     });
     await page.route("**/*", async (route) => {
-      if (!route.request().url().endsWith("/late.js")) {
-        return route.fulfill({
-          contentType: "text/html",
-          headers: { "content-security-policy": `${policy}script-src 'self' ${hashes.script}` },
-          body: html,
-        });
+      const { pathname } = new URL(route.request().url());
+      if (pathname.endsWith(".js")) {
+        await wanted;
+        const body = files[pathname] ?? (pathname === "/entry.js" ? entry : "");
+        return route.fulfill({ contentType: "text/javascript", body });
       }
-      await wanted;
-      return route.fulfill({ contentType: "text/javascript", body: "window.started = true;" });
+      return route.fulfill({
+        contentType: "text/html",
+        headers: { "content-security-policy": `${policy}script-src 'self' ${drawn.hashes.script}` },
+        body: drawn.html.replace("</head>", '<script src="/other.js" defer></script></head>'),
+      });
     });
-    await page.goto(new URL("/early", server.url).href, { waitUntil: "commit" });
-    await page.getByLabel("Name").press("Enter");
-    send();
-    await page.waitForFunction(() => "started" in window);
-    expect(new URL(page.url()).pathname).toBe("/early");
-    // Without an app that answers for the form, the browser sends it again as usual.
-    if (policy === "") {
-      await page.getByLabel("Name").press("Enter");
-      await page.waitForURL("**/sent?");
+    await page.goto(new URL(`/form?how=${how}`, server.url).href, { waitUntil: "commit" });
+    await page.getByLabel("Name").waitFor();
+    return { page, send };
+  }
+  const early = async (page: Page) => {
+    for (const name of ["Name", "Search"]) {
+      await page.getByLabel(name).fill("early");
+      await page.getByLabel(name).press("Enter");
     }
+    await page.waitForTimeout(80);
+    expect(new URL(page.url()).pathname).toBe("/form");
+  };
+  const alerts = (page: Page) => page.getByRole("alert").count();
+
+  test("nothing is sent before, and everything as usual after", async () => {
+    for (const policy of ["form-action 'none'; ", ""]) {
+      const { page, send } = await visit("well", {}, policy);
+      // The app's script has loaded by this event, and React has not taken over yet.
+      await page.evaluate(() => {
+        const [first, second] = document.forms;
+        document.addEventListener("DOMContentLoaded", () => {
+          first?.requestSubmit();
+          second?.requestSubmit();
+        });
+      });
+      await early(page);
+      send();
+      await page.waitForFunction(() => document.readyState === "complete");
+      await page.waitForTimeout(80);
+      expect(new URL(page.url()).pathname).toBe("/form");
+      await page.getByLabel("Name").fill("later");
+      await page.getByLabel("Name").press("Enter");
+      await page.waitForFunction(() =>
+        document.querySelector("output")?.textContent?.endsWith("later"),
+      );
+      expect(await alerts(page)).toBe(0);
+      if (policy === "") {
+        await page.getByLabel("Search").press("Enter");
+        await page.waitForURL("**/sent?search=early");
+      }
+      await page.close();
+    }
+  });
+
+  test("a start that waits holds them for as long, and says nothing of a failure", async () => {
+    const { page, send } = await visit("waits");
+    send();
+    await page.waitForFunction(() => "go" in window);
+    await early(page);
+    expect(await alerts(page)).toBe(0);
+    await page.evaluate(() => (window as unknown as { go: () => void }).go());
+    await page.waitForFunction(() =>
+      Object.keys(document.forms[0] ?? {}).some((key) => key.startsWith("__react")),
+    );
+    await page.getByLabel("Name").press("Enter");
+    await page.waitForFunction(() => document.querySelector("output")?.textContent === "early");
+    await page.close();
+  });
+
+  test.each([
+    ["throws before it begins", "throws", {}],
+    ["is no script that this browser can read", "well", { "/entry.js": "let let = 1;" }],
+    [
+      "needs a file that throws",
+      "well",
+      { "/own.js": "throw new Error('own');", "/entry.js": 'import "/own.js";' },
+    ],
+    ["breaks as it draws the page", "crashes", {}],
+    ["reports that it cannot start", "reports", {}],
+  ])("an entry that %s: the page says so, and still sends nothing", async (_, how, files) => {
+    const { page, send } = await visit(how, files as Record<string, string>);
+    send();
+    const alert = page.getByRole("alert");
+    await alert.waitFor();
+    expect(await alert.textContent()).toBe("This page did not load completely. Reload");
+    if (how !== "crashes") await early(page);
+    await page.close();
+  });
+
+  test("another script that throws is not taken for the app", async () => {
+    const { page, send } = await visit("waits", { "/other.js": "throw new Error('other');" });
+    send();
+    await page.waitForFunction(() => "go" in window);
+    await page.waitForTimeout(100);
+    expect(await alerts(page)).toBe(0);
+    await page.close();
+  });
+});
+
+/** A drawn page whose script fails until `mend()`, under a policy that allows nothing else. */
+async function broken(options: Partial<PageOptions> = {}, head = "") {
+  const form = createElement(
+    "form",
+    { action: "/sent" },
+    createElement("input", { "aria-label": "Name" }),
+  );
+  const { html, hashes } = await drawPage({
+    app: form,
+    title: "a",
+    css: "body{margin:0}",
+    scripts: ["/app.js"],
+    head,
+    ...options,
+  });
+  const page = await browser.newPage();
+  const refused: string[] = [];
+  page.on("console", (message) => {
+    if (message.text().includes("Security Policy")) refused.push(message.text());
+  });
+  let works = false;
+  await page.route("**/*", (route) => {
+    const { pathname } = new URL(route.request().url());
+    if (pathname === "/app.js" && works) {
+      return route.fulfill({ contentType: "text/javascript", body: "window.started = true;" });
+    }
+    if (pathname.endsWith(".js")) return route.fulfill({ status: 404, body: "" });
+    const policy = `default-src 'none'; script-src 'self' ${hashes.script}; style-src ${hashes.style}`;
+    return route.fulfill({
+      contentType: "text/html",
+      headers: { "content-security-policy": policy },
+      body: html,
+    });
+  });
+  await page.goto(new URL("/broken", server.url).href);
+  const mend = () => {
+    works = true;
+  };
+  return { page, refused, mend };
+}
+
+test("a page whose script does not load says so, and can be loaded again", async () => {
+  const { page, refused, mend } = await broken();
+  const alert = page.getByRole("alert");
+  expect(await alert.textContent()).toBe("This page did not load completely. Reload");
+  expect((await alert.boundingBox())?.y).toBe(0);
+  expect(await alert.evaluate((one) => getComputedStyle(one).padding)).not.toBe("0px");
+  // Nothing answers for the form, and the browser would write what is in it into the address.
+  await page.getByLabel("Name").press("Enter");
+  await page.waitForTimeout(100);
+  expect(new URL(page.url()).pathname).toBe("/broken");
+  mend();
+  await page.getByRole("link", { name: "Reload" }).click();
+  await page.waitForFunction(() => "started" in window);
+  expect(await page.getByRole("alert").count()).toBe(0);
+  expect(refused).toEqual([]);
+  await page.close();
+});
+
+test("the words for that are the app's, and none come for a script that is not the app's", async () => {
+  const words = { text: "Halb </script> geladen.", reload: "Neu laden" };
+  const own = await broken({ loadFailed: words });
+  expect(await own.page.getByRole("alert").textContent()).toBe(`${words.text} ${words.reload}`);
+  await own.page.close();
+  const off = await broken({ loadFailed: false });
+  expect(await off.page.getByRole("alert").count()).toBe(0);
+  await off.page.getByLabel("Name").press("Enter");
+  await off.page.waitForTimeout(100);
+  expect(new URL(off.page.url()).pathname).toBe("/broken");
+  await off.page.close();
+  const other = await broken({}, '<script src="/other.js" defer></script>');
+  other.mend();
+  await other.page.reload();
+  await other.page.waitForFunction(() => "started" in window);
+  expect(await other.page.getByRole("alert").count()).toBe(0);
+  await other.page.close();
+});
+
+test("a sidebar that the reader folded is folded before the script, and stays so", async () => {
+  for (const [stored, width] of [
+    ["true", 52],
+    ["false", 200],
+    [null, 200],
+  ] as const) {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+    const problems: string[] = [];
+    page.on("console", (message) => {
+      if (["error", "warning"].includes(message.type())) problems.push(message.text());
+    });
+    await page.addInitScript((value) => {
+      if (value !== null) localStorage.setItem("pergola.sidebar", value);
+    }, stored);
+    await page.goto(new URL("inside", server.url).href, { waitUntil: "commit" });
+    const sidebar = page.locator(".pg-sidebar");
+    await sidebar.waitFor();
+    expect(await page.getByText("example/tools").count()).toBe(0);
+    expect((await sidebar.boundingBox())?.width).toBe(width);
+    await page.getByText("example/tools").waitFor();
+    expect((await sidebar.boundingBox())?.width).toBe(width);
+    expect(problems).toEqual([]);
     await page.close();
   }
+});
+
+test("the parts of a drawn page work in a page that the app's own build made", async () => {
+  const { parts, hashes } = await drawPage({ app, title: "Items", scripts: ["/app.js"] });
+  const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+  await page.route("**/own", (route) =>
+    route.fulfill({
+      contentType: "text/html",
+      headers: {
+        "content-security-policy": `default-src 'none'; script-src 'self' ${hashes.script}; style-src 'self'; connect-src 'self'`,
+      },
+      body: `<!doctype html><head>${parts.head}<link rel="stylesheet" href="/app.css"><script type="module" src="/app.js" fetchpriority="low"></script></head><body>${parts.body}</body>`,
+    }),
+  );
+  await page.goto(new URL("own", server.url).href, { waitUntil: "commit" });
+  await page.getByRole("heading", { name: "Items", exact: true }).waitFor();
+  expect(await page.getByText("example/tools").count()).toBe(0);
+  await page.getByText("example/tools").waitFor();
+  await page.close();
 });
 
 test("an address in the styles that the page would look for in the wrong place is refused", () => {

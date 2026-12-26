@@ -2,7 +2,7 @@ import { join } from "node:path";
 import { type Counts, count } from "./count";
 
 /**
- * Holds the library to what it costs a page: bytes with brotli, and what a refresh, an hour and an
+ * Holds the library to what it costs a page: bytes with brotli, and what a start, a refresh, an hour and an
  * opened menu make a page do. Never a time, which says more about the machine. `bun run count` prints
  * the numbers.
  */
@@ -19,16 +19,25 @@ import { type Counts, count } from "./count";
  *   read after a write waits before the next, and a field gives the app what was typed before the script came.
  * - `everything`, 3,600: all of these. A held press ends with any change in its menu, a field gives the app what was
  *   typed before the script came, and a failed action keeps its item: 540 of them.
+ *
+ * In 0.1.2 `everything` grew by 1,280 bytes and the others by 90 to 460. The newest copy wins on the whole page, and
+ * "Copied" belongs to one press. A scrolling line keeps the chosen one in view as counts come, page keys work in lists,
+ * a label knows whether a control is in its field, tables take content around a cell, and the frame draws links only
+ * when they change.
  */
 const BYTES = {
   button: { bun: 59_978, vite: 60_953, trimmed: 2_772 },
   frame: { bun: 75_311, vite: 74_332, trimmed: 7_796 },
-  overview: { bun: 90_577, vite: 89_143, trimmed: 13_815 },
-  form: { bun: 80_931, vite: 79_539, trimmed: 9_395 },
-  everything: { bun: 113_474, vite: 111_388, trimmed: 18_775 },
+  overview: { bun: 90_577, vite: 89_143, trimmed: 14_085 },
+  form: { bun: 81_800, vite: 80_341, trimmed: 9_395 },
+  everything: { bun: 114_755, vite: 112_375, trimmed: 19_423 },
 } as const;
-/** `styles.css`, which is the same for every page. */
-const STYLES = { bun: 18_828, vite: 18_036 } as const;
+/**
+ * `styles.css`, which is the same for every page. In 0.1.2 it grew by 650 bytes, and the trimmed styles by what a page
+ * uses of that: cards beside each other, what stands before and under a cell, and the room that a finger needs free
+ * around each small target.
+ */
+const STYLES = { bun: 19_485, vite: 18_582 } as const;
 
 /**
  * The same in every run. `calls` counts the script functions that ran. A frame that lands elsewhere adds
@@ -46,6 +55,8 @@ const WORK: Record<string, Record<string, number>> = {
     layouts: 1,
     calls: 39_452,
   },
+  // A drawn page on a phone: the script takes over, eight rows come, and then a count in the navigation.
+  start: { rendered: 164, commits: 4, domWrites: 36, layouts: 2, calls: 32_319, dates: 0 },
   // 70 rows and a poll every 30 seconds.
   "hour-hidden": { wakeups: 0, polls: 0, rendered: 0, domWrites: 0 },
   "hour-visible": { wakeups: 3_246, polls: 120, rendered: 14_885, domWrites: 9_125 },

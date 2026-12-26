@@ -2,6 +2,7 @@ import { useState } from "react";
 import {
   IconChart,
   IconList,
+  Section,
   type Segment,
   SegmentedControl,
   type SegmentedControlProps,
@@ -28,6 +29,10 @@ const statuses: Segment[] = [
   { value: "failing", label: "Failing", count: 1 },
   { value: "gone", label: "Taken down", count: 0 },
 ];
+
+const KINDS = ["Repositories", "Models", "Releases", "Packages", "Containers", "Documents"].map(
+  (name) => ({ value: name, label: name, count: name.length, href: `#${name}` }),
+);
 
 export default {
   part: "SegmentedControl",
@@ -85,6 +90,33 @@ export default {
             ]}
           />
         </div>
+      ),
+    },
+    {
+      name: "Many links, on one line that scrolls",
+      Demo: () => (
+        <SegmentedControl label="Kind" overflow="scroll" value="Models" options={KINDS} />
+      ),
+    },
+    {
+      name: "At the end of a section's line",
+      Demo: () => (
+        <Section
+          title="Items"
+          action={
+            <Choice
+              label="Order"
+              size="sm"
+              start="rarity"
+              options={[
+                { value: "rarity", label: "Rarity" },
+                { value: "value", label: "Value" },
+              ]}
+            />
+          }
+        >
+          <p className="pg-section-note">In the order you chose.</p>
+        </Section>
       ),
     },
     {

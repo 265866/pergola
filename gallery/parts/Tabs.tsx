@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import {
+  Button,
   IconActivity,
   IconBox,
   IconList,
@@ -42,6 +43,18 @@ const MANY: readonly TabItem[] = [
   "Notifications",
   "History",
 ].map((label) => ({ id: label, label, href: `/${label.toLowerCase()}` }));
+
+/** A tab that comes later, as with a feature that turns out to be on. */
+function Growing() {
+  const [tabs, setTabs] = useState(MANY);
+  const add = () => setTabs([...MANY, { id: "Archive", label: "Archive", href: "/archive" }]);
+  return (
+    <div className="g-column">
+      <Tabs label="Growing" current="Storage" tabs={tabs} />
+      <Button onClick={add}>Add a tab</Button>
+    </div>
+  );
+}
 
 function Panels() {
   const [current, setCurrent] = useState("body");
@@ -130,6 +143,7 @@ export default {
         </div>
       ),
     },
+    { name: "One more tab", Demo: Growing },
     {
       name: "All of them shown",
       Demo: () => (

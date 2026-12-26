@@ -15,7 +15,7 @@ for, not which app asked.
 - `bun run gallery` serves every part in every state.
 - `bun test tests/unit/<folder>` runs one group's tests. `bun run test:browser` drives Chromium.
   One file alone is `PERGOLA_BROWSER=1 bun test --timeout 30000 ./tests/browser/<file>`. With
-  `PERGOLA_ENGINE=firefox` or `webkit` as well, `tabs.browser.ts` and `early.browser.ts` run in that engine.
+  `PERGOLA_ENGINE=firefox` or `webkit` as well, `tabs.browser.ts`, `early.browser.ts` and `copy.browser.ts` run in that engine.
 - `bun run test:popups` drives dialogs, menus, selects, comboboxes and toasts. `--browser firefox` or
   `webkit` picks another engine, and `--only <case>` one case.
 - `bun run screenshots:update <Part>` saves new pictures for the parts named. **Look at them** before
@@ -61,7 +61,7 @@ when two apps need it.
 
 Never loosen a check to get past it. If a rule is wrong, change the rule on purpose, in its own commit.
 
-- `check:budgets`: the bytes of five apps, and what a refresh, an hour and an opened menu make a page do.
+- `check:budgets`: the bytes of five apps, and what a start, a refresh, an hour and an opened menu make a page do.
   The limits are in `tools/budgets.ts`. `bun run count` prints the numbers of a checkout. Raise a limit only
   for something worth its cost, and say so in the commit.
 
@@ -86,6 +86,15 @@ Know these before you change the files named.
 - **Row elements** (`src/table/DataTable.tsx`): a row, its state and `columns` stand for one React element,
   and React skips an element that it is given again. Whatever a row draws must come from those three or from
   a hook inside the row. A new field of `TableRowState` goes in `STATE`, and the types say so if it is missing.
+- **The start** (`bench/apps/start.tsx`): the `start` budget counts what a drawn page does from its script to its
+  data. Whatever a page does not need by then waits for its first use: the phone's menu is laid out when it is first
+  opened (`data-menu-unused`), and `UpdatedAgo` makes the first use of `Intl` in idle time. `dates` is 0 while the
+  data is drawn, and must stay so.
+- **Links** (`src/layout/alike.ts`): an app writes its links anew each time, so `memo` compares what they say. It
+  sees through plain records, lists and elements only, and takes the rest for new.
+- **Anything that moves** makes the browser go through the whole page for each frame, as long as an
+  IntersectionObserver watches something, and Chromium has one for links. Each placeholder adds to every such
+  frame. Changing opacity alone does not start this. So a moving part shows only while it says something.
 - **Settling** (`src/lib/settleRows.ts`): after a sort of more than 150 rows, those of that table that are out
   of view wait for idle time. They have to be back within a second of the first sort, because find and screen
   readers miss them.
@@ -105,8 +114,14 @@ Know these before you change the files named.
   app's file, every mention of an exported name counts. Too much is fine, too little is not.
 - **Fonts** (`fonts.css`): another version of Inter or JetBrains Mono needs `tools/build-fonts.py` again, for
   the files and for the measures of the fonts drawn until they come.
+- **Fingers** (`tests/browser/touch.browser.ts`): whatever answers to more than it draws keeps that room free, by a
+  margin or by the padding of the part around it. The test looks at every state of every part, on a phone and on a
+  wide touch screen, for two targets that share any.
+- **One clipboard** (`src/hooks/useClipboard.ts`): `newest` counts every copy on the page. Whatever waits asks
+  after each wait whether it still is the newest, before it writes, says or calls anything.
 - **`drawPage`** (`src/build/page.tsx`): it turns `style` attributes into `data-pg-style`. Its script's hash is
-  part of what an app puts in its policy, so a change to it is one an app can see.
+  part of what an app puts in its policy, so a change to it is one an app can see. Each script gets a tag, React's
+  first, because the browser takes input between two scripts and not between a script and its imports.
 
 ## Style
 

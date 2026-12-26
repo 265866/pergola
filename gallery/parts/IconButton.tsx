@@ -1,4 +1,5 @@
 import {
+  CopyButton,
   IconButton,
   IconExternalLink,
   IconMenu,
@@ -12,6 +13,20 @@ import type { GalleryPage } from "../types";
 export default {
   part: "IconButton",
   states: [
+    {
+      name: "Small ones, close together",
+      Demo: () => (
+        <div className="g-tight">
+          {["First", "Second", "Third", "Fourth", "Fifth", "Sixth"].map((name, index) =>
+            index % 2 === 0 ? (
+              <IconButton key={name} size="sm" label={name} icon={<IconPencil size={14} />} />
+            ) : (
+              <CopyButton key={name} size="sm" label={name} value={name} />
+            ),
+          )}
+        </div>
+      ),
+    },
     {
       name: "Variants",
       Demo: () => (

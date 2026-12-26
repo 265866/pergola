@@ -73,3 +73,10 @@
     padding: 14px;
   }
 }
+
+/* Three in a row and two rows, with 4px between them. */
+.g-tight {
+  display: grid;
+  grid-template-columns: repeat(3, max-content);
+  gap: 4px;
+}

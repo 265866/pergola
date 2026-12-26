@@ -101,7 +101,8 @@ def adjust(ours: pathlib.Path, weight: int, theirs: pathlib.Path) -> str:
 
 
 def ranges(source: pathlib.Path, more: bool) -> str:
-    every = set(TTFont(source).getBestCmap()) - {0, 0xFEFF}
+    # A space of no width needs no font, and the library's own styles write it in plain English too.
+    every = set(TTFont(source).getBestCmap()) - {0, 0x200B, 0xFEFF}
     points = sorted(every - TEXT if more else every & TEXT)
     runs: list[list[int]] = []
     for point in points:

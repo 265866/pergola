@@ -18,6 +18,8 @@ const options = ["Oak", "Beech", "Birch"].map((label) => ({ value: label.toLower
 export interface Told {
   held: Record<string, unknown>;
   sent: unknown[];
+  /** Each time that a number's text changed. */
+  heard: string[];
   /** Turns "Code" into a password and back, as an app's own Show button does. */
   turn?: () => void;
 }
@@ -55,11 +57,21 @@ function Fields({ told }: { told: Told }) {
             value={code}
             onValueChange={setCode}
           />
-          <NumberField label="Size" value={size} onValueChange={setSize} />
+          <NumberField
+            label="Size"
+            value={size}
+            onValueChange={(text) => {
+              told.heard.push(text);
+              setSize(text);
+            }}
+          />
           <NumberField
             label="Saved"
             value={saved}
-            onValueChange={setSaved}
+            onValueChange={(text) => {
+              told.heard.push(text);
+              setSaved(text);
+            }}
             onCommit={(number) => told.sent.push(number)}
           />
           <SearchField label="Search" value={query} onChange={setQuery} />

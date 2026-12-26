@@ -60,6 +60,12 @@ tests its own logic with a passed-in value and lists the wait in its report.
 | useUnsavedGuard                     | `confirm` (D)                                               |
 | RelativeTime, UpdatedAgo, Countdown | the format helpers (E)                                      |
 
+### Running text
+
+`pg-prose` in `static.css` styles plain elements that have no class, for documentation made by hand or from Markdown.
+It is the one exception to rules 1 and 2 below, in a file of its own, `prose.css`. It reaches only what is
+inside it, and nothing that has a class. `styles.css` does not have it: a page of the app has the parts.
+
 ## Rules for every part
 
 1. **CSS.** Every rule is in `@layer pergola`, on classes with the `pg-` prefix, in the part's own
@@ -81,8 +87,9 @@ tests its own logic with a passed-in value and lists the wait in its report.
 10. **Optional props end in `| undefined`.** Apps with `exactOptionalPropertyTypes` need it.
 11. **Blocked is not gone.** Busy and disabled controls use `aria-disabled` and keep focus. A reason is
     written on the page. A tooltip is never the only place for a fact.
-12. **Fingers.** Anything pressed answers to 44px where the pointer is coarse. Inputs use
-    `--pg-fs-input`, which is 16px there. Nothing makes the page scroll sideways at 320px.
+12. **Fingers.** Anything pressed answers to 44px where the pointer is coarse, and shares none of that room with
+    anything else: a margin or the part around it keeps it free. Only the sidebar's handle is 41px wide, between the
+    app's name and the page. Inputs use `--pg-fs-input`, which is 16px there. Nothing makes the page scroll sideways at 320px.
 13. **Popups** are built on `src/controls/popup.tsx`, use the `--pg-z-*` tokens and carry `pg-` classes.
     A key pressed in a popup closes only the top layer.
 14. **Text is never cut unless a prop asks for it.** Addresses, hashes and keys are never shortened,
@@ -148,9 +155,12 @@ Shades are worked out on the root, so setting `--pg-page` on an element lower do
 - **Keys and focus:** Control+B or Command+B folds the sidebar, except in an editor. The open menu takes
   focus, keeps Tab inside, closes on Escape, on a link and on the scrim, and gives focus back.
 - **Phone:** up to five links make a bottom bar, more make a slide-out menu, none makes neither.
-  `phoneItems` replaces the bar's links. Below `phoneBelow`, 768 or 1024.
+  `phoneItems` replaces the bar's links. Below `phoneBelow`, 768 or 1024. Until the menu is first opened,
+  `data-menu-unused` keeps the browser from laying out what is in it.
 - **Top bar:** it stays on phones and has no menu, so `phoneNav="menu"` is the same as "none" there. The
   page strip is left out when it could only repeat the page's name.
+- **Links:** `nav` and `phoneItems` may be written anew each time. A link that says the same, its icon
+  included, is not drawn again. So replace a link that changed, and never change one in place.
 - **Classes:** `pg-shell`, `pg-shell-banner`, `pg-shell-main`, `pg-shell-scrim`.
 - **Settled:** the menu is the sidebar itself, moved by CSS, so half-typed text in it survives.
   A signed-out app draws `SignInScreen` without a shell. A page with two sizes of phone tokens is not
@@ -185,7 +195,8 @@ Shades are worked out on the root, so setting `--pg-page` on an element lower do
 
 ### PhoneNav (built)
 
-- Drawn by `AppShell`. An item with `opensMenu` is a button, lit while no other item is current.
+- Drawn by `AppShell`. An item with `opensMenu` is a button, lit while no other item is current. With a
+  `shortLabel` it shows that word, and `label` stays its name: "Storage" for "More pages, showing Storage".
 - `Page` has `hidePhoneBar` for one page that needs the whole screen.
 - **Classes:** `pg-phone-bar`, `pg-phone-bar-item`, `-icon`, `-label`, `-badge`.
 
@@ -204,7 +215,8 @@ Shades are worked out on the root, so setting `--pg-page` on an element lower do
   the menu when it exists, last. An action with a `disabledReason` shows it under the button, or in the
   menu row.
 - **Phone:** the `primary` action stays, with up to two marked `keep`. The rest move into the menu. A
-  page's only action stays a button, because a menu of one thing saves no space. A short title shares its
+  page's only action stays a button, because a menu of one thing saves no space. With nothing but the menu left, it
+  stands beside the title's first line. A short title shares its
   line with the buttons. The strip shows the name, or Back.
 - **Count and status** follow the title's last word, outside the heading, so its name is only the title.
 - **Keys and focus:** the h1 has `tabIndex={-1}` and no focus ring, so `ref` and `RouteFocus` can focus
@@ -284,7 +296,7 @@ Shades are worked out on the root, so setting `--pg-page` on an element lower do
 - **States:** form, busy, error, notice, waiting, a button alone such as "Try again", and a message with
   no form at all.
 - `onSubmit` runs in a real `<form>` and awaits. What it throws shows as an alert, and focus goes to the
-  first field with its text selected. The next try takes the alert away. A `<main>` with the title as h1. It sets the window's title,
+  first field with its text selected, unless the reader has typed or left the place meanwhile, also for a moment. The next try takes the alert away. A `<main>` with the title as h1. It sets the window's title,
   which `documentTitle` replaces.
 - **Phone:** the card fills the width without a frame, and starts at the top, clear of the keyboard.
 - **Classes:** `pg-sign-in`, `pg-sign-in-card`, `-brand`, `-mark`, `-name`, `-title`, `-body`, `-form`,
@@ -390,7 +402,8 @@ Shades are worked out on the root, so setting `--pg-page` on an element lower do
 ### Badge
 
 - **States:** neutral, toned, colored, outline, mono; link; toggle.
-- A toggle is a button with `aria-pressed`. A link and a toggle answer to 44px, and are drawn at 18px.
+- A toggle is a button with `aria-pressed`. A link and a toggle answer to 44px, and are drawn at 18px. On touch a line
+  of them is 44px tall, and each at least as wide.
 - **Classes:** `pg-badge`.
 
 ### Callout
@@ -525,6 +538,11 @@ Shades are worked out on the root, so setting `--pg-page` on an element lower do
   Under `cardsBelow` each row is a card: `card.line` and `card.side` place the cells, all columns are
   back, and a sort menu stands above the rows. Two columns never share a place: the second gets its own
   line. All of it is container queries, with no measuring.
+  `cardColumns="fit"` puts as many cards beside each other as have 300px each. They read from left to right, are as
+  tall as their neighbors, and a group's line, or a row with a line `below`, takes the whole width.
+- **Around a cell:** `before` is an icon in front, and `under` a quieter line below. They may come and go without the
+  cell losing its focus or what is typed in it. In the first column both are
+  outside the link, so its name is only what `cell` gives. The link still covers the row.
 - **Sideways:** `cardsBelow={false}` scrolls, with an edge that shows there is more and a region that takes
   focus only while there is. Its header does not stay in view, because the table scrolls by itself.
 - **Sizes:** 36 or 28px rows, 30px group lines. Rows grow for cells that wrap. On touch, rows are 44px.
@@ -590,8 +608,8 @@ Shades are worked out on the root, so setting `--pg-page` on an element lower do
 
 ### IconButton (built)
 
-- Named by `label`, which is also the tooltip. `spin` turns its own icon while busy, for Refresh.
-- Drawn at 28 or 32px with a 44px area on touch. With `href` it is a link, and
+- Named by `label`, which is also the tooltip unless there is a `title`. `spin` turns its own icon while busy, for Refresh.
+- Drawn at 28 or 32px with a 44px area on touch, which its margin keeps free. With `href` it is a link, and
   a button in the same place while it is busy or disabled. So the ref may get either element.
 - **Classes:** `pg-icon-button`, `-icon`, `-badge`, with `pg-button`.
 
@@ -604,7 +622,7 @@ Shades are worked out on the root, so setting `--pg-page` on an element lower do
 ### Menu (built)
 
 - **States:** closed, open; actions, links, downloads, choices, headings, notes; danger, busy, blocked.
-- Arrows, Home, End, typing ahead, Escape. Blocked items take focus and show their reason
+- Arrows, Home, End, PageUp and PageDown by eight, typing ahead, Escape. Blocked items take focus and show their reason
   under the label. Focus returns to the trigger before an action runs, so an action can open a dialog.
   A link item is a real anchor.
 - One press of a mouse opens it, moves to an item and chooses it, if the pointer really moved. A slow click
@@ -630,7 +648,8 @@ Shades are worked out on the root, so setting `--pg-page` on an element lower do
   and a screen reader that honors `aria-modal` could not reach them. The page behind has `aria-hidden` all
   the time.
 - The dialog that opened last is on top, and of two in the same moment the later one in the page. It has the
-  focus, Escape is for it, and it hides the ones under it from screen readers.
+  focus, Escape is for it, and it hides the ones under it from screen readers. Escape with Shift, Control, Alt or
+  Command is left to the app.
 - Focus starts on the dialog, or on `initialFocus`, never on a footer button. It moves in once, when the
   dialog opens, whatever is drawn again later. It goes back as soon as the
   dialog starts to close, unless the app has moved it: to what had it, to the same control rebuilt (by id,
@@ -712,7 +731,9 @@ Shades are worked out on the root, so setting `--pg-page` on an element lower do
 - Disabled or locked, it commits nothing and keeps what was typed. A number with more digits than a
   JavaScript number holds is refused, however small it is.
 - Its own message waits until the field is left or Enter is pressed. The first Escape is for the number,
-  and the next for the dialog around it. Enter commits again while `savedValue` differs, to retry.
+  and the next for the dialog around it. Enter commits again while `savedValue` differs, to retry, and
+  so does leaving a field whose `FormField` or `SettingRow` shows an error. Escape ends the try. Nothing is sent twice while the row is
+  `saving`.
 - With `onCommit`, a new value from outside does not replace what is being typed. It shows once that is done.
   Without it the app keeps the text itself, so a value of its own shows at once, and leaving says nothing more.
 - **Classes:** `pg-number-field`, `-unit`, `-reading`, `-error`, with those of `TextField`.
@@ -736,7 +757,8 @@ Shades are worked out on the root, so setting `--pg-page` on an element lower do
 ### Combobox (built)
 
 - **States:** closed, open, filtering, no match, loading, a value that is not listed, create, free text.
-- The library's own match, so typing needs no `Intl`. Arrows, Enter, Escape. Home
+- The library's own match, so typing needs no `Intl`. Arrows, PageUp and PageDown by eight, Enter, Escape, and a space
+  where there is no search field. Home
   and End move in the text, as in any field. Keys are ignored while a character is being composed. "No
   match" and "Loading" are announced from a region that is always in the page, because a screen reader
   says nothing of a region that arrives with its words.
@@ -772,8 +794,10 @@ Shades are worked out on the root, so setting `--pg-page` on an element lower do
 
 - **States:** idle, saving, saved, failed, tagged, with a reset, a fact.
 - The button that goes back to the default names its setting, and is blocked while that is saving.
-- Labels its control through the same context as `FormField`. "Saved" is polite and lasts 2.5 seconds.
+- Labels its control through the same context as `FormField`. A fact, or a group of buttons, gets plain words
+  with the same class, because a `<label>` would belong to nothing. "Saved" is polite and lasts 2.5 seconds.
   An error is an alert, because it comes after the person has moved on.
+- A field is 220px wide, or 160, 280 or 440 with `controlWidth`, and never more than 55% of the row.
 - **Phone:** the control goes under the words, at full width for a text field. A lone `Switch` stays
   beside them.
 - **Classes:** `pg-setting`, `-words`, `-label`, `-tag`, `-description`, `-state`, `-reset`, `-control`,
@@ -796,6 +820,9 @@ Shades are worked out on the root, so setting `--pg-page` on an element lower do
 - Copies exactly `value`. A tick for two seconds and a polite "Copied" each time. When blocked it never
   says "Copied": it calls `onFailed`, or shows the whole value in a selected field. That field is in a
   small dialog, because a table would clip it.
+- All of that belongs to one press. With another `value` the button is as if it was never pressed, and a slow copy
+  of the one before it says nothing. A function is called once for a press, and what it made is also what the small
+  dialog shows. Two functions look the same to it, so give it a `key`.
 - `quiet` only hides it where there is hover, and never from the keyboard. It shows with its parent, or
   with the table row, list row, fact, card or breadcrumbs around it.
 - **Classes:** `pg-copy`, `-label`, `-value`. `data-state` is "idle", "copied" or "failed".
@@ -814,6 +841,7 @@ Shades are worked out on the root, so setting `--pg-page` on an element lower do
 - One read at a time per key. The next starts `every` after the last one ends. A reload during a read
   queues one more. A failure keeps `data` and sets `error`. `updatedAt` moves only on success, `checkedAt` on
   every try. A timeout aborts and counts as a failure.
+- With `pauseWhenLayerOpen`, a read that came due meanwhile starts as the last layer closes.
 - Hidden tabs pause and read at once on return. A read from before the tab was hidden is replaced then,
   because the browser may have frozen it. The first read runs in a hidden tab too. A poll that reads
   once, or whose `every` now says null, does not wake.
@@ -874,6 +902,10 @@ Shades are worked out on the root, so setting `--pg-page` on an element lower do
   the event needs something selected, it selects a hidden mark inside the open dialog. A promise starts
   the write inside the click, which Safari needs. Restores focus and selection. Resolves to false when it
   cannot be sure.
+- With what is `offered` to be copied now, `state` is "idle" as soon as that becomes another text, and stays so if the
+  first one comes back. Without it, or with a function, call `reset()`.
+- A page has one clipboard, so all copies on it are counted together, in every button and hook and in `copyText()`. The
+  newest wins. An older one that still waits writes nothing and says nothing.
 - `state` goes back to "idle" before each copy, so a live region says "Copied" each time.
 - On plain HTTP a promise must settle within the few seconds that the browser still counts as the click.
 

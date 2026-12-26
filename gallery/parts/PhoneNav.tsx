@@ -29,7 +29,7 @@ export default {
               href: "/trophies",
               icon: <IconList />,
             },
-            { opensMenu: true, label: "More" },
+            { opensMenu: true, label: "More pages, showing Storage", shortLabel: "Storage" },
           ]}
         >
           <PlainPage title="Storage" />
