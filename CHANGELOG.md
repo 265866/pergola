@@ -9,6 +9,8 @@ and says so here.
 
 - DataTable: `cardColumns="fit"` puts cards beside each other where they have 300px each.
 - DataTable columns: `before`, an icon in front, and `under`, a quieter second line. Both are outside the row's link.
+- `static.css`: `pg-prose` for running text, lists, code and plain tables without a class on each, with `data-page` and
+  `pg-prose-wide`. The file grows by 4 KB, or 0.7 KB with brotli.
 - SettingRow: `controlWidth`, for a field that holds more or less than 220px does.
 
 ### Changed

@@ -351,6 +351,12 @@ export { loadSaved, save, useOverview };
     html(`<!doctype html><link rel="stylesheet" href="/static.css">${take("html", "pg-button")}`),
   );
   answers.set(
+    "/prose",
+    html(
+      `<!doctype html><meta name="viewport" content="width=device-width"><link rel="stylesheet" href="/static.css">${take("html", "pg-prose")}`,
+    ),
+  );
+  answers.set(
     "/preload",
     html(
       `<!doctype html><head>${take("html", 'rel="preload"')}</head><script type="module">window.data = await (await fetch("/api/overview")).json()</script>`,
@@ -361,6 +367,18 @@ export { loadSaved, save, useOverview };
   await visit("/static");
   const button = page.getByRole("button", { name: "Sign in" });
   equal((await button.boundingBox())?.height, 32, "Height of the button");
+  await visit("/prose");
+  const text = await page.getByRole("main").evaluate((main) => {
+    const { left, right } = main.getBoundingClientRect();
+    const [heading, cell] = [main.querySelector("h1"), main.querySelector("tbody th")];
+    if (!heading || !cell) throw new Error("The text is not there");
+    return {
+      isCentered: Math.abs(left - (innerWidth - right)) < 1,
+      heading: getComputedStyle(heading).fontSize,
+      line: getComputedStyle(cell).borderBottomWidth,
+    };
+  });
+  equal(text, { isCentered: true, heading: "26px", line: "1px" }, "Running text");
   asked.length = 0;
   await visit("/preload");
   await page.waitForFunction(() => "data" in window);

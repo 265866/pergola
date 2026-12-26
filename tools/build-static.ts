@@ -7,10 +7,11 @@ import { themeInitFile } from "../src/theme/script";
  */
 const ROOT = join(import.meta.dir, "..");
 
-/** What a sign-in, setup or error page needs. It must stay one file, because a server inlines it. */
+/** What a sign-in, setup, error or documentation page needs. It must stay one file, because a server inlines it. */
 const SOURCES = [
   "theme.css",
   "base.css",
+  "prose.css",
   "src/layout/SignInScreen.css",
   "src/content/Card.css",
   "src/content/Callout.css",

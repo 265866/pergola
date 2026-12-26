@@ -301,3 +301,54 @@ describe("on a very narrow phone", () => {
     }
   });
 });
+
+const PROSE = `<main class="pg-prose" data-page>
+  <h1>Reading the numbers</h1>
+  <p>Ask with <code>GET /api/items</code>, and send the key you were <a href="#key">given</a>.</p>
+  <h2>What comes back</h2>
+  <ul><li>One item for each name.</li><li>Nothing for a name that is not known.
+    <ol><li>Try again later.</li></ol></li></ul>
+  <pre><code>{ "name": "example/tools", "copiedAt": 1767225600, "status": "up", "bytes": 29000000, "kind": "model" }</code></pre>
+  <blockquote><p>Every time is in seconds.</p></blockquote>
+  <div class="pg-prose-wide" role="region" aria-label="Fields" tabindex="0"><table>
+    <caption>Fields</caption>
+    <thead><tr><th>Field</th><th>Kind</th><th>Example</th><th>What it holds</th></tr></thead>
+    <tbody>
+      <tr><th scope="row"><code>name</code></th><td>text</td><td><code>example/tools</code></td><td>The item's name.</td></tr>
+      <tr><th scope="row"><code>copiedAt</code></th><td>number</td><td><code>1767225600</code></td><td>When it was last copied.</td></tr>
+    </tbody>
+  </table></div>
+  <dl><dt>Copy</dt><dd>What is kept here.</dd></dl>
+  <hr>
+  <p><a class="pg-button" data-variant="primary" data-size="md" href="#go"><span class="pg-button-label">Get a key</span></a></p>
+</main>`;
+
+test("running text and a plain table look right with static.css alone", async () => {
+  const css = await staticCss();
+  const { page } = await open({ part: "Callout" });
+  await page.goto("about:blank");
+  await page.setContent(
+    `<!doctype html><meta name="viewport" content="width=device-width"><style>${css}</style>${PROSE}`,
+  );
+  const style = (selector: string, name: string) =>
+    page
+      .locator(selector)
+      .first()
+      .evaluate((element, key) => getComputedStyle(element).getPropertyValue(key), name);
+  const size = async (selector: string) => Number.parseFloat(await style(selector, "font-size"));
+  expect(await size("h1")).toBeGreaterThan(await size("h2"));
+  expect(await size("h2")).toBeGreaterThan(await size("p"));
+  expect(await style("p > code", "font-family")).toContain("mono");
+  expect(await style("pre", "border-top-width")).toBe("1px");
+  expect(await style("pre > code", "background-color")).toBe("rgba(0, 0, 0, 0)");
+  expect(await style("td", "border-bottom-width")).toBe("1px");
+  expect(await style("p > a", "text-decoration-line")).toBe("underline");
+  // What has a class keeps its own looks.
+  expect(await style(".pg-button", "text-decoration-line")).toBe("none");
+  expect(await style(".pg-button", "color")).not.toBe(await style("p > a", "color"));
+  for (const width of [1280, 360]) {
+    await page.setViewportSize({ width, height: 800 });
+    // Long code and a wide table scroll by themselves.
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+  }
+});

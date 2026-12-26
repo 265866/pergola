@@ -6,7 +6,7 @@ import { GROUPS } from "../contract/parts";
 /** Holds every stylesheet to the rules in AGENTS.md. Prints each break with its place. */
 const ROOT = join(import.meta.dir, "..");
 const WIDTHS = new Set(["767.98px", "768px", "1023.98px", "1024px", "1191.98px", "1192px"]);
-const ELEMENTS_ALLOWED = new Set(["base.css"]);
+const ELEMENTS_ALLOWED = new Set(["base.css", "prose.css"]);
 const COLORS_ALLOWED = new Set(["theme.css"]);
 const LAYERLESS = new Set(["layers.css", "styles.css"]);
 
@@ -16,7 +16,7 @@ const used: { name: string; file: string; line: number }[] = [];
 /** Which folder styles each class, so two groups can never fight over one. */
 const owners = new Map<string, string>();
 
-const files = ["layers.css", "theme.css", "base.css", "shadcn.css", "styles.css"];
+const files = ["layers.css", "theme.css", "base.css", "prose.css", "shadcn.css", "styles.css"];
 for (const { folder } of Object.values(GROUPS)) {
   const names = (await readdir(join(ROOT, "src", folder))).filter((name) => name.endsWith(".css"));
   const index = await Bun.file(join(ROOT, "src", folder, "index.css")).text();

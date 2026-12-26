@@ -60,6 +60,12 @@ tests its own logic with a passed-in value and lists the wait in its report.
 | useUnsavedGuard                     | `confirm` (D)                                               |
 | RelativeTime, UpdatedAgo, Countdown | the format helpers (E)                                      |
 
+### Running text
+
+`pg-prose` in `static.css` styles plain elements that have no class, for documentation made by hand or from Markdown.
+It is the one exception to rules 1 and 2 below, in a file of its own, `prose.css`. It reaches only what is
+inside it, and nothing that has a class. `styles.css` does not have it: a page of the app has the parts.
+
 ## Rules for every part
 
 1. **CSS.** Every rule is in `@layer pergola`, on classes with the `pg-` prefix, in the part's own
