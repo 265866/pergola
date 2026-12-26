@@ -587,6 +587,8 @@ export function useFirstFocus(popup: RefObject<HTMLElement | null>, by: OpenedBy
   }, [popup]);
 }
 
+const namesOf = (items: readonly { name: string }[]) => items.map(({ name }) => name);
+
 const light = (event: FocusEvent, on: boolean) =>
   itemAt(event.target)?.toggleAttribute("data-highlighted", on);
 
@@ -597,26 +599,27 @@ const light = (event: FocusEvent, on: boolean) =>
 export function useItems({
   popup,
   opener,
-  names,
+  items: given,
   loop,
   close,
 }: {
   popup: RefObject<HTMLElement | null>;
   opener: RefObject<HTMLElement | null>;
-  /** What typing finds each item by, in order. Empty for one it skips. */
-  names: readonly string[];
+  /** Every item in order. Typing finds it by its name, which is empty for one it skips. */
+  items: readonly { id: string; name: string }[];
   loop: boolean;
   close: () => void;
 }) {
   const typeahead = useTypeahead();
-  const last = useRef(-1);
+  const last = useRef({ id: "", at: -1 });
   // New items may leave out the one that had focus, or draw it as another element. The keys still
-  // belong to the list then, and go on from what is now in its place.
+  // belong to the list then, and go on from the same item, or else from what is now in its place.
   useLayoutEffect(() => {
     const { activeElement } = document;
     if (activeElement !== null && activeElement !== document.body) return;
     const items = itemsIn(popup.current);
-    const next = items[Math.min(last.current, items.length - 1)];
+    const same = given.findIndex(({ id }) => id === last.current.id);
+    const next = items[same === -1 ? Math.min(last.current.at, items.length - 1) : same];
     if (next) focusItem(next);
     else popup.current?.focus({ preventScroll: true });
   });
@@ -624,7 +627,8 @@ export function useItems({
     onFocus(event: FocusEvent) {
       light(event, true);
       const item = itemAt(event.target);
-      last.current = item ? itemsIn(popup.current).indexOf(item) : -1;
+      const at = item ? itemsIn(popup.current).indexOf(item) : -1;
+      last.current = { id: given[at]?.id ?? "", at };
     },
     onBlur: (event: FocusEvent) => light(event, false),
     onPointerMove(event: PointerEvent) {
@@ -656,7 +660,7 @@ export function useItems({
         }
         return;
       }
-      const next = moveTo(key, at, items.length, loop) ?? typeahead.find(event, names, at);
+      const next = moveTo(key, at, items.length, loop) ?? typeahead.find(event, namesOf(given), at);
       if (next !== -1) focusItem(items[next]);
       if (next !== -1 || key === " ") event.preventDefault();
     },

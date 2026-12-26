@@ -303,8 +303,11 @@ function List({ id, name, groups, value, by, held, opener, close, pick }: ListPr
   useRelease(popup, held);
   useFirstFocus(popup, by);
   useFocusBack(popup, opener);
-  const names = groups.flatMap((group) => group.items.map(nameToFind(text)));
-  const keys = useItems({ popup, opener, names, loop: false, close });
+  const nameOf = nameToFind(text);
+  const items = groups.flatMap((group) =>
+    group.items.map((option) => ({ id: option.value, name: nameOf(option) })),
+  );
+  const keys = useItems({ popup, opener, items, loop: false, close });
   return (
     <div className="pg-select-positioner" ref={positioner} role="presentation">
       <div

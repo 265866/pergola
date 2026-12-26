@@ -30,8 +30,8 @@ import {
   moveTo,
   Portal,
   useFocusBack,
-  usePlace,
   usePopupLayer,
+  usePlace,
   usePress,
   useRelease,
 } from "./popup";
@@ -131,6 +131,7 @@ function useChoices(props: ComboboxBase, filter = matches) {
   const [typed, setTyped] = useState<string | null>(null);
   if (open && props.disabled) setOpen(false);
   const popup = useRef<HTMLDivElement>(null);
+  const drawn = useRef<Drawn>({ values: [], lit: null });
   const listId = useId();
   const { options, disabled, invalid, label } = props;
   const wanted = (typed ?? "").trim();
@@ -157,6 +158,7 @@ function useChoices(props: ComboboxBase, filter = matches) {
     setTyped,
     groups,
     popup,
+    drawn,
     listId,
     // Read after its field, though it is drawn at the end of the page.
     owns: open ? `${listId}popup` : undefined,
@@ -396,17 +398,25 @@ const PLAIN = {
   spellCheck: false,
 } as const;
 
-const LIT = "data-highlighted";
+/** The options in the page, in order, and the one that Enter takes. An element may be drawn anew. */
+interface Drawn {
+  values: readonly string[];
+  lit: string | null;
+}
 
-const litIn = (popup: HTMLElement | null) =>
-  popup?.querySelector<HTMLElement>(`[role="option"][${LIT}]`) ?? null;
+type Listed = Pick<Choices, "popup" | "drawn">;
+
+const LIT = "data-highlighted";
 
 /**
  * Marks one option while focus stays in the field. Only attributes change, so moving through a long
  * list draws nothing again.
  */
-function lightUp(popup: HTMLElement | null, option: HTMLElement | null, scroll = true): void {
-  const before = litIn(popup);
+function lightUp({ popup, drawn }: Listed, value: string | null, scroll = true): void {
+  drawn.current.lit = value;
+  const items = itemsIn(popup.current);
+  const option = value === null ? null : (items[drawn.current.values.indexOf(value)] ?? null);
+  const before = items.find((item) => item.hasAttribute(LIT));
   if (before !== option) {
     before?.removeAttribute(LIT);
     option?.setAttribute(LIT, "");
@@ -422,7 +432,7 @@ function lightUp(popup: HTMLElement | null, option: HTMLElement | null, scroll =
 /** The keys of a field with a list. In free text, the arrows also stop at the text itself. */
 function keys(
   event: KeyboardEvent<HTMLInputElement>,
-  { open, setOpen, popup }: Pick<Choices, "open" | "setOpen" | "popup">,
+  { open, setOpen, ...list }: Listed & Pick<Choices, "open" | "setOpen">,
   free = false,
 ): void {
   const { key, currentTarget: field } = event;
@@ -433,23 +443,22 @@ function keys(
     setOpen(true);
     return;
   }
-  const items = itemsIn(popup.current);
-  const lit = litIn(popup.current);
+  const { values, lit } = list.drawn.current;
+  const at = lit === null ? -1 : values.indexOf(lit);
   if (key === "Enter") {
     // Text that is taken as it is may also send the form.
-    if (lit || !free) event.preventDefault();
-    if (lit) lit.click();
-    else setOpen(false);
+    if (at !== -1 || !free) event.preventDefault();
+    if (at === -1) setOpen(false);
+    else itemsIn(list.popup.current)[at]?.click();
     return;
   }
   // Home and End move in the text, when there is any.
   if ((key === "Home" || key === "End") && field.value !== "") return;
-  const at = lit ? items.indexOf(lit) : -1;
-  const leaves = free && at === (key === "ArrowUp" ? 0 : items.length - 1);
-  const next = moveTo(key, at, items.length, true);
+  const leaves = free && at === (key === "ArrowUp" ? 0 : values.length - 1);
+  const next = moveTo(key, at, values.length, true);
   if (next === null) return;
   event.preventDefault();
-  lightUp(popup.current, leaves && at !== -1 ? null : (items[next] ?? null));
+  lightUp(list, leaves && at !== -1 ? null : (values[next] ?? null));
 }
 
 interface ListProps extends ComboboxBase {
@@ -496,7 +505,7 @@ function OpenList({
   const text = useText();
   const positioner = useRef<HTMLDivElement>(null);
   const field = useRef<HTMLInputElement>(null);
-  const { popup, setOpen, listId, name } = choices;
+  const { popup, drawn, setOpen, listId, name } = choices;
   const close = () => setOpen(false);
   usePopupLayer(true, close);
   useRelease(popup, held);
@@ -514,12 +523,13 @@ function OpenList({
   const asked = useRef<string | null | undefined>(undefined);
   // biome-ignore lint/correctness/useExhaustiveDependencies: `groups` stands for the options drawn.
   useLayoutEffect(() => {
-    const items = itemsIn(popup.current);
-    const current = items.find((item) => item.getAttribute("aria-selected") === "true");
-    const start = (typed?.trim() ? !free && items[0] : current) || null;
-    const lit = asked.current === typed ? litIn(popup.current) : null;
+    const values = groups.flatMap((group) => group.items.map(({ value }) => value));
+    const has = (value: string | null) => value !== null && values.includes(value);
+    const stays = asked.current === typed && has(drawn.current.lit);
+    const first = typed?.trim() ? (free ? null : (values[0] ?? null)) : has(chosen) ? chosen : null;
     asked.current = typed;
-    lightUp(popup.current, lit ?? start, lit === null);
+    drawn.current.values = values;
+    lightUp(choices, stays ? drawn.current.lit : first, !stays);
   }, [popup, typed, groups, free]);
   useLayoutEffect(() => {
     const { current: control } = opener;
@@ -561,7 +571,7 @@ function OpenList({
                 // From the control, so that the key goes on to what is beside it.
                 opener.current?.focus({ preventScroll: true });
                 close();
-              } else keys(event, { open: true, setOpen, popup });
+              } else keys(event, { open: true, setOpen, popup, drawn });
             },
           })}
           {loading ? (
@@ -581,9 +591,11 @@ function OpenList({
             onMouseDown={(event) => event.preventDefault()}
             onPointerMove={(event: PointerEvent) => {
               const option = itemAt(event.target);
-              if (event.pointerType !== "touch" && option) lightUp(popup.current, option, false);
+              if (event.pointerType === "touch" || !option) return;
+              const at = itemsIn(popup.current).indexOf(option);
+              lightUp(choices, drawn.current.values[at] ?? null, false);
             }}
-            onPointerLeave={() => lightUp(popup.current, null)}
+            onPointerLeave={() => lightUp(choices, null)}
           >
             {groups.map((group, index) => {
               // By place, because a value may be anything, spaces included.

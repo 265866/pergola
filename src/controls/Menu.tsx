@@ -216,13 +216,17 @@ function Popup({ id, items, label, align, by, held, opener, setOpen }: PopupProp
   useRelease(popup, held);
   useFirstFocus(popup, by);
   useFocusBack(popup, opener);
-  const names = sections.flatMap(({ entries }) =>
+  const all = sections.flatMap(({ entries }) =>
     entries.flatMap((entry) => {
-      if (isAction(entry)) return text(entry.label);
-      return entry.kind === "choice" ? entry.options.map((option) => text(option.label)) : [];
+      if (isAction(entry)) return { id: entry.id, name: text(entry.label) };
+      if (entry.kind !== "choice") return [];
+      return entry.options.map(({ value, label }) => ({
+        id: `${entry.id} ${value}`,
+        name: text(label),
+      }));
     }),
   );
-  const keys = useItems({ popup, opener, names, loop: true, close });
+  const keys = useItems({ popup, opener, items: all, loop: true, close });
 
   // One icon or tick gives every row the same column, so the labels line up.
   const hasIcons = items.some((entry) =>
