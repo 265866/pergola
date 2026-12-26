@@ -11,6 +11,7 @@ const still = (...runs: NeedsYouRun[]) => ({
   start: noop,
   get: (id: string) => runs.find((run) => run.id === id),
   finished: runs.filter((run) => run.state === "done"),
+  open: runs.filter((run) => run.state !== "done"),
 });
 
 const item = (id: string, title: string): NeedsYouItem => ({

@@ -1,6 +1,7 @@
 import { describe, expect, jest, mock, test } from "bun:test";
-import { act, screen, within } from "@testing-library/react";
+import { act, fireEvent, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { useState } from "react";
 import { type NeedsYouItem, NeedsYouList, useNeedsYouRuns } from "../../../index";
 import { expectFocus, NOW, show } from "../../render";
 
@@ -149,6 +150,82 @@ describe("NeedsYouList", () => {
     expect(document.activeElement?.textContent).toContain("Backed up");
   });
 
+  /** An app that drops the item itself, as soon as its action starts or a moment later. */
+  function Dropping({ work, at }: { work: ReturnType<typeof held>; at: "once" | "later" }) {
+    const [items, setItems] = useState(["b", "a"]);
+    const drop = () => setItems((all) => all.filter((id) => id !== "a"));
+    const run = () => {
+      if (at === "once") drop();
+      return work.run();
+    };
+    const list = items.map((id) =>
+      item(id, id === "a" ? { action: { label: "Back up now", run } } : {}),
+    );
+    return (
+      <main id="pg-main" tabIndex={-1}>
+        <NeedsYouList items={list} />
+        <button type="button" onClick={drop}>
+          Refresh
+        </button>
+        <button type="button" onClick={() => setItems(["a", "b"])}>
+          Bring back
+        </button>
+      </main>
+    );
+  }
+  test.each(["once", "later"] as const)(
+    "a failure stays with its item, which the app dropped %s, and so does the focus",
+    async (at) => {
+      const work = held();
+      show(<Dropping work={work} at={at} />);
+      const start = button("Back up now: The backup of a did not run");
+      await userEvent.click(start);
+      if (at === "later") fireEvent.click(button("Refresh"));
+      expect(start.isConnected).toBe(true);
+      expect(start.getAttribute("aria-busy")).toBe("true");
+      expectFocus(start);
+      await work.fail(new Error("The disk is full"));
+      expectFocus(start);
+      const row = start.closest("li") as HTMLElement;
+      expect(within(row).getByText("The disk is full")).toBeTruthy();
+      expect(announced()).toBe("The backup of a did not run: The disk is full");
+      // It needs somebody again.
+      expect(document.querySelector(".pg-needs-count")?.textContent).toBe("2");
+      fireEvent.click(button("Bring back"));
+      expect(screen.getAllByText("The disk is full")).toHaveLength(1);
+      fireEvent.click(button("Refresh"));
+      await userEvent.click(start);
+      expect(work.run).toHaveBeenCalledTimes(2);
+      expect(screen.queryByText("The disk is full")).toBeNull();
+      await work.done("Backed up");
+      expect(start.isConnected).toBe(false);
+      expect(document.activeElement?.textContent).toContain("Backed up");
+    },
+  );
+
+  test("the only item, dropped and failed, is not called nothing", async () => {
+    const work = held();
+    const view = show(<NeedsYouList items={[item("a", { action: work.action })]} empty={null} />);
+    await userEvent.click(button("Back up now: The backup of a did not run"));
+    view.rerender(<NeedsYouList items={[]} />);
+    await work.fail(new Error("The disk is full"));
+    expect(screen.getByText("The disk is full")).toBeTruthy();
+    expect(screen.queryByText("Nothing needs you right now")).toBeNull();
+  });
+
+  test("two items dropped together keep their order, and so the focus", async () => {
+    const [first, second] = [held(), held()];
+    const items = [item("a", { action: first.action }), item("b", { action: second.action })];
+    const view = show(<NeedsYouList items={items} />);
+    await userEvent.click(button("Back up now: The backup of b did not run"));
+    await userEvent.click(button("Back up now: The backup of a did not run"));
+    view.rerender(<NeedsYouList items={[]} />);
+    expect(screen.getAllByRole("listitem").map((row) => row.textContent?.includes("of a"))).toEqual(
+      [true, false],
+    );
+    expectFocus(button("Back up now: The backup of a did not run"));
+  });
+
   test("an item that comes back does not carry the result of the last time", async () => {
     const work = held();
     const items = [item("a", { action: work.action })];
@@ -258,6 +335,41 @@ describe("NeedsYouList", () => {
     await work.done("Backed up a@b.c");
     expect(document.body.innerHTML).not.toContain("a@b.c");
   });
+});
+
+test("a failure whose item has gone leaves after ten minutes, and the clock rests then", async () => {
+  jest.useFakeTimers();
+  try {
+    let now = NOW;
+    let draws = 0;
+    const seen: { runs?: ReturnType<typeof useNeedsYouRuns> } = {};
+    function Page({ items }: { items: NeedsYouItem[] }) {
+      seen.runs = useNeedsYouRuns();
+      draws += 1;
+      return <NeedsYouList items={items} runs={seen.runs} />;
+    }
+    const run = () => Promise.reject(new Error("The disk is full"));
+    const items = [item("a", { action: { label: "Fix", run } })];
+    const view = show(<Page items={items} />, { now: () => now });
+    await act(async () => seen.runs?.start(items[0] as NeedsYouItem));
+    view.rerender(<Page items={[]} />);
+    const pass = (minutes: number) =>
+      act(() => {
+        for (let step = 0; step < minutes * 2; step += 1) {
+          now += 30_000;
+          jest.advanceTimersByTime(30_000);
+        }
+      });
+    pass(9);
+    expect(screen.getByText("The disk is full")).toBeTruthy();
+    pass(2);
+    expect(screen.queryByText("The disk is full")).toBeNull();
+    const before = draws;
+    pass(30);
+    expect(draws).toBe(before);
+  } finally {
+    jest.useRealTimers();
+  }
 });
 
 test("a result that has expired is forgotten, and nothing is drawn for it any more", async () => {

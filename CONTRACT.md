@@ -350,7 +350,9 @@ Shades are worked out on the root, so setting `--pg-page` on an element lower do
   secondary one. The app sorts. The list never does.
 - A run's result stays for ten minutes after it came, also when its item has gone, and then takes the
   focus the button had, unless the reader has moved on. Each result is announced politely, once. A failure shows under its item, with the button ready again.
-- An item that the app drops while its action runs stays until the result takes its place, and does not count.
+- An item that the app drops while its action runs, or at once as it starts, stays until the result takes its
+  place, and does not count. If the action fails, the item stays with the reason and its button for ten more
+  minutes, keeps the focus, and counts again.
   If an item comes back later, it does not show the result of the last time.
 - Without a `severity` an item has no tag, and its tone is neutral.
 - **Phone:** title, tag, age and the short label. The detail is behind the first row's toggle for all but
@@ -706,7 +708,7 @@ Shades are worked out on the root, so setting `--pg-page` on an element lower do
 - `type="text"` with `inputmode`. The text stays as typed. The number is null unless it is valid. Enter
   and leaving commit a valid change, Escape returns to `savedValue`. No wheel, no separators and no exponent.
 - A `spinbutton` with its number and limits. The up and down arrows go one `step`, and stop at a limit. They leave
-  text alone that is no number.
+  text alone that is no number, or whose next number has more than 100 decimal places.
 - Disabled or locked, it commits nothing and keeps what was typed. A number with more digits than a
   JavaScript number holds is refused, however small it is.
 - Its own message waits until the field is left or Enter is pressed. The first Escape is for the number,

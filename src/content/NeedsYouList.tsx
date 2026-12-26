@@ -70,11 +70,15 @@ export interface NeedsYouRuns {
    * gone.
    */
   finished: readonly NeedsYouRun[];
+  /** Runs that have not ended, and those that failed in the last ten minutes. Their items stay in the list. */
+  open: readonly NeedsYouRun[];
 }
 
 export interface NeedsYouRun {
   id: string;
   title: string;
+  /** What it runs for, in case the app drops that before it has ended. */
+  item?: NeedsYouItem | undefined;
   state: "running" | "done" | "failed";
   /** The result, or why it failed. */
   text: string;
@@ -86,14 +90,17 @@ const toneOf = (severity: Severity | undefined): Tone =>
 
 const LASTS = 10 * 60 * 1000;
 
-const isFresh = (run: NeedsYouRun, now: number) => run.state !== "done" || now - run.at < LASTS;
+const isRecent = (run: NeedsYouRun, now: number) => now - run.at < LASTS;
+const isFresh = (run: NeedsYouRun, now: number) => run.state !== "done" || isRecent(run, now);
 
 export function useNeedsYouRuns(): NeedsYouRuns {
   const { clock } = useContext(PergolaContext);
   const labels = useLabels();
   const [runs, setRuns] = useState<ReadonlyMap<string, NeedsYouRun>>(() => new Map());
-  // Only a result grows old. Once it has, it is forgotten, and the clock has nothing to do here.
-  const ages = [...runs.values()].some(({ state }) => state === "done");
+  // Only what has ended grows old. Once it has, the clock has nothing to do here.
+  const ages = [...runs.values()].some(
+    (run) => run.state === "done" || (run.state === "failed" && isRecent(run, clock.get())),
+  );
   const now = useNow(ages ? 30_000 : Number.POSITIVE_INFINITY);
   useEffect(() => {
     setRuns((all) => {
@@ -109,7 +116,7 @@ export function useNeedsYouRuns(): NeedsYouRuns {
       const { id, title, action } = item;
       if (!action || !("run" in action) || started.current.has(id)) return;
       const record = (state: NeedsYouRun["state"], text: string) => {
-        const run = { id, title, state, text, at: clock.get() };
+        const run = { id, title, item, state, text, at: clock.get() };
         setRuns((all) => new Map(all).set(id, run));
       };
       const work = async () => {
@@ -138,6 +145,9 @@ export function useNeedsYouRuns(): NeedsYouRuns {
       finished: [...runs.values()]
         .filter((run) => run.state === "done" && isFresh(run, now))
         .sort((a, b) => b.at - a.at),
+      open: [...runs.values()].filter(
+        (run) => run.state === "running" || (run.state === "failed" && isRecent(run, now)),
+      ),
     };
   }, [start, runs, now]);
 }
@@ -203,11 +213,14 @@ export function NeedsYouList({
 
   const listed = new Set(items.map((item) => item.id));
   const gone = runs.finished.filter((run) => !listed.has(run.id));
-  // An app may drop an item before the answer to its action. It stays until the result takes its place.
+  // An app may drop an item before the answer to its action. It stays until the result takes its place, or
+  // with the reason why there is none. In the order they had: moving a row would drop its focus.
   const [busy, setBusy] = useState<readonly NeedsYouItem[]>([]);
-  const isRunning = ({ id }: NeedsYouItem) => runs.get(id)?.state === "running";
-  const leaving = busy.filter((item) => !listed.has(item.id) && isRunning(item));
-  const nowBusy = [...leaving, ...items.filter(isRunning)];
+  const isOpen = ({ id }: NeedsYouItem) => runs.open.some((run) => run.id === id);
+  const known = new Set(busy.map(({ id }) => id));
+  const unseen = runs.open.flatMap(({ id, item }) => (item && !known.has(id) ? item : []));
+  const leaving = [...busy, ...unseen].filter((item) => !listed.has(item.id) && isOpen(item));
+  const nowBusy = [...leaving, ...items.filter(isOpen)];
   if (nowBusy.length !== busy.length || nowBusy.some((item, index) => item !== busy[index])) {
     setBusy(nowBusy);
   }
@@ -244,12 +257,13 @@ export function NeedsYouList({
     result.focus({ preventScroll: true });
   });
 
-  const quiet = items.length === 0 && calm;
+  const waiting = [...leaving.filter((item) => runs.get(item.id)?.state === "failed"), ...items];
+  const quiet = waiting.length === 0 && calm;
   const hidden = quiet && empty === null && gone.length === 0 && leaving.length === 0;
 
   const shown = limit === undefined || all ? items : items.slice(0, limit);
   const rest = limit === undefined ? 0 : items.length - limit;
-  const worst = WORST_FIRST.find((tone) => items.some((item) => toneOf(item.severity) === tone));
+  const worst = WORST_FIRST.find((tone) => waiting.some((item) => toneOf(item.severity) === tone));
   const rows = [...leaving, ...shown];
   const filled = rows.length > 0 || gone.length > 0 || (quiet && empty !== null);
 
@@ -260,9 +274,9 @@ export function NeedsYouList({
           className="pg-needs"
           title={title ?? labels.needsYou}
           caption={
-            items.length > 0 ? (
+            waiting.length > 0 ? (
               <span className="pg-needs-count" data-tone={worst}>
-                {items.length}
+                {waiting.length}
               </span>
             ) : null
           }
