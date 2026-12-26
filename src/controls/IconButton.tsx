@@ -1,4 +1,4 @@
-import type { HTMLAttributes, ReactElement, ReactNode, Ref } from "react";
+import type { DOMAttributes, ReactElement, ReactNode, Ref } from "react";
 import { Spinner } from "../content/Spinner";
 import { cx } from "../lib/cx";
 import { Link } from "../provider/link";
@@ -31,7 +31,26 @@ export interface IconButtonProps
   download?: boolean | string | undefined;
 }
 
+type Drawn = HTMLAnchorElement | HTMLButtonElement;
+
+/** The type of a method, which also takes a handler that says itself that its element is a button. */
+type HandlerOf<Event> = { handle(event: Event): void }["handle"];
+
+/**
+ * With an address, a handler gets the anchor, or the button while that cannot be followed. Ask which before
+ * using what only a button has: `event.currentTarget instanceof HTMLButtonElement`.
+ */
+export type IconLinkProps = {
+  [Name in keyof IconButtonProps]: Name extends keyof DOMAttributes<Drawn>
+    ? DOMAttributes<Drawn>[Name] extends ((event: infer Event) => void) | undefined
+      ? HandlerOf<Event> | undefined
+      : IconButtonProps[Name]
+    : IconButtonProps[Name];
+};
+
 /** A square button with only an icon. It is drawn at 28 or 32px and answers to a 44px touch. */
+export function IconButton(props: IconButtonProps & { href?: undefined }): ReactElement;
+export function IconButton(props: IconLinkProps): ReactElement;
 export function IconButton({
   ref,
   label,
@@ -48,7 +67,7 @@ export function IconButton({
   className,
   title,
   ...rest
-}: IconButtonProps): ReactElement {
+}: IconLinkProps): ReactElement {
   const text = useText();
   const name = text(label);
   const kept = useKeptFocus(ref);
@@ -78,8 +97,7 @@ export function IconButton({
     } = rest;
     return (
       <Link
-        // A handler is typed for a button and gets the anchor, which has all that the two share.
-        {...(shared as HTMLAttributes<HTMLElement>)}
+        {...shared}
         ref={kept}
         href={href}
         external={external}
