@@ -80,8 +80,9 @@ export function installProbe({ count, clock, at }: ProbeOptions): void {
     sibling: Fiber | null;
     alternate: Fiber | null;
   }
-  // Function, class, forwardRef, memo and simple memo components.
-  const COMPONENTS = new Set([0, 1, 11, 14, 15]);
+  // Function, class, forwardRef and simple memo components. A memo with a comparison of its own (14)
+  // only wraps the component that is counted.
+  const COMPONENTS = new Set([0, 1, 11, 15]);
   const RAN = 1;
   const nameOf = (type: unknown): string => {
     const one = type as { displayName?: string; name?: string; type?: unknown; render?: unknown };

@@ -79,7 +79,7 @@ async function time(
   }
   const { cpu, limiter } = batches.reduce((a, b) => (b.cpu < a.cpu ? b : a));
   const paint = middle(paints);
-  const waits = cpu < paint / 2 ? "waiting for the screen's next frame" : limiter;
+  const waits = cpu < paint * 0.75 ? "waiting for the screen's next frame" : limiter;
   return {
     [`${name}.paint`]: about(paint, "ms", waits),
     [`${name}.cpu`]: about(cpu, "ms", limiter),

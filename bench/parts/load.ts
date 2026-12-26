@@ -1,5 +1,6 @@
 import type { BrowserContext, CDPSession } from "playwright-core";
 import { check, DESKTOP, launch, launchFresh, openTab, PHONE, STILL, totals } from "../lib/browser";
+import { sizes } from "../lib/compress";
 import { openSite, type Site } from "../lib/site";
 import { identify, idleByModule, type Owner } from "../lib/sourcemap";
 import type { Stage } from "../lib/stage";
@@ -97,6 +98,29 @@ async function visit(context: BrowserContext, site: Site, slow: boolean) {
   return { ...result, ...seen, work };
 }
 
+/** Runs in the page. Splits its rules by whether anything on it matches them, states left aside. */
+function splitRules() {
+  const [used, unused] = [[] as string[], [] as string[]];
+  const states =
+    /::?(?!(?:is|where|not|has|root|nth-child|first-child|last-child)\b)[a-z-]+(?:\([^()]*\))?/g;
+  const visit = (rules: CSSRuleList) => {
+    for (const rule of rules) {
+      if (rule instanceof CSSStyleRule) {
+        let found = true;
+        try {
+          found = document.querySelector(rule.selectorText.replace(states, "") || "*") !== null;
+        } catch {
+          // What is left of the selector cannot be read, so the rule counts as used.
+        }
+        (found ? used : unused).push(rule.cssText);
+      } else if ("cssRules" in rule) visit(rule.cssRules as CSSRuleList);
+      else used.push(rule.cssText);
+    }
+  };
+  for (const sheet of document.styleSheets) visit(sheet.cssRules);
+  return { used: used.join(""), unused: unused.join("") };
+}
+
 /**
  * The part of each page's script that did not run by the time the page was drawn. Some of it is
  * needed later, by a press. The rest is what tree shaking could not see was unused.
@@ -115,6 +139,7 @@ async function idleCode(stage: Stage) {
     const drawn = app === "overview" ? "tbody tr a" : ".pg-button";
     await page.waitForSelector(drawn, { state: "attached" });
     const { result } = await cdp.send("Profiler.takePreciseCoverage");
+    const rules = await page.evaluate(splitRules);
     check(problems, app);
     await context.close();
 
@@ -141,6 +166,7 @@ async function idleCode(stage: Stage) {
       return { idle: own.reduce((sum, one) => sum + one.idle, 0), largest: own.slice(0, 12) };
     };
     pages[app] = {
+      css: { used: sizes(rules.used), unused: sizes(rules.unused) },
       total,
       idle,
       pergola: of("pergola"),
