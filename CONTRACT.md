@@ -831,17 +831,23 @@ Shades are worked out on the root, so setting `--pg-page` on an element lower do
   looks into arrays, plain objects and dates, ten levels deep. Anything else is taken as it came, such as an
   instance of a class, or an object with a getter. So the app never changes `data` in place.
 - `loading` is also true while trying again after a first read that failed. `error` stays until it works.
-- After a failure the wait is at least a second, whatever `every` says.
+- After a failure the wait is at least a second, whatever `every` says. That goes for the read after a write
+  too: it is one try, and with `every: null` there is no other until somebody asks.
 - A tab that comes back reads at once, unless the last read was less than ten seconds ago and nothing is due.
 - `reload()` and `invalidate()` always read at once, also in a hidden tab or under an open dialog. Both give
   a promise that ends with that read. So does the `invalidate()` of the cache.
 - `set(data)` takes what a write answered with, in place of `invalidate()`. It counts as read at that moment, so
   nothing that began before shows any more, here or in another tab. The next read is one `every` later.
+- **After a sign-out** what a part got before does nothing: `set`, `reload` and `invalidate` that an app calls
+  late, such as when a request ends, and a read that was running. The part has new ones when it is drawn again.
 - **Cache:** parts with the same key share one read, at the shortest `every` among them. A part that
   appears reads again only when the data is older than its `every`, or than 10 seconds without one, or
   when it was invalidated or had failed. Every key on screen is kept, and besides those the hundred that
   were used last. A key that was forgotten starts empty.
-- `initial` belongs to the key it came with. A new `at` brings newer data from the app.
+- `initial` belongs to the key it came with. A new `at` brings newer data from the app. After a write or a
+  sign-out its `at` has to be later than that of all data the app had given to the cache before, because a
+  clock may be set back and a server's may be ahead. Until then the part reads. The same `at` is never taken
+  twice for a key.
 - `previous` in what a `read` is given is the data that is there. A read that finds nothing new returns
   that same object.
 - **Fetching less:** `pergola/poll` has `readChanges()` (a 304, or a JSON Patch with a `Delta-Base`),
