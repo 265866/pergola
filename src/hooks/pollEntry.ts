@@ -3,6 +3,9 @@ import type { PollCache, PollContext } from "./usePoll";
 
 type Read = (context: PollContext) => Promise<unknown>;
 
+/** The cache holds data of many types. Reads that share a key have to agree on its own. */
+export const readForKey = <T>(read: (context: PollContext<T>) => Promise<T>): Read => read as Read;
+
 export interface PollState {
   /** Whether anything was ever read. The data itself may be undefined. */
   has: boolean;
@@ -48,6 +51,8 @@ const AFTER_FAILURE = 1000;
 /** `setTimeout` runs at once for anything longer. */
 const LONGEST = 2 ** 31 - 1;
 const KEPT = 100;
+/** How much longer a tab waits after another one's read, so that the other one reads next time too. */
+const BEHIND = 1.2;
 
 const EMPTY: PollState = {
   has: false,
@@ -60,6 +65,8 @@ const EMPTY: PollState = {
 
 /** Runs on while the clock on the wall is set, so an interval keeps its length. */
 const elapsed = () => performance.now();
+/** The same moment in every tab of a browser. */
+const shared = () => performance.timeOrigin + performance.now();
 
 /** The data of one key, and the only place that reads it. */
 export class PollEntry {
@@ -76,6 +83,12 @@ export class PollEntry {
   private stale = false;
   /** The data came from the app and not from a read. It is not read again without an interval. */
   private seeded = false;
+  /** The data came from a read of another tab. */
+  private followed = false;
+  /** When the read of the data started, or the data was last called out of date. */
+  private knownAt = 0;
+
+  constructor(private readonly onRead: (data: unknown, startedAt: number) => void = () => {}) {}
 
   readonly get = (): PollState => this.state;
 
@@ -156,8 +169,23 @@ export class PollEntry {
     return promise;
   }
 
+  /** Takes what another tab read, unless this one knows better. */
+  receive(data: unknown, startedAt: number): void {
+    if (startedAt <= this.knownAt || (this.idle && !this.state.has)) return;
+    const reader = [...this.readers].pop();
+    const now = reader ? reader.now() : null;
+    this.knownAt = startedAt;
+    this.endedAt = elapsed();
+    this.followed = true;
+    this.stale = false;
+    const kept = this.state.has ? keep(this.state.data, data) : data;
+    this.set({ has: true, data: kept, error: null, updatedAt: now, checkedAt: now });
+    if (reader) this.schedule();
+  }
+
   invalidate(): void {
     this.stale = true;
+    this.knownAt = shared();
     const waiters = this.drop();
     if (this.pick()) this.start(waiters);
     else settle(waiters);
@@ -174,6 +202,7 @@ export class PollEntry {
     const waiters = this.drop();
     this.endedAt = null;
     this.stale = false;
+    this.knownAt = shared();
     this.set(EMPTY);
     if (this.pick()) this.start(waiters);
     else settle(waiters);
@@ -206,7 +235,8 @@ export class PollEntry {
     if (this.stale || this.endedAt === null) return Number.NEGATIVE_INFINITY;
     const wait = this.polls(reader) ? this.wait(reader) : null;
     if (wait === null) return Number.POSITIVE_INFINITY;
-    return this.endedAt + (this.state.error ? Math.max(wait, AFTER_FAILURE) : wait);
+    if (this.state.error) return this.endedAt + Math.max(wait, AFTER_FAILURE);
+    return this.endedAt + (this.followed ? wait * BEHIND : wait);
   }
 
   private readonly schedule = (): void => {
@@ -246,7 +276,8 @@ export class PollEntry {
     }
     this.set({ running: true });
     // Async, so a function that throws before its first await is a failed read too.
-    const answer = (async () => read({ signal: run.controller.signal }))();
+    const answer = (async () =>
+      read({ signal: run.controller.signal, previous: this.state.data }))();
     answer.then(
       (data) => this.end(run, { data }),
       (error: unknown) =>
@@ -263,8 +294,15 @@ export class PollEntry {
     const now = reader ? reader.now() : null;
     if ("data" in result) {
       this.endedAt = elapsed();
-      const data = this.state.has ? keep(this.state.data, result.data) : result.data;
+      this.followed = false;
+      const startedAt = performance.timeOrigin + run.startedAt;
+      // Another tab may have read later than this one, and have been faster.
+      const isOlder = this.state.has && startedAt < this.knownAt;
+      const answer = isOlder ? this.state.data : result.data;
+      this.knownAt = Math.max(startedAt, this.knownAt);
+      const data = this.state.has ? keep(this.state.data, answer) : answer;
       this.set({ has: true, data, error: null, updatedAt: now, checkedAt: now, running: false });
+      if (!isOlder) this.onRead(data, startedAt);
       settle(run.waiters);
     } else if (reader) {
       this.endedAt = elapsed();
@@ -314,7 +352,9 @@ export class PollEntry {
     const returns = [...this.readers].some(
       (reader) => reader.pauseWhenHidden && this.polls(reader) && this.wait(reader) !== null,
     );
-    if (!returns) this.schedule();
+    // While it was hidden, another tab may have read for this one too.
+    const isFresh = this.followed && [...this.readers].every((one) => this.due(one) > elapsed());
+    if (!returns || (isFresh && !run)) this.schedule();
     else if (!run) this.start([]);
     // A read from before the tab was hidden may have been frozen half way.
     else if (hiddenAt !== null && run.startedAt <= hiddenAt) this.start(this.drop());
@@ -333,11 +373,15 @@ function settle(waiters: readonly Waiter[]): void {
 export class Cache implements PollCache {
   /** Goes up when everything is cleared, so a part also lets go of data it kept from another key. */
   epoch = 0;
+  /** Set to pass on what is read here. */
+  onRead: ((key: string, data: unknown, startedAt: number) => void) | null = null;
   private readonly entries = new Map<string, PollEntry>();
 
   /** Oldest use first, so the ones to forget are at the front. */
   entry(key: string): PollEntry {
-    const entry = this.entries.get(key) ?? new PollEntry();
+    const entry =
+      this.entries.get(key) ??
+      new PollEntry((data, startedAt) => this.onRead?.(key, data, startedAt));
     this.entries.delete(key);
     this.entries.set(key, entry);
     if (this.entries.size > KEPT) {
@@ -354,8 +398,13 @@ export class Cache implements PollCache {
     for (const entry of entries) entry?.invalidate();
   }
 
-  prefetch<T>(key: string, read: (context: PollContext) => Promise<T>): void {
-    this.entry(key).prefetch(read);
+  /** What another tab read for this key, if it is in use here. */
+  receive(key: string, data: unknown, startedAt: number): void {
+    this.entries.get(key)?.receive(data, startedAt);
+  }
+
+  prefetch<T>(key: string, read: (context: PollContext<T>) => Promise<T>): void {
+    this.entry(key).prefetch(readForKey(read));
   }
 
   clear(): void {

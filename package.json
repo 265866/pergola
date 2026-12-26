@@ -18,6 +18,8 @@
   "exports": {
     ".": "./index.ts",
     "./format": "./format.ts",
+    "./poll": "./poll.ts",
+    "./poll-server": "./poll-server.ts",
     "./theme-check": "./theme-check.ts",
     "./theme-script": "./theme-script.ts",
     "./theme-init.js": "./theme-init.js",

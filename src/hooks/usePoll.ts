@@ -1,12 +1,14 @@
 import { useContext, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { PergolaContext } from "../provider/context";
 import { useIsLayerOpen } from "../provider/layers";
-import { Cache, DEFAULT_TIMEOUT, PollEntry, type Reader } from "./pollEntry";
+import { Cache, DEFAULT_TIMEOUT, PollEntry, type Reader, readForKey } from "./pollEntry";
 
 /** What a read gets to work with. */
-export interface PollContext {
+export interface PollContext<T = unknown> {
   /** Aborted when the read is replaced, times out, or the part unmounts. */
   signal: AbortSignal;
+  /** The last good data of this key. Return the same object when the server says nothing changed. */
+  previous?: T | undefined;
 }
 
 /**
@@ -21,7 +23,7 @@ export interface PollCache {
    */
   invalidate(key: string | null): void;
   /** Reads ahead, such as when the pointer is over a link. */
-  prefetch<T>(key: string, read: (context: PollContext) => Promise<T>): void;
+  prefetch<T>(key: string, read: (context: PollContext<T>) => Promise<T>): void;
   /** Forgets everything, such as when the person signs out. What is on screen is read again. */
   clear(): void;
 }
@@ -33,7 +35,7 @@ export interface PollOptions<T> {
    * The app's own request. Throw to report a failure. Null pauses, drops a read that is running, and
    * keeps what is on screen.
    */
-  read: ((context: PollContext) => Promise<T>) | null;
+  read: ((context: PollContext<T>) => Promise<T>) | null;
   /**
    * Milliseconds from the end of one read to the start of the next. Null reads once. A function
    * decides from the last data, such as faster while a job runs. After a failure it is at least a
@@ -109,6 +111,11 @@ function placeAt(key: string, cache: PollCache | undefined, before: Place | null
  * Reads the app's data again and again. One read runs at a time, an older answer never replaces a
  * newer one, and the last good data stays through a failure. It never fetches by itself.
  */
+// First, so that the type of the data still follows from a `read` that takes no `previous`.
+export function usePoll<Read extends (context: PollContext) => Promise<unknown>>(
+  options: Omit<PollOptions<Awaited<ReturnType<Read>>>, "read"> & { read: Read },
+): Poll<Awaited<ReturnType<Read>>>;
+export function usePoll<T>(options: PollOptions<T>): Poll<T>;
 export function usePoll<T>(options: PollOptions<T>): Poll<T> {
   const { key, read, every, initial, cache } = options;
   const { timeout = DEFAULT_TIMEOUT, pauseWhenHidden = true } = options;
@@ -147,7 +154,7 @@ export function usePoll<T>(options: PollOptions<T>): Poll<T> {
     noAnswer: labels.noAnswer,
   }));
   useEffect(() => {
-    reader.read = read;
+    reader.read = read && readForKey(read);
     reader.every = typeof every === "function" ? (data) => every(data as T | undefined) : every;
     reader.timeout = timeout;
     reader.pauseWhenHidden = pauseWhenHidden;

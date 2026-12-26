@@ -52,6 +52,22 @@ test("the engine really has none of a browser's globals", async () => {
   expect(await run("", read)).toBe(names.map(() => "undefined").join());
 });
 
+test("a server without anything answers polls", async () => {
+  const code = await bundle(
+    `import { answerPolls } from ${JSON.stringify(join(ROOT, "poll-server.ts"))};
+     const answer = answerPolls();
+     const ask = (data, ifNoneMatch) =>
+       answer({ key: "a", data, ifNoneMatch, accept: "application/json-patch+json" });
+     const rows = Array.from({ length: 50 }, (_, id) => ({ id, up: true }));
+     const { ETag } = ask(rows, null).headers;
+     const changed = rows.map((row) => (row.id === 7 ? { id: 7, up: false } : row));
+     globalThis.result = [ask(rows, ETag).status, ask(changed, ETag).body].join(" ");`,
+  );
+  expect(await run(code, "globalThis.result")).toBe(
+    '304 [{"op":"replace","path":"/7/up","value":false}]',
+  );
+});
+
 test("the whole package loads", async () => {
   const code = await bundle(
     `import * as pergola from ${JSON.stringify(join(ROOT, "index.ts"))};

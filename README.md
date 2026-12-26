@@ -160,6 +160,49 @@ or put `themeScript({ storageKey: "app.theme" })` from `pergola/theme-script` in
 The text never changes for the same options, so a policy can allow it by hash. Give the provider the same
 key: `<PergolaProvider theme={{ storageKey: "app.theme" }}>`.
 
+## Fetching less
+
+`usePoll` skips hidden tabs and draws only what an answer changed. The rest needs the app's help, and
+each step works without the others. `pergola/poll` is for the browser and `pergola/poll-server` for any
+JavaScript server.
+
+**Answer "not changed", or only the changes.** Seventy rows that did not change then cost 94 bytes
+instead of 1,029, headers included, and one changed row about 250.
+
+```ts
+// In the app
+import { readChanges } from "pergola/poll";
+const read = readChanges<Overview>((request) => fetch("/api/overview", request));
+const poll = usePoll({ key: "overview", read, every: 15_000 });
+
+// On the server
+import { answerPolls } from "pergola/poll-server";
+const answer = answerPolls();
+const { status, headers, body } = answer({
+  key: `overview:${user.id}`, // Two people never share a key.
+  data: await readOverview(user),
+  ifNoneMatch: request.headers.get("If-None-Match"),
+  accept: request.headers.get("Accept"),
+});
+return new Response(body, { status, headers });
+```
+
+With a server in another language, an `ETag` and a 304 are enough. Leave out what changes by itself, such
+as the time of the answer, or no two answers are ever the same.
+
+**Read once for all tabs.** `shareTabs(cache, user.id)` after `createPollCache()`. One tab reads and the
+others follow. Call what it returns when the person signs out.
+
+**Slow down when nobody looks.** `every: useWatched() ? 15_000 : 120_000`. It reads at once when somebody
+comes back.
+
+**Compress and cache.** Serve scripts, styles and fonts with Brotli and
+`Cache-Control: public, max-age=31536000, immutable` under names that change with their content. Compress
+API answers too: a table of 500 rows shrinks to about a tenth.
+
+**Send the first answer with the page.** Pass data that is already in the page as `initial`, and the first
+read waits for its turn.
+
 ## Pages without JavaScript
 
 `pergola/static.css` is one file with the theme and the styles of buttons, fields, callouts and sign-in

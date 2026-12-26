@@ -789,6 +789,14 @@ Shades are worked out on the root, so setting `--pg-page` on an element lower do
   appears reads again only when the data is older than its `every`, or than 10 seconds without one, or
   when it was invalidated or had failed. The hundred keys used last are kept.
 - `initial` belongs to the key it came with. A new `at` brings newer data from the app.
+- `previous` in what a `read` is given is the data that is there. A read that finds nothing new returns
+  that same object.
+- **Fetching less:** `pergola/poll` has `readChanges()` (a 304, or a JSON Patch with a `Delta-Base`),
+  `shareTabs()` and `useWatched()`. `pergola/poll-server` has `answerPolls()`, which runs in any engine.
+  They are entries of their own, so an app without them loads nothing for them.
+- **Tabs that share** have no leader. Whoever takes another's answer waits a fifth longer, so the tab that
+  read goes on reading. An answer that began before a write here is refused. A tab that others kept fresh
+  does not read on return.
 - Writes are the app's own, and never time out here.
 - **Settled:** a push from a server calls `reload`. Paging stays in the app for now.
 

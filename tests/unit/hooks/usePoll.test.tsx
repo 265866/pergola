@@ -516,6 +516,71 @@ describe("changing the key", () => {
 });
 
 describe("data that is already here", () => {
+  test("a read that takes only the signal keeps its inferred result type", async () => {
+    const { result } = renderHook(() =>
+      usePoll({ key: "n", every: null, read: async ({ signal }) => (signal.aborted ? 0 : 1) }),
+    );
+    await pass(0);
+    const count: number | undefined = result.current.data;
+    expect(count).toBe(1);
+  });
+
+  test("a confirmed answer keeps its rows, advances the stamp and clears a failure", async () => {
+    const initial = { data: [{ id: "a" }], at: START };
+    const failure = new Error("offline");
+    let failing = true;
+    const { result } = renderHook(
+      () =>
+        usePoll<{ id: string }[]>({
+          key: "items",
+          initial,
+          every: 15_000,
+          read: async ({ previous }) => {
+            if (failing) throw failure;
+            return previous ?? [];
+          },
+        }),
+      { wrapper },
+    );
+    await pass(15_000);
+    expect(result.current.error).toBe(failure);
+    expect(result.current.updatedAt).toBe(START);
+    failing = false;
+    await pass(15_000);
+    expect(result.current.data).toBe(initial.data);
+    expect(result.current.updatedAt).toBe(START + 30_000);
+    expect(result.current.checkedAt).toBe(START + 30_000);
+    expect(result.current.error).toBeNull();
+  });
+
+  test("only the current key supplies a previous answer, including on a read ahead", async () => {
+    const cache = createPollCache();
+    const seen: (string | undefined)[] = [];
+    const read: NonNullable<PollOptions<string>["read"]> = async ({ previous }) => {
+      seen.push(previous);
+      return previous ?? "first";
+    };
+    const { rerender, unmount } = poll({
+      read,
+      cache,
+      every: null,
+      initial: { data: "A", at: START },
+    });
+    rerender({ key: "b" });
+    await pass(0);
+    rerender({ key: "a" });
+    await act(async () => cache.invalidate("a"));
+    expect(seen).toEqual([undefined, "A"]);
+    unmount();
+    await pass(15_000);
+    cache.prefetch("a", read);
+    await pass(0);
+    cache.clear();
+    cache.prefetch("a", read);
+    await pass(0);
+    expect(seen).toEqual([undefined, "A", "A", undefined]);
+  });
+
   test("shows on the server and the first draw, and is read again when it is old", async () => {
     const { reads, read, last } = server();
     const initial = { data: "from the page", at: START - 5000 };

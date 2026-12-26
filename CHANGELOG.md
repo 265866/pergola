@@ -42,6 +42,11 @@ and says so here.
   with them downloads 38 to 45 KB less. A combobox also draws without `Intl`.
 - Popups are tested by keyboard, pointer, touch and accessibility tree in Chromium, Firefox and WebKit, with
   `bun run test:popups`.
+- `pergola/poll` with `readChanges()`, `shareTabs()` and `useWatched()`, and `pergola/poll-server` with
+  `answerPolls()`, for polls that fetch only what changed. A `read` also gets `previous`, the last good data.
+- What an answer to a poll repeats stays the same object, and a table draws a row again only when what it
+  holds has changed. So never change either in place.
+- `<html>` has `data-pg-settling` for up to a second after a table of more than 150 rows was sorted.
 - `pergola-css`, a command that writes only the styles an app uses.
 - `fonts.css`: small copies of Inter and JetBrains Mono, 30 KB for English instead of 85. Until they come,
   the system's font is drawn with their measures, so no text moves.
