@@ -92,6 +92,9 @@ const { html, hashes } = await drawPage({
 });
 ```
 
+- Addresses in the styles have to start with a slash, because the page has another address than the
+  stylesheet had. `drawPage` refuses others. Vite writes them so. With Bun and the fonts left out of the
+  stylesheet, put them right first: `css.replaceAll("./fonts/", "/assets/fonts/")`.
 - Start the app with `hydrateRoot(root, <App />)` in place of `createRoot(root).render(<App />)`.
 - Draw one page for each address, because the title and the marked link differ. Send any other address the
   plain page, and choose by `root.firstChild` which way to start.

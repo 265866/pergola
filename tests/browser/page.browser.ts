@@ -1,8 +1,10 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { join } from "node:path";
 import type { Browser } from "playwright-core";
-import { drawPage } from "../../page";
+import { renderToString } from "react-dom/server";
+import { drawPage, strictMarkup } from "../../page";
 import { app } from "../fixtures/drawn/app";
+import { table } from "../fixtures/drawn/tableApp";
 import { launch } from "./harness";
 
 const ROOT = join(import.meta.dir, "../..");
@@ -130,6 +132,109 @@ test("React in development finds no difference but how a style is written", asyn
   expect(changed.filter((line) => !/^ *[+-] +style=\{\{/.test(line))).toEqual([]);
   expect(problems).toHaveLength(1);
   await page.close();
+});
+
+test("styles with the line ends of Windows still have the hash that the browser takes", async () => {
+  for (const end of ["\r\n", "\r", "\n"]) {
+    const css = ["p{color:red}", "p{font-size:45px}", ""].join(end);
+    const { html, hashes } = await drawPage({
+      app: "",
+      title: "a",
+      css,
+      scripts: [],
+      head: "<p>a</p>",
+    });
+    const page = await browser.newPage();
+    await page.route("**/*", (route) =>
+      route.fulfill({
+        contentType: "text/html",
+        headers: {
+          "content-security-policy": `default-src 'none'; script-src ${hashes.script}; style-src ${hashes.style}`,
+        },
+        body: html,
+      }),
+    );
+    await page.goto(new URL("/lines", server.url).href);
+    expect(await page.locator("p").evaluate((one) => getComputedStyle(one).fontSize)).toBe("45px");
+    await page.close();
+  }
+});
+
+test("an address in the styles that the page would look for in the wrong place is refused", () => {
+  const page = { app: null, title: "", scripts: [] };
+  for (const url of ["./fonts/a.woff2", "fonts/a.woff2", "'../a.png'", '"a.png"']) {
+    expect(drawPage({ ...page, css: `a{src:url(${url})}` })).rejects.toThrow("start with a slash");
+  }
+  for (const url of [
+    "/a.woff2",
+    '"/a.png"',
+    "data:image/png;base64,AA",
+    "https://example.com/a",
+    "#a",
+  ]) {
+    expect(drawPage({ ...page, css: `a{src:url(${url})}` })).resolves.toBeTruthy();
+  }
+});
+
+test("a table that an app's own server draws has its widths before the script and after", async () => {
+  const built = await Bun.build({
+    entrypoints: [join(ROOT, "tests/fixtures/drawn/table.tsx"), join(ROOT, "styles.css")],
+    target: "browser",
+    define: { "process.env.NODE_ENV": '"production"' },
+  });
+  const text = (end: string) => built.outputs.find(({ path }) => path.endsWith(end))?.text();
+  const [script = "", css = ""] = await Promise.all([text(".js"), text(".css")]);
+  const widths = async (policy: string | null, body: string) => {
+    const page = await browser.newPage({ viewport: { width: 1000, height: 600 } });
+    const problems: string[] = [];
+    page.on("console", (message) => {
+      if (message.type() === "error") problems.push(message.text());
+    });
+    let send = () => {};
+    const asked = new Promise<void>((resolve) => {
+      send = resolve;
+    });
+    await page.route("**/*", async (route) => {
+      const { pathname } = new URL(route.request().url());
+      if (pathname === "/table.css") return route.fulfill({ contentType: "text/css", body: css });
+      if (pathname === "/table.js") {
+        await asked;
+        return route.fulfill({ contentType: "text/javascript", body: script });
+      }
+      return route.fulfill({
+        contentType: "text/html",
+        headers: policy ? { "content-security-policy": policy } : {},
+        body: `<!doctype html><link rel="stylesheet" href="/table.css"><div id="root">${body}`,
+      });
+    });
+    await page.goto(new URL("/table", server.url).href, { waitUntil: "commit" });
+    const read = () =>
+      page
+        .locator("tbody tr:first-child > *")
+        .evaluateAll((cells) =>
+          cells.map((cell) => Math.round(cell.getBoundingClientRect().width)),
+        );
+    await page.locator("tbody tr").first().waitFor();
+    const before = await read();
+    send();
+    await page.locator("[data-ready]").waitFor({ state: "attached" });
+    const after = await read();
+    await page.close();
+    return { before, after, problems };
+  };
+  const plain = renderToString(table);
+  const end = '</div><script type="module" src="/table.js"></script>';
+  const right = await widths(null, plain + end);
+  expect(new Set(right.before).size).toBe(3);
+  const refused = await widths(
+    "default-src 'none'; script-src 'self'; style-src 'self'",
+    plain + end,
+  );
+  expect(refused.after).not.toEqual(right.before);
+  const { markup, script: setStyles, hash } = await strictMarkup(plain);
+  const policy = `default-src 'none'; script-src 'self' ${hash}; style-src 'self'`;
+  const strict = await widths(policy, `${markup}</div>${setStyles}${end.slice(6)}`);
+  expect(strict).toEqual({ before: right.before, after: right.before, problems: [] });
 });
 
 test("styles that would end their own tag are refused", async () => {

@@ -45,6 +45,26 @@ export interface DrawnPage {
 const SET_STYLES =
   'for(const e of document.querySelectorAll("[data-pg-style]"))e.style.cssText=e.dataset.pgStyle,e.removeAttribute("data-pg-style")';
 
+export interface StrictMarkup {
+  /** The markup without a `style` attribute. */
+  markup: string;
+  /** Goes right after the element that holds the markup. Empty when there was no such attribute. */
+  script: string;
+  /** For `script-src` in the page's security policy. Empty when there is no script. */
+  hash: string;
+}
+
+/**
+ * For an app that draws its pages on a server of its own under `style-src 'self'`, which refuses the
+ * `style` attributes that React writes. Give it what `renderToString` made. Widths of columns, among
+ * others, are then right before the app's own script comes, and stay so.
+ */
+export async function strictMarkup(rendered: string): Promise<StrictMarkup> {
+  const markup = withoutStyles(rendered);
+  if (markup === rendered) return { markup, script: "", hash: "" };
+  return { markup, script: `<script>${SET_STYLES}</script>`, hash: await hashOf(SET_STYLES) };
+}
+
 /** React writes ">" in a value as "&gt;", so a tag ends at the first one. */
 const withoutStyles = (markup: string) =>
   markup.replace(/<[a-z][^<>]*>/gi, (tag) => tag.replace(/ style="/, ' data-pg-style="'));
@@ -58,14 +78,14 @@ async function hashOf(text: string): Promise<string> {
 }
 
 /**
- * Draws a page ahead, at build time, with its styles inside if it is given them. The first answer from the server is then
- * all a browser needs to paint the frame, and the script takes over what is there.
+ * Draws a page ahead, at build time, with its styles inside if it is given them. The first answer from
+ * the server is then all a browser needs to paint the frame, and the script takes over what is there.
  */
 export async function drawPage(options: PageOptions): Promise<DrawnPage> {
   const {
     app,
     title,
-    css,
+    css: given,
     stylesheets = [],
     scripts,
     data = [],
@@ -74,11 +94,20 @@ export async function drawPage(options: PageOptions): Promise<DrawnPage> {
     rootId = "root",
     head,
   } = options;
+  // A browser reads every end of a line as "\n" before it works out the hash.
+  const css = given?.replace(/\r\n?/g, "\n");
   if (css !== undefined && /<\/style/i.test(css))
     throw new Error("The stylesheet would end its own tag");
+  const [, , relative] =
+    /\burl\(\s*(["']?)(?![/#"']|[a-z][a-z0-9+.-]*:)([^"')]+)/i.exec(css ?? "") ?? [];
+  if (relative) {
+    // The page has another address than the stylesheet had.
+    throw new Error(
+      `Addresses in the styles have to start with a slash, and "${relative}" does not`,
+    );
+  }
   const script = themeScript(theme);
-  const markup = withoutStyles(renderToString(app));
-  const inline = markup.includes(" data-pg-style=") ? [script, SET_STYLES] : [script];
+  const { markup, script: setStyles, hash } = await strictMarkup(renderToString(app));
   const [first, ...rest] = scripts.map(escaped);
   const lines = [
     `<!doctype html>`,
@@ -96,14 +125,11 @@ export async function drawPage(options: PageOptions): Promise<DrawnPage> {
     ...(head ? [head] : []),
     `</head>`,
     // No space inside the root: React would take it for a difference.
-    `<body><div id="${escaped(rootId)}">${markup}</div>${inline
-      .slice(1)
-      .map((text) => `<script>${text}</script>`)
-      .join("")}</body>`,
+    `<body><div id="${escaped(rootId)}">${markup}</div>${setStyles}</body>`,
     `</html>`,
   ];
   const hashes = {
-    script: (await Promise.all(inline.map(hashOf))).join(" "),
+    script: `${await hashOf(script)} ${hash}`.trim(),
     style: css === undefined ? "" : await hashOf(css),
   };
   return { html: `${lines.join("\n")}\n`, hashes };
