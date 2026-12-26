@@ -115,6 +115,47 @@ describe("data that the app gave before", () => {
     });
   });
 
+  describe.each(clocks)(
+    "does not show again in a cache that came later, when the clock %s",
+    (_, clock) => {
+      const { step, wait, ahead } = clock;
+      const seed = { data: "first", at: START + ahead };
+
+      test.each(["a", "b"])("while the part is at key %s", async (key) => {
+        const { reads, read, last } = server();
+        const cache = createPollCache();
+        const first = poll({ read, ...once, initial: seed });
+        expect(first.result.current.data).toBe("first");
+        first.rerender({ cache, key });
+        first.unmount();
+        await pass(1000);
+        cache.clear();
+        stepClock(step);
+        await pass(wait);
+        const { length } = reads;
+        const second = poll({ read, cache, ...once, initial: seed });
+        expect(second.result.current).toMatchObject({ ...nothing, loading: true });
+        expect(reads).toHaveLength(length + 1);
+        await last().answer("second");
+        expect(second.result.current.data).toBe("second");
+      });
+
+      test("while the part stays, away from its key", async () => {
+        const { read } = server();
+        const cache = createPollCache();
+        const { result, rerender } = poll({ read, ...once, initial: seed });
+        rerender({ cache });
+        rerender({ cache, key: "b" });
+        await pass(1000);
+        act(() => cache.clear());
+        stepClock(step);
+        await pass(wait);
+        rerender({ cache, key: "a" });
+        expect(result.current).toMatchObject({ ...nothing, loading: true });
+      });
+    },
+  );
+
   test("does not show again by way of another key", async () => {
     const { read, last } = server();
     const cache = createPollCache();

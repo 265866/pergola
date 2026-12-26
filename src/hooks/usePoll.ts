@@ -213,8 +213,9 @@ export function usePoll<T>(options: PollOptions<T>): Poll<T> {
   }
   if (initial && !Object.is(initial.at, place.offered?.at)) {
     place = { ...place, offered: { key, at: initial.at } };
-    place.entry.home.note(initial.at);
   }
+  // Each time, because the app may give a cache only later, with the same data.
+  if (initial) place.entry.home.note(initial.at);
   const given = place.offered?.key === key ? initial : undefined;
   if (place !== kept) {
     if (given) place = offer(place, fromApp(given.data, given.at, clock.exact()));
