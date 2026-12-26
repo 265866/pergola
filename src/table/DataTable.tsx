@@ -410,7 +410,7 @@ function TableRow<Row>({ row, state, columns, places, cuts }: RowProps<Row>): Re
       {external ? <span className="pg-sr-only"> {labels.newTab}</span> : null}
     </Link>
   );
-  /** With what stands before and under it, both outside a link. */
+  /** With what stands before and under it, both outside a link. Asked only of a column that has either. */
   const around = (column: TableColumn<Row>, main: ReactNode) => {
     const [before, under] = [column.before?.(row), column.under?.(row)];
     if (!isGiven(before) && !isGiven(under)) return main;
@@ -452,7 +452,8 @@ function TableRow<Row>({ row, state, columns, places, cuts }: RowProps<Row>): Re
         "data-label": place?.labelled ? text(nameOf(column)) : undefined,
         title: cuts && plain && !wrap && kind !== "code" ? String(shown) : undefined,
       };
-      const inside = around(column, index > 0 || href === undefined ? shown : linkTo(href, shown));
+      const main = index > 0 || href === undefined ? shown : linkTo(href, shown);
+      const inside = column.before || column.under ? around(column, main) : main;
       return index > 0 ? (
         <td key={id} {...ROLE.cell} {...cell}>
           {inside}
