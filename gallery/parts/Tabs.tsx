@@ -65,7 +65,8 @@ function Panels() {
 /** Scrolls down once, so the picture shows the tabs where they stick. */
 function Stuck(props: Partial<TabsProps>) {
   useEffect(() => {
-    window.scrollTo(0, 400);
+    // The font changes heights, and scrolling before it arrives lands a pixel off.
+    void document.fonts.ready.then(() => window.scrollTo(0, 400));
   }, []);
   return (
     <ExampleShell banner={<div className="pg-section-error">The server cannot be reached.</div>}>

@@ -99,7 +99,8 @@ function Folding() {
 /** Scrolls down once, so the picture shows the header where it stays. */
 function Stacked() {
   useEffect(() => {
-    window.scrollTo(0, 600);
+    // The font changes heights, and scrolling before it arrives lands a pixel off.
+    void document.fonts.ready.then(() => window.scrollTo(0, 600));
   }, []);
   return (
     <ExampleShell banner={<div className="pg-section-error">The server cannot be reached.</div>}>
