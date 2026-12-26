@@ -61,6 +61,13 @@
   color: var(--pg-text-muted);
 }
 
+/* A browser gives it a font and a size of its own, which differ from one system to the next. */
+.g-text textarea {
+  width: 200px;
+  height: 48px;
+  font: inherit;
+}
+
 @media (max-width: 767.98px) {
   .g-frame {
     padding: 14px;
