@@ -114,7 +114,9 @@
 
   .pg-headline-toggle[aria-pressed="true"] {
     background: var(--pg-accent-soft);
-    box-shadow: 0 0 0 3px var(--pg-accent-soft);
+    box-shadow:
+      0 0 0 3px var(--pg-accent-soft),
+      0 0 0 4px var(--pg-accent-border);
     text-decoration-color: var(--pg-headline-ink);
   }
 

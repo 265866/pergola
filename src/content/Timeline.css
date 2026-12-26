@@ -65,7 +65,9 @@
     overflow-wrap: anywhere;
   }
 
+  /* A block, so the time lines up with its first line and not its last. */
   .pg-timeline-item[data-expandable] .pg-timeline-title {
+    display: block;
     cursor: pointer;
   }
 

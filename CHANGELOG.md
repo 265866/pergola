@@ -21,6 +21,10 @@ and says so here.
 - `useClipboard()` and `copyText()`, which also work on plain HTTP and inside dialogs.
 - `useUnsavedGuard()`, `confirmLeave()`, `allowLeave()` and `hasUnsaved()`.
 - `usePoll()` and `createPollCache()`.
+- Parts: Card, Headline, NeedsYouList with `useNeedsYouRuns`, StatusLabel, StatusDot, SeverityTag, Badge,
+  Callout, EmptyState, ErrorState, ErrorBoundary, StatTiles, KeyValue, MetaRow, Timeline, ListRow, CodeText,
+  CodeBlock, CodeSpans, Collapsible, LineClamp, Progress and Meter.
+- The `pg-cover` and `pg-cover-host` classes, for one link that answers for a whole box.
 - The API of the other parts of the first release. They draw a placeholder or throw until they are built.
 - Parts: PageHeader, RouteFocus, Breadcrumbs, Tabs, SettingsLayout and SignInScreen.
 - `Page` takes `icon` and `titleRef`.

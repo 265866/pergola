@@ -292,6 +292,13 @@ Shades are worked out on the root, so setting `--pg-page` on an element lower do
 
 ## B. Status, sections and content
 
+- **Whole-row links:** a card, row, tile or timeline item with one link puts `pg-cover` on the link, which
+  then answers for all of `pg-cover-host`. The link keeps its short name, and other links, buttons and
+  fields inside sit above it. An app may use the two classes on its own markup.
+- **Tones:** `data-tone` sets `--pg-tone`, `-text`, `-soft` and `-border` once, in `Tone.css`. `Callout`
+  has its own copy, because it is part of `static.css`.
+- **Headings** that take focus from script, here and in Group A, draw no focus ring. They are not controls.
+
 ### Section (built)
 
 - **States:** content; first load; first load failed; refresh failed over old data; stale; not loaded;
@@ -308,8 +315,9 @@ Shades are worked out on the root, so setting `--pg-page` on an element lower do
 - **States:** plain, raised, busy, a whole-card link.
 - With `href`, the title holds the anchor and covers the card, and controls inside sit above it.
 - It never clips its content, because menus and sticky heads live inside. `min-width: 0`.
+- `data-` attributes pass through to its element.
 - **Phone:** 12px of space inside. `bleed` drops the side borders and the corners.
-- **Classes:** `pg-card`, `pg-card-head`, `-title`, `-subtitle`, `-end`, `-body`, `-footer`.
+- **Classes:** `pg-card`, `pg-card-head`, `-icon`, `-title`, `-subtitle`, `-end`, `-body`, `-footer`.
 - **Settled:** `Section` has its title outside and handles loading. `Card` has its title inside and does
   not.
 
@@ -320,7 +328,8 @@ Shades are worked out on the root, so setting `--pg-page` on an element lower do
   and a detail line. An error keeps the last title and marks it stale. With no last title, the state is
   `unknown`.
 - Parts are separated by a dot that never starts a line. A part with `onToggle` is a button with
-  `aria-pressed`, inside the heading.
+  `aria-pressed`, inside the heading, underlined in its own state's color.
+- The h1 has `tabIndex={-1}`, so `RouteFocus` can focus it.
 - **Phone:** a tinted card in the state's color, 18px title, the action under the text. Good and idle
   have no tint.
 - **Classes:** `pg-headline`, `-icon`, `-title`, `-part`, `-detail`, `-eyebrow`, `-action`.
@@ -330,11 +339,14 @@ Shades are worked out on the root, so setting `--pg-page` on an element lower do
 - **States:** items, empty, first load, failed, stale; per item idle, running, done, failed.
 - A section with a count colored by the worst severity. `blocking` gets a primary button, the rest a
   secondary one. The app sorts. The list never does.
-- A run's result stays for ten minutes after its item has gone, and takes the focus the button had. It
-  is announced politely. A failure shows under its item, with the button ready again.
+- A run's result stays for ten minutes after it came, also when its item has gone, and then takes the
+  focus the button had, unless the reader has moved on. Each result is announced politely, once. A failure shows under its item, with the button ready again.
 - **Phone:** title, tag, age and the short label. The detail is behind the first row's toggle for all but
   the first item.
-- **Classes:** `pg-needs`, `pg-needs-item`, `-icon`, `-title`, `-detail`, `-action`, `-result`.
+- A first load draws two items as tall as real ones. An empty list that refreshes keeps its calm line, and
+  one that never loaded does not say that nothing waits.
+- **Classes:** `pg-needs`, `pg-needs-count`, `pg-needs-item`, `-icon`, `-head`, `-title`, `-code`,
+  `-detail`, `-note`, `-action`, `-result`, `-rest`, `-calm`.
 - **Settled:** results live in `useNeedsYouRuns()` above the list, because a fix removes its own item.
   Pinning an item to other content on the page is not offered yet.
 
@@ -371,7 +383,8 @@ Shades are worked out on the root, so setting `--pg-page` on an element lower do
 
 - **States:** five tones, `block` and `line`, solid, with an action, dismissible.
 - `announce="now"` is `role="alert"`, `soon` is `role="status"`, `off` has no role. Drawing it again with
-  the same text must not announce it again. It can take focus from script.
+  the same text must not announce it again. The role is on the callout itself, with `aria-atomic="false"`,
+  so a button in it that turns busy does not repeat the message. It can take focus from script.
 - Never cuts text. Unbroken codes wrap.
 - **Phone:** the action goes under the text.
 - **Classes:** `pg-callout`, `-icon`, `-title`, `-body`, `-action`.
@@ -385,7 +398,9 @@ Shades are worked out on the root, so setting `--pg-page` on an element lower do
 ### ErrorState
 
 - **States:** with Retry, retrying, without; `line`, `panel`, `page`; a note instead of Retry.
-- `role="alert"`. The message wraps and is never cut. Retry only when it can help, which the app decides.
+- `role="alert"` around the title and the message. The note and the buttons are outside it, so a countdown
+  in the note is silent. The message wraps and is never cut. Retry only when it can help, which the app
+  decides.
 - `ErrorBoundary` shows a page-sized one, with Retry as reset. It resets when `resetKey` changes.
 - **Classes:** `pg-error`, `-title`, `-message`, `-note`, `-action`.
 
@@ -403,8 +418,9 @@ Shades are worked out on the root, so setting `--pg-page` on an element lower do
 
 - **States:** value, unit, delta, tone, note, chart, loading, unknown; a link tile.
 - A `<dl>` with each tile a `<div>`. The label comes first. An unknown value is a dash, never 0. While
-  loading, the real label stays.
-- Columns follow the container: all, then half, then two. A chart leaves under 480px.
+  loading, the real label stays, and a `note`, null included, keeps its line.
+- Columns follow the container: all, then half, then two. Fewer tiles than columns share the width. A chart
+  leaves under 480px.
 - **Classes:** `pg-stats`, `pg-stat`, `-label`, `-value`, `-unit`, `-delta`, `-note`, `-chart`.
 - **Settled:** both the joined tiles and a frameless `inline` form, because one app's rules forbid boxes.
 
@@ -412,7 +428,8 @@ Shades are worked out on the root, so setting `--pg-page` on an element lower do
 
 - **States:** rows, grid, ends; mono, tone, note, action, strong, wide; no value.
 - A real `<dl>`. In `rows` the label column fits the longest label, from 76 to 160px. Values wrap
-  anywhere. Null, undefined and "" show a dash. 0 and false do not.
+  anywhere. Null, undefined and "" show a dash. 0 and false are written out.
+- In `ends` the label gives way first, so an amount stays whole.
 - **Phone:** `rows` puts the label above the value under 420px of container. `ends` stays on one line.
 - **Classes:** `pg-kv`, `pg-kv-row`, `-label`, `-value`, `-note`, `-action`.
 - **Settled:** for facts only. Lists that a person signs stay in the app.
@@ -425,7 +442,8 @@ Shades are worked out on the root, so setting `--pg-page` on an element lower do
 ### Timeline
 
 - **States:** ages, times or both; day headings with counts; detail, end, more, link, muted, selected.
-- An `<ol>` whose time column is as wide as the longest time. New items at the top move no focus and are
+- An `<ol>` whose time column is as wide as the longest time. A day is a heading over a list of its own.
+  An item is a link or opens, not both. New items at the top move no focus and are
   not announced.
 - **Phone:** the end goes under the title. A row with `href` is one target.
 - **Classes:** `pg-timeline`, `pg-timeline-day`, `-item`, `-time`, `-mark`, `-title`, `-detail`, `-end`.
@@ -442,8 +460,9 @@ Shades are worked out on the root, so setting `--pg-page` on an element lower do
 ### CodeText
 
 - **States:** plain, chip, muted; wrap, nowrap, middle; a block with a title and a copy button.
-- No ligatures. `middle` cuts only when it does not fit, measures again on resize and once fonts load,
-  and keeps the full text for screen readers, copying and the tooltip.
+- No ligatures. `middle` cuts only when it does not fit. CSS decides that, so nothing is measured. The page
+  holds the full text for screen readers and copying, and so does the tooltip. Text with markup in it
+  wraps instead.
 - `CodeBlock` keeps spaces, scrolls past `maxHeight`, takes focus when it scrolls, and applies `redact`
   before showing or copying. `CodeSpans` reads backticks and nothing else.
 - **Classes:** `pg-code`, `pg-code-block`, `-head`, `-body`.
