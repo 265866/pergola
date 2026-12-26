@@ -19,13 +19,17 @@ import { type Counts, count } from "./count";
  *   read after a write waits before the next, and a field gives the app what was typed before the script came.
  * - `everything`, 3,600: all of these. A held press ends with any change in its menu, a field gives the app what was
  *   typed before the script came, and a failed action keeps its item: 540 of them.
+ *
+ * In 0.1.2 `everything` grew by 1,020 bytes and the others by 90 to 340. A copy button says "Copied" only of the value
+ * that was copied, a scrolling line keeps the chosen one in view as counts come, page keys work in lists, a label knows
+ * whether a control is in its field, tables take content around a cell, and the frame draws links only when they change.
  */
 const BYTES = {
   button: { bun: 59_978, vite: 60_953, trimmed: 2_772 },
   frame: { bun: 75_311, vite: 74_332, trimmed: 7_796 },
   overview: { bun: 90_577, vite: 89_143, trimmed: 14_085 },
   form: { bun: 80_931, vite: 79_539, trimmed: 9_395 },
-  everything: { bun: 113_474, vite: 111_388, trimmed: 19_106 },
+  everything: { bun: 114_755, vite: 112_375, trimmed: 19_106 },
 } as const;
 /**
  * `styles.css`, which is the same for every page. In 0.1.2, 240 bytes more, and as many in the trimmed styles of a page
