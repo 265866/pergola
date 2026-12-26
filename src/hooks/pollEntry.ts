@@ -287,8 +287,9 @@ export class PollEntry {
     }
   }
 
+  /** Nothing was tried since the last write. What failed since then waits like any other failure. */
   private get isStale(): boolean {
-    return this.stale || (this.state.has && !this.shows(this.state.startedAt));
+    return this.stale || (this.state.has && !this.shows(this.state.triedAt));
   }
 
   private set(change: Partial<PollState>): void {
