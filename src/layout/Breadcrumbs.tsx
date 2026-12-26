@@ -1,4 +1,4 @@
-import type { ReactElement } from "react";
+import type { ReactElement, ReactNode } from "react";
 import { CopyButton } from "../controls/CopyButton";
 import { IconChevronRight } from "../lib/icons";
 import { useLabels } from "../provider/context";
@@ -23,7 +23,20 @@ export interface BreadcrumbsProps {
  * Where the page is, from the top down. Names of pages stay on one line, and the last one gives way
  * first when space runs out. A file path wraps instead, because its end is what matters.
  */
-export function Breadcrumbs({ items, look = "page", copy }: BreadcrumbsProps): ReactElement {
+export function Breadcrumbs({ items, look, copy }: BreadcrumbsProps): ReactElement {
+  const labels = useLabels();
+  return (
+    <CrumbTrail items={items} look={look}>
+      {copy === undefined ? null : <CopyButton value={copy} label={labels.copyPath} size="sm" />}
+    </CrumbTrail>
+  );
+}
+
+export function CrumbTrail({
+  items,
+  look = "page",
+  children,
+}: Pick<BreadcrumbsProps, "items" | "look"> & { children?: ReactNode | undefined }): ReactElement {
   const labels = useLabels();
   const text = useText();
   return (
@@ -55,7 +68,7 @@ export function Breadcrumbs({ items, look = "page", copy }: BreadcrumbsProps): R
           );
         })}
       </ol>
-      {copy === undefined ? null : <CopyButton value={copy} label={labels.copyPath} size="sm" />}
+      {children}
     </nav>
   );
 }

@@ -44,3 +44,12 @@ test("a page adds its own name at the end", () => {
   expect(nav.getAllByRole("listitem")).toHaveLength(2);
   expect(nav.getByText("example/tools").getAttribute("aria-current")).toBe("page");
 });
+
+test("only a path that offers copying has a copy button", () => {
+  const items = [{ label: "docs" }];
+  const view = show(<Breadcrumbs items={items} look="path" copy="docs" />);
+  expect(screen.getByRole("button", { name: "Copy path" })).toBeTruthy();
+  view.rerender(<Page title="Guide" crumbs={items} />);
+  const nav = screen.getByRole("navigation", { name: "Breadcrumbs" });
+  expect(within(nav).queryByRole("button")).toBeNull();
+});

@@ -5,7 +5,7 @@ import { IconArrowLeft, IconMenu, IconRefresh } from "../lib/icons";
 import type { Moment } from "../lib/types";
 import { useLabels } from "../provider/context";
 import { useText } from "../provider/text";
-import { Breadcrumbs, type Crumb } from "./Breadcrumbs";
+import { type Crumb, CrumbTrail } from "./Breadcrumbs";
 import { NavBadge } from "./NavBadge";
 import { AppShellContext } from "./shell";
 
@@ -112,7 +112,7 @@ export function PageStrip({
       ) : null}
       {crumbs && crumbs.length > 0 ? (
         <div className="pg-strip-crumbs">
-          <Breadcrumbs items={[...crumbs, { label: title }]} />
+          <CrumbTrail items={[...crumbs, { label: title }]} />
         </div>
       ) : null}
       <span className="pg-strip-title" data-with-crumbs={Boolean(crumbs?.length) || undefined}>
