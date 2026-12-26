@@ -14,6 +14,7 @@ for, not which app asked.
 - `bun run verify` runs every check at once. Run it before each commit that ends a piece of work.
 - `bun run gallery` serves every part in every state.
 - `bun test tests/unit/<folder>` runs one group's tests. `bun run test:browser` drives Chromium.
+  `PERGOLA_ENGINE=firefox bun test ./tests/browser/tabs.browser.ts` runs the two-tab tests in another engine.
 - `bun run test:popups` drives dialogs, menus, selects, comboboxes and toasts. `--browser firefox` or
   `webkit` picks another engine, and `--only <case>` one case.
 - `bun run screenshots:update <Part>` saves new pictures for the parts named. **Look at them** before
