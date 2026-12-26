@@ -428,8 +428,12 @@ export function focusItem(item: HTMLElement | undefined): void {
   item?.scrollIntoView?.({ block: "nearest" });
 }
 
-/** How long a press that opened a list must last before letting go chooses. */
+/**
+ * A press that opened a list chooses where it is let go only if it lasted this long, in milliseconds, and
+ * went this far. A hand that holds still, or shakes, is only a slow click.
+ */
 const DRAG = 200;
+const DRAG_FAR = 10;
 
 export type OpenedBy = "pointer" | "ArrowUp" | "key";
 
@@ -452,9 +456,13 @@ export function usePress(open: boolean, toggle: (open: boolean, by: OpenedBy) =>
       event.preventDefault();
       pressed.current = true;
       if (!open) {
-        const began = event.timeStamp;
-        const letGo = ({ timeStamp, target }: globalThis.MouseEvent) => {
-          if (timeStamp - began > DRAG) itemAt(target)?.click();
+        const { timeStamp: began, clientX, clientY } = event;
+        const letGo = ({ timeStamp, target, clientX: x, clientY: y }: globalThis.MouseEvent) => {
+          const item = itemAt(target);
+          // A sheet comes up over the very button that opened it, and may end with Delete.
+          if (!item || item.closest("[data-sheet]")) return;
+          const far = Math.hypot(x - clientX, y - clientY) >= DRAG_FAR;
+          if (far && timeStamp - began > DRAG) item.click();
         };
         document.addEventListener("mouseup", letGo, { once: true });
       }

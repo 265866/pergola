@@ -591,6 +591,8 @@ Shades are worked out on the root, so setting `--pg-page` on an element lower do
 - Arrows, Home, End, typing ahead, Escape. Blocked items take focus and show their reason
   under the label. Focus returns to the trigger before an action runs, so an action can open a dialog.
   A link item is a real anchor.
+- One press of a mouse opens it, moves to an item and chooses it, if the pointer really moved. A slow click
+  only opens it. In a sheet, letting go never chooses.
 - **Phone:** a sheet from the bottom with 48px rows and a scrim. `data-sheet` marks it.
 - **Classes:** `pg-menu`, `-group`, `-heading`, `-separator`, `-note`, `-backdrop`, and `pg-menu-item`,
   `-icon`, `-words`, `-label`, `-reason`, `-end`.

@@ -45,6 +45,115 @@ for (const part of ["dialog", "confirm"] as const) {
     );
   }
 }
+// A press that opens a list may end on an item that was not there when it began.
+for (const [kind, width] of [
+  ["sheet", 420],
+  ["wide-sheet", 700],
+  ["beside", 1024],
+] as const) {
+  for (const jitter of [0, 4]) {
+    for (const input of ["mouse", "touch", "pen"] as const) {
+      test(
+        `menu-held-${kind}-${input}-${jitter}`,
+        "pointer",
+        1,
+        `Hold ${input} on a menu button at the bottom for 400 ms, moving ${jitter}px → release`,
+        async ({ page, controls, menu, results, settle }) => {
+          const from = await rect(controls.menu);
+          const [x, y] = [from.x + from.width / 2, from.y + from.height / 2];
+          if (input === "mouse") {
+            await page.mouse.move(x, y);
+            await page.mouse.down();
+            await page.waitForTimeout(400);
+            if (jitter) await page.mouse.move(x + jitter, y - jitter, { steps: 3 });
+            await page.mouse.up();
+          } else {
+            const cdp = await page.context().newCDPSession(page);
+            const at = (dx: number) => ({ x: x + dx, y: y - dx });
+            if (input === "touch") {
+              const touch = (type: "touchStart" | "touchMove" | "touchEnd", dx: number) =>
+                cdp.send("Input.dispatchTouchEvent", {
+                  type,
+                  touchPoints: type === "touchEnd" ? [] : [at(dx)],
+                });
+              await touch("touchStart", 0);
+              await page.waitForTimeout(400);
+              if (jitter) await touch("touchMove", jitter);
+              await touch("touchEnd", 0);
+            } else {
+              const pen = { button: "left", clickCount: 1, pointerType: "pen" } as const;
+              await cdp.send("Input.dispatchMouseEvent", {
+                type: "mousePressed",
+                ...at(0),
+                ...pen,
+              });
+              await page.waitForTimeout(400);
+              if (jitter) {
+                const moved = { ...at(jitter), ...pen, buttons: 1 };
+                await cdp.send("Input.dispatchMouseEvent", { type: "mouseMoved", ...moved });
+              }
+              await cdp.send("Input.dispatchMouseEvent", {
+                type: "mouseReleased",
+                ...at(jitter),
+                ...pen,
+              });
+            }
+            await cdp.detach();
+          }
+          await settle();
+          equal(await results(), [], "Releasing the press that opened it chose an item");
+          if (input !== "touch") check(await menu.isVisible(), "The menu closed again");
+        },
+        {
+          query: "part=menu&edge=sw",
+          width,
+          touch: input === "touch",
+          chromium: input !== "mouse",
+        },
+      );
+    }
+  }
+}
+test(
+  "menu-drag-sheet",
+  "pointer",
+  1,
+  "Hold a menu button in a narrow window → drag over the sheet's items → release",
+  async ({ page, controls, menu, role, results, settle }) => {
+    const from = await rect(controls.menu);
+    await page.mouse.move(from.x + 5, from.y + 5);
+    await page.mouse.down();
+    await menu.waitFor();
+    await page.waitForTimeout(300);
+    const item = await rect(role("menuitem", "Apple"));
+    await page.mouse.move(item.x + 20, item.y + 10, { steps: 4 });
+    await page.mouse.up();
+    await settle();
+    equal(await results(), [], "Releasing over a sheet chose an item");
+  },
+  { query: "part=menu", width: 420 },
+);
+for (const part of ["menu", "select"] as const) {
+  test(
+    `${part}-drag-choose`,
+    "pointer",
+    2,
+    `Press ${part} → drag to Apple → release`,
+    async ({ page, controls, menu, list, role, results, settle }) => {
+      const from = await rect(controls[part]);
+      await page.mouse.move(from.x + 5, from.y + 5);
+      await page.mouse.down();
+      await (part === "menu" ? menu : list).waitFor();
+      await page.waitForTimeout(300);
+      const item = await rect(role(part === "menu" ? "menuitem" : "option", "Apple"));
+      await page.mouse.move(item.x + 20, item.y + 10, { steps: 4 });
+      await page.mouse.up();
+      await settle();
+      equal(await results(), [part === "menu" ? "Apple" : "select 2"], "Release over an item");
+    },
+    { query: `part=${part}` },
+  );
+}
 for (const part of ["menu", "select", "combo"] as const) {
   const k = part === "combo" ? "ArrowDown" : "Enter";
   test(
