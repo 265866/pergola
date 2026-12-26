@@ -63,6 +63,66 @@ test("whatever changes in a link shows", () => {
   expect(screen.queryByRole("navigation")).toBeNull();
 });
 
+/** Each part of a link that may go while something without a value comes. The lists of names are as long as before. */
+const ALERTS = { label: "Alerts", href: "/alerts" };
+const ICON = <Icon name="alerts" />;
+const DOT = { kind: "dot", tone: "danger", label: "Down" } as const;
+test.each([
+  ["badge", { badge: { kind: "count", count: 3, label: "3 new" } }, { icon: undefined }, "3"],
+  ["icon", { icon: ICON }, { badge: undefined }, "[data-icon=alerts]"],
+  ["short label", { shortLabel: "Bell" }, { icon: undefined }, "Bell"],
+  ["mark of the current page", { current: true }, { icon: undefined }, "[aria-current]"],
+  [
+    "count in a badge",
+    { badge: { ...DOT, text: "6/7" } },
+    { badge: { ...DOT, tone: "danger" } },
+    "6/7",
+  ],
+  [
+    "pages under it",
+    { current: true, items: [{ label: "Old", href: "/alerts/old" }] },
+    { current: true, icon: undefined },
+    "Old",
+  ],
+] as [string, Partial<NavItem>, Partial<NavItem>, string][])(
+  "the %s that is left out goes, in the sidebar and in the phone's bar",
+  (_, given, later, what) => {
+    const draw = (more: Partial<NavItem>) => {
+      const nav: NavItem[] = [{ ...ALERTS, ...more }];
+      return <AppShell brand="Lookout" nav={nav} currentPath="/" />;
+    };
+    const view = show(draw(given));
+    const places = [".pg-sidebar", ".pg-phone-bar"].map((name) => document.querySelector(name));
+    const has = () =>
+      places.map((place) =>
+        what.startsWith("[") ? !!place?.querySelector(what) : !!place?.textContent?.includes(what),
+      );
+    expect(has()).toContain(true);
+    view.rerender(draw(later));
+    expect(has()).toEqual([false, false]);
+    view.rerender(draw(given));
+    expect(has()).toContain(true);
+  },
+);
+
+test("the title of a group, and what else the phone's button says, go too", () => {
+  const items = [ALERTS];
+  const more = { opensMenu: true, label: "More pages" } as const;
+  const draw = (group: object, button: object) => (
+    <AppShell
+      brand="Lookout"
+      nav={[{ items, ...group }]}
+      currentPath="/"
+      phoneItems={[{ ...more, ...button }]}
+    />
+  );
+  const view = show(draw({ title: "Watch" }, { shortLabel: "More" }));
+  const bar = () => document.querySelector(".pg-phone-bar-label")?.textContent;
+  expect([screen.queryAllByText("Watch").length, bar()]).toEqual([1, "More"]);
+  view.rerender(draw({ more: undefined }, { icon: undefined }));
+  expect([screen.queryAllByText("Watch").length, bar()]).toEqual([0, "More pages"]);
+});
+
 test("the current link moves with the address", () => {
   const view = show(shell());
   const current = () =>
@@ -112,6 +172,10 @@ test("compares groups, links and icons, and nothing it cannot see through", () =
     [[1, 2], [1]],
     [{ 0: 1 }, [1]],
     [{ href: "/" }, { href: "/", badge: null }],
+    [{ badge: 1 }, { icon: undefined }],
+    [{ icon: undefined }, { badge: undefined }],
+    [[{ badge: 1 }], [{ icon: undefined }]],
+    [<IconList key="a" size={3} />, <IconList key="a" className={undefined} />],
     [{ run: () => 1 }, { run: () => 1 }],
     [new Live(), new Live()],
     [new Live(), {}],

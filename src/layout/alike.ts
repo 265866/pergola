@@ -17,8 +17,9 @@ export function alike(a: unknown, b: unknown, depth = 0): boolean {
   // The rest of an element is only for React.
   const names = isElement ? ["type", "key", "props"] : Object.keys(is);
   if (!isElement && names.length !== Object.keys(was).length) return false;
-  return names.every(
-    (name) =>
-      !Object.getOwnPropertyDescriptor(is, name)?.get && alike(was[name], is[name], depth + 1),
-  );
+  return names.every((name) => {
+    // Each has to be there on both sides. What is missing reads the same as what holds nothing.
+    const [old, now] = [was, is].map((one) => Object.getOwnPropertyDescriptor(one, name));
+    return !!old && !!now && !old.get && !now.get && alike(old.value, now.value, depth + 1);
+  });
 }
