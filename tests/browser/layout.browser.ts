@@ -436,7 +436,7 @@ describe.concurrent("the title and what is around it", () => {
       const { page } = await open({ part: "PageHeader", width });
       const state = page.locator('[data-state="Five actions, so some are in a menu"]');
       const names: string[] = [];
-      for (const button of await state.locator(".pg-button").all()) {
+      for (const button of await state.locator(".pg-button:not(.pg-icon-button)").all()) {
         if (await button.isVisible()) names.push((await button.textContent()) ?? "");
       }
       return names;

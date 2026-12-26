@@ -47,7 +47,16 @@ test.concurrent.each(built)("%s", async (slug) => {
               };
             };
             const rules = Object.fromEntries(list.map((rule) => [rule, { enabled: false }]));
-            return (await axe.run(document, { rules })).violations;
+            const { violations } = await axe.run(document, { rules });
+            // A menu opens in the page's body, outside every landmark, and is announced by its role.
+            const inMenu = ([target = ""]: string[]) =>
+              document.querySelector(target)?.closest('[role="menu"]') != null;
+            return violations
+              .map(({ id, nodes }) => ({
+                id,
+                nodes: id === "region" ? nodes.filter((node) => !inMenu(node.target)) : nodes,
+              }))
+              .filter(({ nodes }) => nodes.length > 0);
           },
           state === undefined ? PAGE_RULES : [],
         );
