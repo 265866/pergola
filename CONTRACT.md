@@ -148,7 +148,8 @@ Shades are worked out on the root, so setting `--pg-page` on an element lower do
 - **Keys and focus:** Control+B or Command+B folds the sidebar, except in an editor. The open menu takes
   focus, keeps Tab inside, closes on Escape, on a link and on the scrim, and gives focus back.
 - **Phone:** up to five links make a bottom bar, more make a slide-out menu, none makes neither.
-  `phoneItems` replaces the bar's links. Below `phoneBelow`, 768 or 1024.
+  `phoneItems` replaces the bar's links. Below `phoneBelow`, 768 or 1024. Until the menu is first opened,
+  `data-menu-unused` keeps the browser from laying out what is in it.
 - **Top bar:** it stays on phones and has no menu, so `phoneNav="menu"` is the same as "none" there. The
   page strip is left out when it could only repeat the page's name.
 - **Links:** `nav` and `phoneItems` may be written anew each time. A link that says the same, its icon

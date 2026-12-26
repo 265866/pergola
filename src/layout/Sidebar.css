@@ -387,6 +387,11 @@
         visibility 0s var(--pg-move);
     }
 
+    /* Nobody has seen or reached what is in the drawer yet, so the page starts without laying it out. */
+    .pg-shell[data-menu-unused][data-phone-below="768"] > .pg-sidebar {
+      content-visibility: hidden;
+    }
+
     .pg-shell[data-layout="sidebar"][data-phone-below="768"][data-menu-open] > .pg-sidebar {
       visibility: visible;
       transform: none;
@@ -420,6 +425,11 @@
       transition:
         transform var(--pg-move) var(--pg-ease),
         visibility 0s var(--pg-move);
+    }
+
+    /* Nobody has seen or reached what is in the drawer yet, so the page starts without laying it out. */
+    .pg-shell[data-menu-unused][data-phone-below="1024"] > .pg-sidebar {
+      content-visibility: hidden;
     }
 
     .pg-shell[data-layout="sidebar"][data-phone-below="1024"][data-menu-open] > .pg-sidebar {

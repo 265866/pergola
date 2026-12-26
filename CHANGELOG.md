@@ -12,6 +12,7 @@ and says so here.
   new object for a link that changed, and never change one in place.
 - `UpdatedAgo`, and so a `Page` with `updatedAt`, gets ready to write dates while the first data is on its
   way. The first date took longer than all else a page draws with its data. Not in Safari.
+- On a phone, the browser lays out what is in the menu when it is first opened, and no longer with the page.
 
 ## 0.1.0 - 2026-12-26
 

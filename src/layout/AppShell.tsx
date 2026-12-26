@@ -76,6 +76,7 @@ export function AppShell({
   const { nav = [], currentPath, brand } = sidebar;
   const [collapsed, setCollapsed] = useStoredFlag(collapsedKey, defaultCollapsed);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [menuUsed, setMenuUsed] = useState(false);
   const [barHidden, setBarHidden] = useState(false);
   const panel = useRef<HTMLDivElement>(null);
   const opener = useRef<Element | null>(null);
@@ -97,7 +98,10 @@ export function AppShell({
   const openMenu = useCallback(
     (open: boolean) => {
       if (open && !hasMenu) return;
-      if (open) opener.current = document.activeElement;
+      if (open) {
+        opener.current = document.activeElement;
+        setMenuUsed(true);
+      }
       setMenuOpen(open);
     },
     [hasMenu],
@@ -186,6 +190,7 @@ export function AppShell({
         data-phone-nav={phone === "bar" && barHidden ? "none" : phone}
         data-phone-below={phoneBelow}
         data-menu-open={menuOpen || undefined}
+        data-menu-unused={(hasMenu && !menuUsed) || undefined}
       >
         <SkipLink inert={menuOpen} />
         {hasBanner ? (
