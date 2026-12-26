@@ -57,6 +57,7 @@
     "@biomejs/biome": "2.6.12",
     "@fontsource-variable/inter": "6.0.0",
     "@fontsource-variable/jetbrains-mono": "6.0.0",
+    "@guidepup/virtual-screen-reader": "0.33.0",
     "@happy-dom/global-registrator": "21.0.4",
     "@testing-library/dom": "10.4.2",
     "@testing-library/react": "16.3.3",

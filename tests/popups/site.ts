@@ -13,15 +13,10 @@ async function run(cwd: string, ...args: string[]) {
   return out.trim();
 }
 
-async function reader(folder: string) {
-  if (process.env.POPUP_READER) return Bun.file(process.env.POPUP_READER).text();
-  await mkdir(folder);
-  await Bun.write(join(folder, "package.json"), JSON.stringify({ private: true }));
-  await run(folder, "add", "--ignore-scripts", "--exact", "@guidepup/virtual-screen-reader@0.33.0");
-  return Bun.file(
-    join(folder, "node_modules/@guidepup/virtual-screen-reader/lib/esm/index.browser.js"),
-  ).text();
-}
+const READER = join(
+  import.meta.dir,
+  "../../node_modules/@guidepup/virtual-screen-reader/lib/esm/index.browser.js",
+);
 
 // Build a disposable app so both React entry points and the library resolve one React.
 export async function site(checkout: string, speech: boolean, ssr: boolean) {
@@ -47,7 +42,7 @@ export async function site(checkout: string, speech: boolean, ssr: boolean) {
         define: { "process.env.NODE_ENV": '"development"' },
       }),
       Bun.build({ entrypoints: [join(root, "styles.css")] }),
-      speech ? reader(join(root, "speech")) : "",
+      speech ? Bun.file(READER).text() : "",
       ssr ? run(root, "tests/popups/server.tsx").catch((e) => `ERROR ${String(e)}`) : "",
     ]);
     const js = bundle.outputs[0],

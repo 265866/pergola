@@ -40,8 +40,10 @@ async function run(check: string, command: string[], extra: Record<string, strin
 }
 
 const tests = [...new Bun.Glob("tests/browser/*.browser.ts").scanSync(ROOT)];
-// The longest first, going by their size, so none of them is left for the end.
-tests.sort((a, b) => Bun.file(join(ROOT, b)).size - Bun.file(join(ROOT, a)).size);
+/** The longest first, so none is left for the end. The policy tests open twenty pages at once. */
+const weight = (file: string) =>
+  file.includes("policy") ? Number.POSITIVE_INFINITY : Bun.file(join(ROOT, file)).size;
+tests.sort((a, b) => weight(b) - weight(a));
 
 async function runTests() {
   const done: Awaited<ReturnType<typeof run>>[] = [];
@@ -53,12 +55,13 @@ async function runTests() {
 }
 
 const started = performance.now();
-const results = (
-  await Promise.all([
-    ...CHECKS.map((check) => run(check, ["run", ...check.split(" ")])),
-    ...Array.from({ length: BROWSERS }, runTests),
-  ])
-).flat();
+const together = await Promise.all([
+  ...CHECKS.map((check) => run(check, ["run", ...check.split(" ")])),
+  ...Array.from({ length: BROWSERS }, runTests),
+]);
+// By itself, because it waits for real focus and real time, which a crowded machine delays.
+const popups = await run("test:popups", ["run", "test:popups", "--jobs", "6"]);
+const results = [...together.flat(), popups];
 
 const failed = results.filter(({ passed }) => !passed).map(({ check }) => check);
 const total = ((performance.now() - started) / 1000).toFixed(1);

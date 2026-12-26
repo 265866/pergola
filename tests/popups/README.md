@@ -23,6 +23,13 @@ Each case gets a fresh document on loopback with React StrictMode and
 `style-src 'self'`. The tests exercise the public exports and styles of the chosen checkout.
 They use the same invented data and expectations for every version.
 
+`--jobs` is how many browsers share the cases, 4 by default. Each case still has a browser of its own
+while it runs. `bun run verify` runs the suite in Chromium.
+
+[signals.ts](signals.ts) lists cases in which the virtual reader is wrong and the page is right, with
+the proof. Such a case must fail with the words written there. Any other failure fails the run, and so
+does a pass.
+
 Set `POPUP_REPORT` to a separate directory per run for screenshots, speech logs and
 `results.json`. Each record gives the actions, the rule, the result and a severity.
 A 1 marks a risk of an unintended action, lost control or missing information.
@@ -71,8 +78,7 @@ A build error or a failing baseline stops the proof.
   Movement checks flag a popup that loses its anchor. The 20px gap limit is a placement
   regression check. A gap alone does not prove a failure of 1.4.10 or 2.4.11.
 - Speech cases run [Guidepup's virtual screen reader](https://github.com/guidepup/virtual-screen-reader)
-  in the browser. The runner installs version 0.33.0 in a temporary directory with scripts
-  disabled. Set `POPUP_READER` to its local `lib/esm/index.browser.js` to run offline.
+  in the browser, at the version in `package.json`.
   Each transcript samples speech after an action. The reader watches focus and DOM updates.
   A repeated, absent or low-priority utterance is a signal to check with assistive technology.
   The model cannot establish platform speech, braille output, interruptions or exact latency.

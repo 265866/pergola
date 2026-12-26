@@ -1,8 +1,9 @@
 import { mkdir } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
-import { chromium, firefox, type Page, webkit } from "playwright-core";
+import { type Browser, chromium, firefox, type Page, webkit } from "playwright-core";
 import { type Case, cases, check, lab, refs } from "./check";
+import { signals } from "./signals";
 import { site } from "./site";
 import "./keyboard";
 import "./layers";
@@ -14,12 +15,14 @@ const {
   checkout = ".",
   browser = "chromium",
   only = "",
+  jobs = "4",
 } = parseArgs({
   args: Bun.argv.slice(2),
   options: {
     checkout: { type: "string" },
     browser: { type: "string" },
     only: { type: "string" },
+    jobs: { type: "string" },
   },
 }).values;
 check(
@@ -32,6 +35,7 @@ const selected = cases.filter(
     (exact ? c.name === only : c.name.includes(only)) && (!c.chromium || browser === "chromium"),
 );
 check(selected.length, `No matching cases in ${browser}`);
+check(Number(jobs) >= 1, "Use at least one job");
 check(new Set(cases.map((c) => c.name)).size === cases.length, "Duplicate case name");
 const report = process.env.POPUP_REPORT;
 if (report) await mkdir(report, { recursive: true });
@@ -40,18 +44,22 @@ const server = await site(
   selected.some((t) => t.name.startsWith("speech-")),
   selected.some((t) => t.name === "hydration"),
 );
-const engine = await { chromium, firefox, webkit }[browser].launch();
 const records: {
   name: string;
   severity: number;
   steps: string;
   source: string;
   failure: string;
+  signal: string;
   notes: string[];
 }[] = [];
-let current: Page | undefined,
-  profile = "";
-async function run(c: Case) {
+/** One browser of its own, so that the cases of one worker never share focus with another's. */
+interface Worker {
+  engine: Browser;
+  current?: Page;
+  profile?: string;
+}
+async function run(worker: Worker, c: Case) {
   const settings = {
     viewport: { width: c.width ?? 1024, height: c.height ?? 720 },
     deviceScaleFactor: c.scale ?? 1,
@@ -59,13 +67,14 @@ async function run(c: Case) {
     hasTouch: c.touch ?? false,
   };
   if (
-    !current ||
-    JSON.stringify(settings) !== profile ||
-    current.viewportSize()?.height !== settings.viewport.height
+    !worker.current ||
+    JSON.stringify(settings) !== worker.profile ||
+    worker.current.viewportSize()?.height !== settings.viewport.height
   ) {
-    await current?.close();
-    current = await engine.newPage(settings);
-    profile = JSON.stringify(settings);
+    await worker.current?.close();
+    const current = await worker.engine.newPage(settings);
+    worker.current = current;
+    worker.profile = JSON.stringify(settings);
     current.setDefaultTimeout(2200);
     await current.route("**/*", (route) =>
       new URL(route.request().url()).origin === server.url.origin
@@ -78,7 +87,7 @@ async function run(c: Case) {
       );
     });
   }
-  const page = current;
+  const page = worker.current;
   const errors: string[] = [],
     notes: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
@@ -113,21 +122,45 @@ async function run(c: Case) {
       .catch((e) => notes.push(String(e)));
   }
   const { name, severity, steps, source } = c;
-  records.push({ name, severity, steps, source: refs[source], failure, notes });
-  console.log(failure ? "FAIL" : "PASS", name, failure, notes.join(", "));
+  let signal = "";
+  const known = signals[name];
+  if (known) {
+    if (failure.includes(known.says)) [signal, failure] = [failure, ""];
+    else failure ||= "Passes now. Take it out of signals.ts";
+  }
+  records.push({ name, severity, steps, source: refs[source], failure, signal, notes });
+  const verdict = failure ? "FAIL" : signal ? "SIGNAL" : "PASS";
+  console.log(verdict, name, failure || (signal && `${signal} ${known?.why}`), notes.join(", "));
 }
+const workers: Worker[] = [];
 try {
-  console.log(`${browser} ${engine.version()}, ${selected.length} cases in ${checkout}`);
-  for (const c of selected) await run(c);
+  const count = Math.min(Number(jobs), selected.length);
+  const type = { chromium, firefox, webkit }[browser];
+  const executablePath = browser === "chromium" ? process.env.PERGOLA_CHROMIUM : undefined;
+  const engines = await Promise.all(
+    Array.from({ length: count }, () => type.launch(executablePath ? { executablePath } : {})),
+  );
+  for (const engine of engines) workers.push({ engine });
+  const version = workers[0]?.engine.version();
+  console.log(`${browser} ${version}, ${selected.length} cases in ${checkout}`);
+  // The long ones first, so that none of them is left for the end.
+  const isLong = ({ name }: Case) => /^(?:cycles|toast-pause)/.test(name);
+  const queue = [...selected.filter(isLong), ...selected.filter((c) => !isLong(c))];
+  await Promise.all(
+    workers.map(async (worker) => {
+      for (let c = queue.shift(); c; c = queue.shift()) await run(worker, c);
+    }),
+  );
   const failures = records.filter((c) => c.failure);
   if (report)
     await Bun.write(
       join(report, "results.json"),
-      JSON.stringify({ browser, version: engine.version(), records }, null, 2),
+      JSON.stringify({ browser, version, records }, null, 2),
     );
-  console.log(`${failures.length} failed of ${records.length}`);
+  const known = records.filter((c) => c.signal).length;
+  console.log(`${failures.length} failed of ${records.length}, ${known} known signals`);
   if (failures.length) process.exitCode = 1;
 } finally {
-  await engine.close();
+  await Promise.all(workers.map(({ engine }) => engine.close()));
   await server.stop(true);
 }
