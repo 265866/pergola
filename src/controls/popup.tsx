@@ -481,7 +481,14 @@ interface PressProps {
 }
 
 /** The press that opened a list and is not over yet. */
-export type Held = RefObject<{ at: number; x: number; y: number } | null>;
+interface Hold {
+  at: number;
+  x: number;
+  y: number;
+  /** The item that the pointer last moved onto, and what it offered then. */
+  aim: { item: Element; offer: string } | null;
+}
+export type Held = RefObject<Hold | null>;
 
 /**
  * Opens a list as the mouse goes down, so that one press can open it, move and choose. A click
@@ -499,7 +506,8 @@ export function usePress(
       // The browser would move focus back to the button after the list has taken it.
       event.preventDefault();
       pressed.current = true;
-      if (!open) held.current = { at: event.timeStamp, x: event.clientX, y: event.clientY };
+      const { timeStamp: at, clientX: x, clientY: y } = event;
+      if (!open) held.current = { at, x, y, aim: null };
       toggle(!open, "pointer");
     },
     onClick(event) {
@@ -517,13 +525,27 @@ export function usePress(
   return { press, held };
 }
 
-/** Chooses the item of this list that the press which opened it is let go on. */
+/** What an item says it does. Its id is not here: another id is another element. */
+const offerOf = (item: Element) => `${item.textContent}\n${item.getAttribute("href")}`;
+
+/**
+ * Chooses the item of this list that the press which opened it is let go on. It has to be the one that the
+ * pointer last moved onto, still offering the same. A refresh may have put Delete under a hand that rests.
+ */
 export function useRelease(popup: RefObject<HTMLElement | null>, held: Held | undefined): void {
   useEffect(() => {
     const { current: list } = popup;
     if (!held?.current) return;
     const cancel = () => {
       held.current = null;
+    };
+    let [x, y] = [held.current.x, held.current.y];
+    const move = ({ target, clientX, clientY }: globalThis.MouseEvent) => {
+      // A browser may report a pointer that rests when the page moves under it.
+      if (!held.current || (clientX === x && clientY === y)) return;
+      [x, y] = [clientX, clientY];
+      const item = itemAt(target);
+      held.current.aim = item && { item, offer: offerOf(item) };
     };
     const release = ({ button, timeStamp, target, clientX, clientY }: globalThis.MouseEvent) => {
       const { current: from } = held;
@@ -532,13 +554,16 @@ export function useRelease(popup: RefObject<HTMLElement | null>, held: Held | un
       const item = itemAt(target);
       // A sheet comes up over the very button that opened it, and may end with Delete.
       if (!item || !list?.contains(item) || item.closest("[data-sheet]")) return;
+      if (from.aim?.item !== item || from.aim.offer !== offerOf(item)) return;
       const isFar = Math.hypot(clientX - from.x, clientY - from.y) >= DRAG_FAR;
       if (isFar && timeStamp - from.at > DRAG) item.click();
     };
+    document.addEventListener("mousemove", move);
     document.addEventListener("mouseup", release);
     document.addEventListener("pointercancel", cancel);
     window.addEventListener("blur", cancel);
     return () => {
+      document.removeEventListener("mousemove", move);
       document.removeEventListener("mouseup", release);
       document.removeEventListener("pointercancel", cancel);
       window.removeEventListener("blur", cancel);
