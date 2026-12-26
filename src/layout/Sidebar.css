@@ -168,12 +168,13 @@
   .pg-sidebar-foot-line {
     display: flex;
     align-items: center;
-    justify-content: space-between;
+    justify-content: flex-end;
     min-height: 28px;
     padding-inline-start: var(--pg-space-2);
   }
 
   .pg-sidebar-version {
+    margin-inline-end: auto;
     color: var(--pg-text-faint);
     font-size: var(--pg-fs-caption);
     font-variant-numeric: tabular-nums;
