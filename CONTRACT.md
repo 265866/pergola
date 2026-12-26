@@ -798,13 +798,21 @@ Shades are worked out on the root, so setting `--pg-page` on an element lower do
   once, or whose `every` now says null, does not wake.
 - A new `key` keeps the old data until the new arrives, or shows what the cache has. Nothing is set after
   it unmounts. Its read is aborted, and a `reload()` that was waiting resolves.
-- **Which answer wins:** the one whose read began last. An answer that began no later than what is known is
-  refused, whether it comes from a read here, from another tab, or from the app in `initial`. A write, by
-  `invalidate`, and a sign-out, by `clear()`, also count as known from that moment, so nothing that began
-  before them shows any more. A read that is overtaken is given up at once, and its failure is never shown.
+- **What may be shown:** one rule, `shows` in `pollEntry.ts`, asked for a part's screen, the cache, `initial`,
+  other tabs and results alike. Nothing whose read began before the last sign-out, by `clear()`, is on any
+  screen. Nothing whose read began before the last write, by `invalidate`, comes onto a screen. What a part
+  shows already stays through a write until the new answer comes, which is what `refreshing` means.
+- **Which answer wins:** the one whose read began last, whether it comes from a read here, from another tab, or
+  from the app in `initial`. A read that is overtaken is given up at once, and its failure is never shown. Of
+  two from the same moment, the one that is still running counts as older. The app's times are whole
+  milliseconds, so data from within one of a write counts as older too.
+- **A part that appears** after a write loads. It does not show the old data that another part may still
+  show, or an `initial` from before the write. A part with a cache that comes back after React hid it counts
+  as a new one: it does not hold on to another key's data, or to what it showed while it was paused.
 - `read={null}` drops a running read, unless another part with the same key wants it. The part keeps its own
-  screen, whatever the others read meanwhile, until it reads again or the cache is cleared. Data that the app
-  gives it still shows. `reload()` does nothing then.
+  screen, whatever the others read meanwhile, until it reads again or the cache is cleared. That goes for a
+  change of the key too, unless the cache has the new one's data. Data that the app gives it still shows.
+  `reload()` does nothing then.
 - What an answer repeats stays the same object, down to each row, so nothing that got it draws again. It
   looks into arrays, plain objects and dates, ten levels deep. Anything else is taken as it came, such as an
   instance of a class, or an object with a getter. So the app never changes `data` in place.
@@ -813,7 +821,8 @@ Shades are worked out on the root, so setting `--pg-page` on an element lower do
 - `reload()` and `invalidate()` always read at once, also in a hidden tab or under an open dialog.
 - **Cache:** parts with the same key share one read, at the shortest `every` among them. A part that
   appears reads again only when the data is older than its `every`, or than 10 seconds without one, or
-  when it was invalidated or had failed. Every key on screen is kept, and the hundred used last besides.
+  when it was invalidated or had failed. Every key on screen is kept, and besides those the hundred that
+  were used last. A key that was forgotten starts empty.
 - `initial` belongs to the key it came with. A new `at` brings newer data from the app.
 - `previous` in what a `read` is given is the data that is there. A read that finds nothing new returns
   that same object.
@@ -822,8 +831,9 @@ Shades are worked out on the root, so setting `--pg-page` on an element lower do
   They are entries of their own, so an app without them loads nothing for them.
 - **Tabs that share** have no leader. Whoever takes another's answer waits a fifth longer, so the tab that
   read goes on reading. A tab says when it begins to read, and the others wait for that answer. They wait no
-  longer than the read may take, in case the tab is frozen, and read at once when it is closed or fails. A tab
-  that others kept fresh does not read on return.
+  longer than the read may take, in case the tab is frozen, and read at once when it is closed or fails. That
+  goes for the first read of a part too, if its tab heard the other one begin. A tab that others kept fresh
+  does not read on return.
 - Writes are the app's own, and never time out here.
 - **Settled:** a push from a server calls `reload`. Paging stays in the app for now.
 

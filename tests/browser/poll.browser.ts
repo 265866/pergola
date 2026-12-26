@@ -192,3 +192,86 @@ test("in a browser, through its own cache and its own fetch", async () => {
     await browser.close();
   }
 });
+
+test("a part that React hid during the sign-out never shows its old data, not for one frame", async () => {
+  const root = join(import.meta.dir, "../..");
+  const built = await Bun.build({
+    entrypoints: ["/entry.tsx"],
+    files: {
+      "/entry.tsx": `
+        import { Activity, useMemo, useState } from "react";
+        import { createRoot } from "react-dom/client";
+        import { createPollCache, usePoll } from ${JSON.stringify(join(root, "index.ts"))};
+        const cache = createPollCache();
+        let answer = async () => "secret";
+        const read = () => answer();
+        function Part({ isPaused }) {
+          const { data } = usePoll({ key: "a", read: isPaused ? null : read, every: null, cache });
+          return <p>{data ?? "nothing"}</p>;
+        }
+        function Page() {
+          const [state, set] = useState({ isHidden: false, isPaused: false });
+          // The same element, so React does not draw the part again only because it returns.
+          const part = useMemo(() => <Part isPaused={state.isPaused} />, [state.isPaused]);
+          window.set = (next) => set((now) => ({ ...now, ...next }));
+          return (
+            <Activity mode={state.isHidden ? "hidden" : "visible"}>
+              {part}
+            </Activity>
+          );
+        }
+        window.signOut = () => { answer = () => new Promise(() => {}); cache.clear(); };
+        createRoot(document.getElementById("root")).render(<Page />);`,
+    },
+    root,
+    target: "browser",
+    format: "iife",
+    define: { "process.env.NODE_ENV": '"production"' },
+  });
+  const script = (await built.outputs[0]?.text()) ?? "";
+  plain.set(
+    "/hidden",
+    () =>
+      new Response('<!doctype html><title>Poll</title><div id="root"></div>', {
+        headers: { "Content-Type": "text/html" },
+      }),
+  );
+  const browser = await launch();
+  try {
+    for (const isPaused of [false, true]) {
+      const page = await browser.newPage();
+      await page.goto(new URL("/hidden", server.url).href);
+      await page.evaluate(script);
+      await page.waitForFunction(() => document.querySelector("p")?.textContent === "secret");
+      const seen = await page.evaluate(async (pauses) => {
+        const held = window as unknown as { set: (next: object) => void; signOut: () => void };
+        const rest = () => new Promise((resolve) => setTimeout(resolve, 50));
+        held.set({ isPaused: pauses });
+        await rest();
+        held.set({ isHidden: true });
+        await rest();
+        held.signOut();
+        await rest();
+        const texts: string[] = [];
+        // It runs right after React has changed the page, and so before the browser can paint.
+        new MutationObserver(() => {
+          const part = document.querySelector("p");
+          if (part?.checkVisibility()) texts.push(part.textContent ?? "");
+        }).observe(document, {
+          subtree: true,
+          childList: true,
+          attributes: true,
+          characterData: true,
+        });
+        held.set({ isHidden: false });
+        await rest();
+        return texts;
+      }, isPaused);
+      expect(seen.length).toBeGreaterThan(0);
+      expect(new Set(seen)).toEqual(new Set(["nothing"]));
+      await page.close();
+    }
+  } finally {
+    await browser.close();
+  }
+});
