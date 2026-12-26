@@ -6,3 +6,5 @@
 @import "./NumberField.css";
 @import "./Switch.css";
 @import "./SegmentedControl.css";
+@import "./Dialog.css";
+@import "./ConfirmDialog.css";

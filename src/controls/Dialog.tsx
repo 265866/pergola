@@ -1,5 +1,5 @@
 import type { ReactElement, ReactNode, RefObject } from "react";
-import { stub } from "../lib/stub";
+import { DialogFrame } from "./DialogFrame";
 
 /** What asked the dialog to close. */
 export type CloseReason = "escape" | "outside" | "close-button";
@@ -41,5 +41,5 @@ export interface DialogProps {
 
 /** A modal dialog. On a phone it rises from the bottom. The app decides whether it may close. */
 export function Dialog(props: DialogProps): ReactElement {
-  return stub("Dialog", props);
+  return <DialogFrame {...props} />;
 }
