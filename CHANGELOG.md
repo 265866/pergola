@@ -16,3 +16,7 @@ and says so here.
 - Parts: AppShell with Sidebar, SidebarSlot, NavBadge, PhoneNav and SkipLink, Page, RightRail, ThemeSwitch,
   Section, Skeleton, Spinner, Button, IconButton, LinkButton, Link, `useTheme` and `useMediaQuery`.
 - The API of the other parts of the first release. They draw a placeholder or throw until they are built.
+- Parts: PageHeader, RouteFocus, Breadcrumbs, Tabs, SettingsLayout and SignInScreen.
+- `Page` takes `icon` and `titleRef`.
+- `--pg-tabs-height`, the height of sticky tabs, which `--pg-sticky-top` includes.
+- In a folded sidebar, a link without an icon shows the first two letters of its label.

@@ -144,6 +144,8 @@ Shades are worked out on the root, so setting `--pg-page` on an element lower do
   focus, keeps Tab inside, closes on Escape, on a link and on the scrim, and gives focus back.
 - **Phone:** up to five links make a bottom bar, more make a slide-out menu, none makes neither.
   `phoneItems` replaces the bar's links. Below `phoneBelow`, 768 or 1024.
+- **Top bar:** it stays on phones and has no menu, so `phoneNav="menu"` is the same as "none" there. The
+  page strip is left out when it could only repeat the page's name.
 - **Classes:** `pg-shell`, `pg-shell-banner`, `pg-shell-main`, `pg-shell-scrim`.
 - **Settled:** the menu is the sidebar itself, moved by CSS, so half-typed text in it survives.
   A signed-out app draws `SignInScreen` without a shell. A page with two sizes of phone tokens is not
@@ -153,7 +155,8 @@ Shades are worked out on the root, so setting `--pg-page` on an element lower do
 
 - **States:** 200px, 52px with icons only, current link, parent of the current link, badges.
 - **Keys and focus:** plain links with `aria-current="page"` on exactly one. When folded, a tooltip shows
-  the label on hover and on focus.
+  the label on hover and on focus. Anything in a slot with `data-tip="text"` gets the same tooltip.
+- **Without an icon:** the folded sidebar shows the first two letters of the label.
 - **Current link:** the longest matching address among `href` and `matches`, or the item with
   `current`. The root matches only itself. Addresses in the hash work.
 - **Phone:** 44px rows, and always unfolded.
@@ -181,9 +184,7 @@ Shades are worked out on the root, so setting `--pg-page` on an element lower do
 - `Page` has `hidePhoneBar` for one page that needs the whole screen.
 - **Classes:** `pg-phone-bar`, `pg-phone-bar-item`, `-icon`, `-label`, `-badge`.
 
-### PageHeader
-
-`Page` and `PageStrip` are built. The title block, `PageHeader`, is not.
+### PageHeader (built)
 
 - **Page:** strip, then one main heading, tabs, rail and content. With a `headline`, the headline is the
   h1. Without one, `PageHeader` is. It sets the window's title.
@@ -191,13 +192,20 @@ Shades are worked out on the root, so setting `--pg-page` on an element lower do
   focused while busy, and a rejected promise is announced. It sticks under the banner.
 - **PageHeader states:** title only; count; status; one line of facts; one to many actions; actions that
   are busy or blocked; `end` content; a title that wraps anywhere.
-- **Actions:** on a desktop up to three are buttons and the rest are in a menu. `danger` ones always go
-  to the menu when it exists, last. An action with a `disabledReason` shows it under the button, or in
-  the menu row.
-- **Phone:** the `primary` action stays, with up to two marked `keep`. The rest move into the menu. The
-  strip shows the name, or Back.
-- **Keys and focus:** the h1 has `tabIndex={-1}` so `ref` and `RouteFocus` can focus it.
-- **Classes:** `pg-page*`, `pg-strip*`, and `pg-page-header`, `-title`, `-count`, `-meta`, `-actions`.
+- **Actions:** on a desktop up to three are buttons and the rest are in a menu. Buttons keep the order
+  the app gives. The `primary` one and those marked `keep` are chosen first. `danger` ones always go to
+  the menu when it exists, last. An action with a `disabledReason` shows it under the button, or in the
+  menu row.
+- **Phone:** the `primary` action stays, with up to two marked `keep`. The rest move into the menu. A
+  page's only action stays a button, because a menu of one thing saves no space. A short title shares its
+  line with the buttons. The strip shows the name, or Back.
+- **Count and status** follow the title's last word, outside the heading, so its name is only the title.
+- **Keys and focus:** the h1 has `tabIndex={-1}` and no focus ring, so `ref` and `RouteFocus` can focus
+  it. `Page` passes `titleRef` and `icon` on.
+- **Tabs** in a page are outside `pg-page-lead`. A sticky element stays only as long as the box around
+  it, so that box has to be the whole page.
+- **Classes:** `pg-page*`, `pg-strip*`, and `pg-page-header`, `-main`, `-icon`, `-text`, `-line`, `-title`,
+  `-count`, `-status`, `-meta`, `-actions`, `-action`, `-end`.
 - **Settled:** an app with no page-wide refresh leaves `updatedAt` and `onRefresh` out, and the strip has
   no stamp.
 
@@ -210,53 +218,71 @@ Shades are worked out on the root, so setting `--pg-page` on an element lower do
 - **Settled:** a rail is one block. An app whose second block belongs further down in narrow windows
   puts that block in the page's content instead.
 
-### SkipLink/RouteFocus
+### SkipLink/RouteFocus (built)
 
-`SkipLink` is built, and `AppShell` draws it. `RouteFocus` is not built.
-
-- **SkipLink:** focuses the content by script and leaves the address alone, because it may be a route.
+- **SkipLink:** `AppShell` draws it. It focuses the content by script and leaves the address alone, because it may be a route.
 - **RouteFocus:** when `path` changes, waits up to one second for a visible h1 inside `#pg-main`, focuses
   it without scrolling, and announces `document.title` in a polite region. If no h1 comes, it focuses
-  the content. It does nothing on first load, while a layer is open, or once the reader has moved focus
-  to something else on the new page.
+  the content. It does nothing on first load, while a layer is open, or once the reader or the page has
+  moved focus to something else on the new page. Put it in `overlays` or in the shell's children, never
+  outside: the shell tells it about focus that only came back from the phone menu.
+- **Old pages that stay:** a router may keep the old page until the new one has its data. A heading that
+  is the same element with the same words is taken only at the end of the second. When the heading that
+  has focus is replaced within that second, focus goes to the new one.
+- **Tabs with addresses:** the reader stays on the tab they pressed, and the page does not scroll. Only
+  the title is announced.
 - **Classes:** `pg-skip-link`, `pg-sr-only` for the region.
 
-### Breadcrumbs
+### Breadcrumbs (built)
 
 - **States:** pages, or a file `path` in the code font with slashes; with or without a copy button.
 - A `<nav>` with a list. The last item has `aria-current="page"` and no link. When space runs out, the
-  last item is cut first, with its full text in the tooltip.
+  last item is cut first, with its full text in the tooltip. A path wraps and is never cut, because its
+  end is what matters and a phone has no tooltip.
 - **Phone:** the strip hides them. Used elsewhere, links are 44px tall.
-- **Classes:** `pg-crumbs`, `pg-crumb`, `pg-crumb-separator`.
+- **Classes:** `pg-crumbs`, `pg-crumbs-list`, `pg-crumbs-item`, `pg-crumb`, `pg-crumb-separator`.
+  `data-look`.
 
-### Tabs
+### Tabs (built)
 
 - **States:** current, count, badge, dirty, disabled with a reason, stuck.
 - **With addresses:** a `<nav>` of links with `aria-current="page"` and `scroll="keep"`. Tab moves through
   them. **Without:** `tablist`, `tab` and `tabpanel`, one Tab stop, Left and Right move and choose, Home
   and End jump, disabled tabs are reached but not chosen.
-- The current tab scrolls into view on change and on resize. A fade shows that there is more.
-- `sticky` puts them under the strip, and `stuckLead` shows only then.
+- **Disabled:** the reason is in the tab's name, and shows under it on hover, on focus and after a press.
+  Among links, a disabled one is a button.
+- The current tab scrolls into view on change and on resize. A fade shows that there is more, and the
+  wheel moves along the line until its end.
+- `sticky` puts them under the strip, and `stuckLead` shows only then, except on phones, where the strip
+  already says it. The bar publishes its height as `--pg-tabs-height`, which `--pg-sticky-top` includes,
+  so a table head sticks under the tabs without knowing about them. One sticky bar on a page at most.
 - **Phone:** one line that scrolls, 44px. `overflow="wrap"` for an app that must show all of them.
-- **Classes:** `pg-tabs`, `pg-tab`, `pg-tab-count`, `pg-tab-panel`, `pg-tabs-lead`.
+- **Classes:** `pg-tabs`, `-list`, `-item`, `-lead`, `-reason`, `-group`, `pg-tab`, `-icon`, `-label`,
+  `-count`, `-dirty`, `-panel`. `data-overflow`, `data-sticky`, `data-stuck`, `data-more`.
 - **Settled:** keys such as `[` and `]` belong to the app, through `useShortcuts`.
 
-### SettingsLayout
+### SettingsLayout (built)
 
 - **States:** with or without a list of pages; one column (720px at most) or cards in two.
-- The list is a `<nav>` with the current page marked, chosen the way the sidebar does.
+- The list is a `<nav>` with the current page marked, chosen the way the sidebar does. Pages under a page
+  are always listed.
+- The list is beside the content from 720px of its own width. What is inside follows the width that is
+  left, because the content is a `pg-content` container of its own.
 - **Phone:** all pages stay visible, as wrapped links above the content. Never a hidden sideways list.
-- **Classes:** `pg-settings`, `pg-settings-nav`, `pg-settings-link`, `pg-settings-content`.
+- **Classes:** `pg-settings`, `-frame`, `-nav`, `-group`, `-group-title`, `-list`, `-item`, `-link`, `-icon`,
+  `-label`, `-content`. `data-content`.
 
-### SignInScreen
+### SignInScreen (built)
 
-- **States:** form, busy, error, notice, waiting, and a message with no form at all.
+- **States:** form, busy, error, notice, waiting, a button alone such as "Try again", and a message with
+  no form at all.
 - `onSubmit` runs in a real `<form>` and awaits. What it throws shows as an alert, and focus goes to the
-  first field with its text selected. A `<main>` with the title as h1.
-- **Phone:** the card fills the width, and stays clear of the keyboard.
-- **Classes:** `pg-sign-in`, `pg-sign-in-card`, `-brand`, `-title`, `-body`, `-footer`. These, with
-  `pg-button`, `pg-field*`, `pg-text-field*` and `pg-callout`, are what a static page uses with
-  `static.css`, so they must work without JavaScript and without any inline style.
+  first field with its text selected. A `<main>` with the title as h1. It sets the window's title.
+- **Phone:** the card fills the width without a frame, and starts at the top, clear of the keyboard.
+- **Classes:** `pg-sign-in`, `pg-sign-in-card`, `-brand`, `-mark`, `-name`, `-title`, `-body`, `-form`,
+  `-waiting`, `-footer`. These, with `pg-button`, `pg-field*`, `pg-text-field*` and `pg-callout`, are what
+  a static page uses with `static.css`, so they must work without JavaScript and without any inline
+  style. A browser test serves such a page under a policy that allows one inlined stylesheet.
 - **Settled:** it knows nothing about tokens, names or passwords. The app gives the fields.
 
 ### ThemeSwitch (built)
