@@ -45,6 +45,15 @@ interface Run {
   timer: ReturnType<typeof setTimeout> | undefined;
 }
 
+/** What a cache tells the other tabs about its reads, and asks about theirs. Moments are of `elapsed()`. */
+export interface Peers {
+  began(key: string, startedAt: number, timeout: number): void;
+  /** Without an answer it failed or was given up. */
+  ended(key: string, startedAt: number, answer?: { data: unknown } | undefined): void;
+  /** When to read what is due then: later if another tab is just reading it. */
+  hold(key: string, due: number): number;
+}
+
 export const DEFAULT_TIMEOUT = 20_000;
 /** How long a result with no interval of its own is good enough for a part that appears. */
 const FRESH = 10_000;
@@ -55,6 +64,8 @@ const LONGEST = 2 ** 31 - 1;
 const KEPT = 100;
 /** How much longer a tab waits after another one's read, so that the other one reads next time too. */
 const BEHIND = 1.2;
+/** The least of that, in milliseconds, for the other one to say that it began. */
+const LEAD = 50;
 
 export const EMPTY: PollState = {
   has: false,
@@ -249,13 +260,14 @@ export class PollEntry {
     const wait = this.polls(reader) ? this.wait(reader) : null;
     if (wait === null) return Number.POSITIVE_INFINITY;
     if (this.state.error) return this.endedAt + Math.max(wait, AFTER_FAILURE);
-    return this.endedAt + (this.followed ? wait * BEHIND : wait);
+    return this.endedAt + (this.followed ? wait * BEHIND + LEAD : wait);
   }
 
-  private readonly schedule = (): void => {
+  readonly schedule = (): void => {
     clearTimeout(this.timer);
     if (this.run) return;
-    const left = Math.min(...[...this.readers].map((reader) => this.due(reader))) - elapsed();
+    const due = Math.min(...[...this.readers].map((reader) => this.due(reader)));
+    const left = (this.home?.peers?.hold(this.key, due) ?? due) - elapsed();
     if (left <= 0) this.start([]);
     else if (left < Number.POSITIVE_INFINITY) {
       this.timer = setTimeout(this.schedule, Math.min(Math.ceil(left), LONGEST));
@@ -278,6 +290,7 @@ export class PollEntry {
       timer: undefined,
     };
     this.run = run;
+    this.home?.peers?.began(this.key, run.startedAt, timeout);
     this.stale = false;
     if (timeout <= LONGEST) {
       run.timer = setTimeout(() => {
@@ -307,12 +320,10 @@ export class PollEntry {
       this.review();
       return;
     }
-    clearTimeout(run.timer);
-    this.run = null;
+    this.close(run, "data" in result ? result : undefined);
     if ("data" in result) {
       settle(run.waiters);
       this.followed = false;
-      this.home?.onRead?.(this.key, result.data, run.startedAt);
       this.take(result.data, run.startedAt, elapsed(), this.now());
     } else {
       for (const waiter of run.waiters) waiter.reject(result.error);
@@ -390,10 +401,15 @@ export class PollEntry {
   private drop(): Waiter[] {
     const { run } = this;
     if (!run) return [];
-    this.run = null;
-    clearTimeout(run.timer);
+    this.close(run);
     run.controller.abort();
     return run.waiters;
+  }
+
+  private close(run: Run, answer?: { data: unknown }): void {
+    clearTimeout(run.timer);
+    this.run = null;
+    this.home?.peers?.ended(this.key, run.startedAt, answer);
   }
 
   private readonly onVisibility = (): void => {
@@ -428,8 +444,8 @@ function settle(waiters: readonly Waiter[]): void {
 export class Cache implements PollCache {
   /** Goes up when everything is cleared, so a part also lets go of data it kept from another key. */
   epoch = 0;
-  /** Set to pass on what is read here. */
-  onRead: ((key: string, data: unknown, startedAt: number) => void) | null = null;
+  /** Set to share the reads with other tabs. */
+  peers: Peers | null = null;
   private readonly entries = new Map<string, PollEntry>();
 
   private trims = false;
@@ -503,6 +519,11 @@ export class Cache implements PollCache {
   /** What another tab read for this key, if it is in use here. */
   receive(key: string, data: unknown, startedAt: number): void {
     this.entries.get(key)?.receive(data, startedAt);
+  }
+
+  /** Another tab ended its read of this key. */
+  released(key: string): void {
+    this.entries.get(key)?.schedule();
   }
 
   prefetch<T>(key: string, read: (context: PollContext<T>) => Promise<T>): void {
