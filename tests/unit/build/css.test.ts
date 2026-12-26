@@ -63,8 +63,43 @@ describe("cssFor", () => {
     expect(of('const parts = await import("pergola");')).toBe(all);
   });
 
-  test("says which name does not exist", () => {
-    expect(() => of('import { Buton } from "pergola";')).toThrow('pergola has no "Buton"');
+  /** Ways to write an import that a pattern for one of them would miss. Too much is fine, too little is not. */
+  test.each([
+    ["two on one line", 'import {useState} from "react"; import {DataTable} from "pergola";'],
+    ["without spaces", 'import{DataTable}from"pergola"'],
+    ["a type without the word", 'import { DataTable, DataTableProps } from "pergola";'],
+    [
+      "a comment inside",
+      'import {\n  // The one table.\n  DataTable, /* and */\n} from "pergola";',
+    ],
+    [
+      "after a line without a semicolon",
+      'export const a = { b: 1 }\nimport { DataTable } from "pergola"',
+    ],
+    ["another name", 'import { DataTable as Grid } from "pergola";'],
+    ["a namespace", 'import * as pergola from "pergola";\nconst Grid = pergola.DataTable;'],
+    ["require", 'const { DataTable } = require("pergola");'],
+    ["passed on", 'export { DataTable } from "pergola";'],
+    ["all passed on", 'export * from "pergola";'],
+    ["later", 'const { DataTable } = await import("pergola");'],
+    ["single quotes", "import { DataTable } from 'pergola'"],
+  ])("finds the table through %s", (_, text) => {
+    expect(of(text)).toContain(".pg-table");
+  });
+
+  test.each([
+    ["in a comment", '/*\nimport { Buton } from "pergola";\n*/\nimport { Button } from "pergola";'],
+    [
+      "in a string",
+      'const old = `\nimport { Buton } from "pergola";\n`;\nimport { Button } from "pergola";',
+    ],
+    ["of a type", 'import { type PageProps, Button } from "pergola";'],
+  ])("a name it does not know %s stops nothing", (_, text) => {
+    expect(of(text)).toContain(".pg-button");
+  });
+
+  test("a file that does not use the library keeps nothing of it", () => {
+    expect(of('import { DataTable, Page } from "elsewhere";')).not.toContain(".pg-table");
   });
 });
 

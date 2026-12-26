@@ -3,8 +3,15 @@
 /** The library's files by path, such as "src/controls/Button.tsx", with their text. */
 export type Files = ReadonlyMap<string, string>;
 
+/** For the library's own files, which are all written in one way. */
 const IMPORT = /(?:^|\n)\s*(?:import|export)\s+(?!type\b)([^;'"]*?)\s*from\s*["']([^"']+)["']/g;
+/** The library as a module, in whatever way a file names it. */
+const LIBRARY = /(["'`])pergola\1/;
+/** All of it at once, or under a name of its own. */
+const WHOLE =
+  /\*\s*(?:as\s+[\w$]+\s+)?from\s*(["'])pergola\1|\bimport\s*\(\s*(["'`])pergola\2|\brequire\s*\(\s*(["'`])pergola\3/;
 const CLASS = /\bpg-[\w-]+/g;
+const OWN = /\bexport\s+(?:async\s+)?(?:function|const|class|let)\s+(\w+)/g;
 
 const joined = (from: string, to: string): string => {
   const parts = from.split("/").slice(0, -1);
@@ -28,22 +35,23 @@ const namesIn = (clause: string): string[] =>
     .filter((name) => name !== "" && !name.startsWith("type "))
     .map((name) => name.split(/\s+as\s+/)[0] ?? name);
 
-/** The file that holds an exported name, through any number of `export … from`. */
-function homeOf(files: Files, file: string, name: string): string | undefined {
+/** Every value the library exports, with the file that holds it. */
+function homes(files: Files, file: string, found = new Map<string, string>()): Map<string, string> {
   const text = files.get(file) ?? "";
   for (const [, clause = "", to = ""] of text.matchAll(IMPORT)) {
     const next = resolve(files, file, to);
-    if (!next) continue;
-    if (clause.startsWith("*")) {
-      const found = homeOf(files, next, name);
-      if (found) return found;
-    } else if (namesIn(clause).includes(name)) return homeOf(files, next, name) ?? next;
+    if (!next || !text.includes(`export ${clause}`)) continue;
+    if (clause.startsWith("*")) homes(files, next, found);
+    else {
+      const inside = homes(files, next);
+      for (const name of namesIn(clause)) found.set(name, inside.get(name) ?? next);
+    }
   }
-  const own = new RegExp(`export\\s+(?:async\\s+)?(?:function|const|class|let)\\s+${name}\\b`);
-  return own.test(text) ? file : undefined;
+  for (const [, name = ""] of text.matchAll(OWN)) found.set(name, file);
+  return found;
 }
 
-/** The class names in every library file that the app's imports reach, and in the app itself. */
+/** The class names in every library file that the app may use, and in the app itself. */
 export function classesFor(library: Files, app: Iterable<string>): Set<string> {
   const classes = new Set<string>();
   const reached = new Set<string>();
@@ -57,18 +65,17 @@ export function classesFor(library: Files, app: Iterable<string>): Set<string> {
       if (next) reach(next);
     }
   };
+  const exported = homes(library, "index.ts");
   for (const text of app) {
     for (const [name] of text.matchAll(CLASS)) classes.add(name);
-    for (const [, clause = "", from = ""] of text.matchAll(IMPORT)) {
-      if (from !== "pergola") continue;
-      if (clause.includes("*")) reach("index.ts");
-      for (const name of namesIn(clause)) {
-        const home = homeOf(library, "index.ts", name);
-        if (!home) throw new Error(`pergola has no "${name}"`);
-        reach(home);
-      }
+    if (!LIBRARY.test(text)) continue;
+    if (WHOLE.test(text)) reach("index.ts");
+    // Any mention counts, in a comment too. There are many ways to write an import, and a part without
+    // its styles is worse than a few styles without their part.
+    for (const [name] of text.matchAll(/[\w$]+/g)) {
+      const home = exported.get(name);
+      if (home) reach(home);
     }
-    if (/\bimport\(\s*["']pergola["']/.test(text)) reach("index.ts");
   }
   return classes;
 }

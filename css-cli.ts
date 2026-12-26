@@ -1,6 +1,7 @@
 #!/usr/bin/env bun
 import { readdir, stat } from "node:fs/promises";
-import { join, relative } from "node:path";
+import { join, relative, resolve } from "node:path";
+import { parseArgs } from "node:util";
 import { cssFor } from "./src/build/css";
 
 const HELP = `Writes the part of Pergola's styles that an app uses.
@@ -14,42 +15,46 @@ and fails when the file is out of date.`;
 const READ = /\.(?:[cm]?[jt]sx?|html?|css|vue|svelte|astro|mdx?|rs|py|go|rb|php)$/;
 const SKIPPED = new Set(["node_modules", ".git", "dist", "build", "target"]);
 
-async function read(path: string, skip?: string): Promise<[string, string][]> {
+/** The library itself, which may be a copy among the app's own files. */
+const HERE = import.meta.dir;
+
+async function read(path: string, skip: readonly string[] = []): Promise<[string, string][]> {
   if (!(await stat(path)).isDirectory()) return [[path, await Bun.file(path).text()]];
   const found: [string, string][] = [];
   for (const entry of await readdir(path, { withFileTypes: true })) {
     const inside = join(path, entry.name);
-    if (inside === skip || SKIPPED.has(entry.name)) continue;
+    if (skip.includes(inside) || SKIPPED.has(entry.name)) continue;
     if (entry.isDirectory() || READ.test(entry.name)) found.push(...(await read(inside, skip)));
   }
   return found;
 }
 
-const words = process.argv.slice(2);
-const outAt = words.indexOf("--out");
-const out = outAt === -1 ? undefined : words[outAt + 1];
-const isCheck = words.includes("--check");
-const sources = words.filter((word, index) => !word.startsWith("--") && index !== outAt + 1);
-if (!out || sources.length === 0) {
+function readWords() {
+  try {
+    const { values, positionals } = parseArgs({
+      allowPositionals: true,
+      options: { out: { type: "string" }, check: { type: "boolean", default: false } },
+    });
+    if (values.out && positionals.length > 0) {
+      return { out: values.out, isCheck: values.check, sources: positionals };
+    }
+  } catch (error) {
+    console.error(`${error instanceof Error ? error.message : error}\n`);
+  }
   console.error(HELP);
   process.exit(2);
 }
+const { out, isCheck, sources } = readWords();
 
-const own = join(import.meta.dir, "src");
+const own = join(HERE, "src");
 const roots = ["index.ts", "styles.css", "layers.css", "theme.css", "base.css"];
 const library = new Map<string, string>(
-  (
-    await Promise.all(
-      [own, ...roots.map((name) => join(import.meta.dir, name))].map((one) => read(one)),
-    )
-  )
+  (await Promise.all([own, ...roots.map((name) => join(HERE, name))].map((one) => read(one))))
     .flat()
-    .map(([path, text]) => [relative(import.meta.dir, path).replaceAll("\\", "/"), text]),
+    .map(([path, text]) => [relative(HERE, path).replaceAll("\\", "/"), text]),
 );
-const target = join(process.cwd(), out);
-const app = (
-  await Promise.all(sources.map((one) => read(join(process.cwd(), one), target)))
-).flat();
+const target = resolve(out);
+const app = (await Promise.all(sources.map((one) => read(resolve(one), [target, HERE])))).flat();
 const css = `/* Written by pergola-css. */\n${cssFor(
   library,
   app.map(([, text]) => text),
