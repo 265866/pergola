@@ -153,6 +153,8 @@ export interface NeedsYouListProps {
   empty?: string | null | undefined;
   /** Shows this many, then "+3 more". */
   limit?: number | undefined;
+  /** Beyond this many milliseconds the age of an item is a date. Defaults to 7 days. */
+  dateAfter?: number | false | undefined;
   loading?: boolean | undefined;
   error?: string | null | undefined;
   onRetry?: (() => void) | undefined;
@@ -175,6 +177,7 @@ export function NeedsYouList({
   title,
   empty,
   limit,
+  dateAfter,
   loading = false,
   error,
   onRetry,
@@ -200,8 +203,26 @@ export function NeedsYouList({
 
   const listed = new Set(items.map((item) => item.id));
   const gone = runs.finished.filter((run) => !listed.has(run.id));
+  // An app may drop an item before the answer to its action. It stays until the result takes its place.
+  const [busy, setBusy] = useState<readonly NeedsYouItem[]>([]);
+  const isRunning = ({ id }: NeedsYouItem) => runs.get(id)?.state === "running";
+  const leaving = busy.filter((item) => !listed.has(item.id) && isRunning(item));
+  const nowBusy = [...leaving, ...items.filter(isRunning)];
+  if (nowBusy.length !== busy.length || nowBusy.some((item, index) => item !== busy[index])) {
+    setBusy(nowBusy);
+  }
+  // Results whose item has gone. If it comes back, that is another time.
+  const [outlived, setOutlived] = useState<ReadonlySet<NeedsYouRun>>(() => new Set());
+  if (gone.some((run) => !outlived.has(run))) {
+    const still = runs.finished.filter((run) => outlived.has(run));
+    setOutlived(new Set([...still, ...gone]));
+  }
+  const runOf = ({ id }: NeedsYouItem) => {
+    const run = runs.get(id);
+    return run && outlived.has(run) ? undefined : run;
+  };
   const { said, sentence } = useAnnouncement(
-    [...items.map((item) => runs.get(item.id)), ...gone].filter((run) => run !== undefined),
+    [...leaving.map(runOf), ...items.map(runOf), ...gone].filter((run) => run !== undefined),
   );
 
   // Removing a focused button drops focus to the page. Its item leaves a note here first.
@@ -224,12 +245,13 @@ export function NeedsYouList({
   });
 
   const quiet = items.length === 0 && calm;
-  const hidden = quiet && empty === null && gone.length === 0;
+  const hidden = quiet && empty === null && gone.length === 0 && leaving.length === 0;
 
   const shown = limit === undefined || all ? items : items.slice(0, limit);
   const rest = limit === undefined ? 0 : items.length - limit;
   const worst = WORST_FIRST.find((tone) => items.some((item) => toneOf(item.severity) === tone));
-  const filled = items.length > 0 || gone.length > 0 || (quiet && empty !== null);
+  const rows = [...leaving, ...shown];
+  const filled = rows.length > 0 || gone.length > 0 || (quiet && empty !== null);
 
   return (
     <>
@@ -252,7 +274,7 @@ export function NeedsYouList({
         >
           {filled ? (
             <>
-              {items.length > 0 || gone.length > 0 ? (
+              {rows.length > 0 || gone.length > 0 ? (
                 <ul className="pg-needs-items" id={listId}>
                   {gone.map((run) => (
                     <li
@@ -275,13 +297,14 @@ export function NeedsYouList({
                       </div>
                     </li>
                   ))}
-                  {shown.map((item) => {
+                  {rows.map((item) => {
                     const open = toggled[item.id] ?? item.id === firstId;
                     return (
                       <Item
                         key={item.id}
                         item={item}
-                        run={runs.get(item.id)}
+                        run={runOf(item)}
+                        dateAfter={dateAfter}
                         onStart={runs.start}
                         open={open}
                         onToggle={() => setToggled((before) => ({ ...before, [item.id]: !open }))}
@@ -347,13 +370,22 @@ function useAnnouncement(current: readonly NeedsYouRun[]): { said: number; sente
 interface ItemProps {
   item: NeedsYouItem;
   run: NeedsYouRun | undefined;
+  dateAfter: number | false | undefined;
   onStart: (item: NeedsYouItem) => void;
   open: boolean;
   onToggle: () => void;
   onLeaveFocused: (id: string) => void;
 }
 
-function Item({ item, run, onStart, open, onToggle, onLeaveFocused }: ItemProps): ReactElement {
+function Item({
+  item,
+  run,
+  dateAfter,
+  onStart,
+  open,
+  onToggle,
+  onLeaveFocused,
+}: ItemProps): ReactElement {
   const labels = useLabels();
   const text = useText();
   const detailId = useId();
@@ -381,7 +413,7 @@ function Item({ item, run, onStart, open, onToggle, onLeaveFocused }: ItemProps)
               {category ? <span className="pg-needs-category">{text(category)}</span> : null}
               {dated ? (
                 <span className="pg-needs-since">
-                  <RelativeTime at={since} />
+                  <RelativeTime at={since} dateAfter={dateAfter} />
                 </span>
               ) : null}
             </span>

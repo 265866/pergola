@@ -125,6 +125,46 @@ describe("NeedsYouList", () => {
     expect(screen.getByRole("status") === region && region.firstChild === spoken).toBe(true);
   });
 
+  test("an item stays while its action runs, so focus never drops to the page", async () => {
+    const work = held();
+    const items = [item("b"), item("a", { action: work.action })];
+    const view = show(
+      <main id="pg-main" tabIndex={-1}>
+        <NeedsYouList items={items} />
+      </main>,
+    );
+    const start = button("Back up now: The backup of a did not run");
+    await userEvent.click(start);
+    view.rerender(
+      <main id="pg-main" tabIndex={-1}>
+        <NeedsYouList items={items.slice(0, 1)} />
+      </main>,
+    );
+    expectFocus(start);
+    expect(start.getAttribute("aria-busy")).toBe("true");
+    // It is on its way out, so it does not count any more.
+    expect(document.querySelector(".pg-needs-count")?.textContent).toBe("1");
+    await work.done("Backed up");
+    expect(start.isConnected).toBe(false);
+    expect(document.activeElement?.textContent).toContain("Backed up");
+  });
+
+  test("an item that comes back does not carry the result of the last time", async () => {
+    const work = held();
+    const items = [item("a", { action: work.action })];
+    const view = show(<NeedsYouList items={items} />);
+    await userEvent.click(button("Back up now: The backup of a did not run"));
+    await work.done("Backed up");
+    expect(screen.getByText("Backed up")).toBeTruthy();
+    view.rerender(<NeedsYouList items={[]} />);
+    expect(screen.getByText("Backed up")).toBeTruthy();
+    view.rerender(<NeedsYouList items={items} />);
+    expect(screen.queryByText("Backed up")).toBeNull();
+    await userEvent.click(button("Back up now: The backup of a did not run"));
+    await work.done("Backed up again");
+    expect(screen.getByText("Backed up again")).toBeTruthy();
+  });
+
   test("an item that leaves before its answer still hands over the focus", async () => {
     const work = held();
     const view = show(<NeedsYouList items={[item("a", { action: work.action })]} />);

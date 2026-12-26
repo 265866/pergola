@@ -39,6 +39,8 @@ export interface TimelineProps {
   time?: "age" | "time" | "both" | undefined;
   /** How "both" writes the exact time. "short" has the date too. Defaults to "time". */
   exact?: DateStyle | undefined;
+  /** Beyond this many milliseconds an age is a date. Defaults to 7 days. */
+  dateAfter?: number | false | undefined;
 }
 
 /** What happened, in order. New items appear without moving focus. */
@@ -48,14 +50,17 @@ export function Timeline({
   days = false,
   time = days ? "time" : "age",
   exact = "time",
+  dateAfter,
 }: TimelineProps): ReactElement {
   const text = useText();
   return (
     <ol className="pg-timeline" aria-label={text(label)}>
       {days ? (
-        <Days items={items} time={time} exact={exact} />
+        <Days items={items} time={time} exact={exact} dateAfter={dateAfter} />
       ) : (
-        items.map((item) => <Item key={item.id} item={item} time={time} exact={exact} />)
+        items.map((item) => (
+          <Item key={item.id} item={item} time={time} exact={exact} dateAfter={dateAfter} />
+        ))
       )}
     </ol>
   );
@@ -64,6 +69,7 @@ export function Timeline({
 interface TimeLook {
   time: NonNullable<TimelineProps["time"]>;
   exact: DateStyle;
+  dateAfter: number | false | undefined;
 }
 
 /** Items of one day next to each other. The order is the app's, so a day may come back later. */
@@ -110,7 +116,7 @@ function Clock({ at }: { at: Moment }): ReactElement {
   );
 }
 
-function Item({ item, time, exact }: { item: TimelineItem } & TimeLook): ReactElement {
+function Item({ item, time, exact, dateAfter }: { item: TimelineItem } & TimeLook): ReactElement {
   const text = useText();
   const moreId = useId();
   const [open, setOpen] = useState(false);
@@ -131,7 +137,7 @@ function Item({ item, time, exact }: { item: TimelineItem } & TimeLook): ReactEl
         {time === "time" ? (
           <Clock at={at} />
         ) : (
-          <RelativeTime at={at} exact={time === "both" ? exact : undefined} />
+          <RelativeTime at={at} exact={time === "both" ? exact : undefined} dateAfter={dateAfter} />
         )}
       </div>
       <span className="pg-timeline-mark" data-tone={tone}>

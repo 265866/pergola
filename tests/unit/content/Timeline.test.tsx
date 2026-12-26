@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { Timeline, type TimelineItem } from "../../../index";
+import { NeedsYouList, Timeline, type TimelineItem } from "../../../index";
 import { expectFocus, NOW, show } from "../../render";
 
 const HOUR = 3_600_000;
@@ -63,6 +63,16 @@ describe("Timeline", () => {
     expect(document.querySelector("time")?.getAttribute("datetime")).toBe(
       new Date(NOW).toISOString(),
     );
+  });
+
+  test("goes on counting beyond a week when asked to", () => {
+    const at = NOW - 14 * 24 * HOUR;
+    const words = (time: string) => document.querySelector(time)?.textContent;
+    const settings = { timeZone: "UTC", locale: "en-US" };
+    show(<Timeline label="Activity" items={[item("a", { at })]} dateAfter={false} />, settings);
+    expect(words(".pg-timeline-time")).toBe("14 d ago");
+    show(<NeedsYouList items={[{ id: "a", title: "a", since: at }]} dateAfter={false} />, settings);
+    expect(words(".pg-needs-since")).toBe("14 d ago");
   });
 
   test("writes the date beside the age when asked to", () => {
