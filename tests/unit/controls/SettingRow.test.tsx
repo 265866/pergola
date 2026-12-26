@@ -16,7 +16,7 @@ const row = (props: Partial<SettingRowProps> = {}) => (
 describe("SettingRow", () => {
   test("names its control, and ties the words and the error to it", () => {
     show(row({ description: "In minutes.", error: "The server refused it." }));
-    const field = screen.getByRole("textbox", { name: "Check every" });
+    const field = screen.getByRole("spinbutton", { name: "Check every" });
     const ids = (field.getAttribute("aria-describedby") ?? "").split(" ");
     expect(ids.map((id) => document.getElementById(id)?.textContent)).toEqual([
       "In minutes.",
@@ -54,9 +54,18 @@ describe("SettingRow", () => {
   test("goes back to the default", async () => {
     const onReset = mock();
     show(row({ onReset, tag: "Edited" }));
-    await userEvent.click(screen.getByRole("button", { name: "Use default" }));
+    await userEvent.click(screen.getByRole("button", { name: "Use default: Check every" }));
     expect(onReset).toHaveBeenCalledTimes(1);
     expect(screen.getByText("Edited")).toBeTruthy();
+  });
+
+  test("cannot go back to the default while it is saving", async () => {
+    const onReset = mock();
+    show(row({ onReset, state: "saving" }));
+    const reset = screen.getByRole("button", { name: "Use default: Check every" });
+    await userEvent.click(reset);
+    expect(onReset).not.toHaveBeenCalled();
+    expect(reset.getAttribute("aria-disabled")).toBe("true");
   });
 
   test("a fact has no label that points at nothing", () => {

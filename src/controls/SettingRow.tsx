@@ -112,7 +112,12 @@ export function SettingRow({
         ) : null}
         {onReset ? (
           <span className="pg-setting-reset">
-            <Button variant="link" onClick={onReset}>
+            <Button
+              variant="link"
+              disabled={state === "saving"}
+              aria-label={labels.actionOn(labels.useDefault, text(label))}
+              onClick={onReset}
+            >
               {labels.useDefault}
             </Button>
           </span>
