@@ -33,7 +33,7 @@ const NAV: readonly NavGroup[] = [
   },
 ];
 
-const THEME = { storageKey: "bench.theme" };
+const THEME = { storageKey: "bench.theme", defaultChoice: "dark" } as const;
 
 export function Shell({ now, children }: { now?: () => number; children: ReactNode }) {
   return (

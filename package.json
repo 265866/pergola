@@ -45,7 +45,8 @@
     "test:browser": "PERGOLA_BROWSER=1 bun test --timeout 30000 ./tests/browser/*.browser.ts",
     "screenshots": "bun run tools/screenshots.ts",
     "screenshots:update": "bun run tools/screenshots.ts --update",
-    "stubs": "bun run tools/stubs.ts"
+    "stubs": "bun run tools/stubs.ts",
+    "bench": "bun run bench/run.ts"
   },
   "dependencies": {
     "@base-ui/react": "1.10.0"
