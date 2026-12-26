@@ -29,6 +29,9 @@ an `etag` for the page and for data, so that what has not changed is a short "30
 
 See the README. A page without `fonts.css` uses the system's font and downloads none.
 
+Bun rewrites modern CSS for old browsers, which this library does not support. Build the stylesheet by itself with
+`--target bun`, which leaves it as it is: 1 KB less to download, and a fifth less to read.
+
 ## 3. Data before script
 
 Without this, the browser reads the page, then the script, and only then asks for data. One line in
