@@ -704,9 +704,12 @@ Shades are worked out on the root, so setting `--pg-page` on an element lower do
 
 ### useClipboard
 
-- Uses the clipboard API where there is one, and a copy event with a hidden field on plain HTTP and
-  inside dialogs. A promise starts the write inside the click, which Safari needs. Restores focus and
-  selection. Resolves to false when it cannot be sure.
+- Uses the clipboard API where there is one, and the copy event on plain HTTP or after a refusal. Where
+  the event needs something selected, it selects a hidden mark inside the open dialog. A promise starts
+  the write inside the click, which Safari needs. Restores focus and selection. Resolves to false when it
+  cannot be sure.
+- `state` goes back to "idle" before each copy, so a live region says "Copied" each time.
+- On plain HTTP a promise must settle within the few seconds that the browser still counts as the click.
 
 ### useMediaQuery (built)
 

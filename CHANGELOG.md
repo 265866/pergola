@@ -18,6 +18,7 @@ and says so here.
 - Format helpers for numbers, sizes, shares, money, lengths of time, ages and dates, with `useFormat()`.
 - RelativeTime, UpdatedAgo and Countdown, which share one clock and set no timer on a server.
 - `useShortcuts()` and `useShortcutList()`.
+- `useClipboard()` and `copyText()`, which also work on plain HTTP and inside dialogs.
 - The API of the other parts of the first release. They draw a placeholder or throw until they are built.
 - Parts: PageHeader, RouteFocus, Breadcrumbs, Tabs, SettingsLayout and SignInScreen.
 - `Page` takes `icon` and `titleRef`.
