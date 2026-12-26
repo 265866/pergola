@@ -1,3 +1,4 @@
+import { keep } from "../lib/keep";
 import type { PollCache, PollContext } from "./usePoll";
 
 type Read = (context: PollContext) => Promise<unknown>;
@@ -132,7 +133,8 @@ export class PollEntry {
     this.endedAt = elapsed() - Math.max(0, now - at);
     this.stale = false;
     this.seeded = true;
-    this.set({ has: true, data, error: null, updatedAt: at, checkedAt: at });
+    const kept = this.state.has ? keep(this.state.data, data) : data;
+    this.set({ has: true, data: kept, error: null, updatedAt: at, checkedAt: at });
   }
 
   /** Dates a read ahead by the clock of the part that first shows it. */
@@ -261,7 +263,7 @@ export class PollEntry {
     const now = reader ? reader.now() : null;
     if ("data" in result) {
       this.endedAt = elapsed();
-      const { data } = result;
+      const data = this.state.has ? keep(this.state.data, result.data) : result.data;
       this.set({ has: true, data, error: null, updatedAt: now, checkedAt: now, running: false });
       settle(run.waiters);
     } else if (reader) {

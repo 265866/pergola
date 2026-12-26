@@ -769,6 +769,8 @@ Shades are worked out on the root, so setting `--pg-page` on an element lower do
 - A new `key` keeps the old data until the new arrives, or shows what the cache has. Nothing is set after
   it unmounts. Its read is aborted, and a `reload()` that was waiting resolves.
 - `read={null}` drops a running read and keeps the screen. `reload()` does nothing then.
+- What an answer repeats stays the same object, down to each row, so nothing that got it draws again. It
+  looks into arrays and plain objects, ten levels deep. So the app never changes `data` in place.
 - `loading` is also true while trying again after a first read that failed. `error` stays until it works.
 - After a failure the wait is at least a second, whatever `every` says.
 - `reload()` and `invalidate()` always read at once, also in a hidden tab or under an open dialog.

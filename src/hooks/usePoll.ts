@@ -58,7 +58,10 @@ export interface PollOptions<T> {
 }
 
 export interface Poll<T> {
-  /** The last good data. A failure never clears it. */
+  /**
+   * The last good data. A failure never clears it. Whatever a new answer repeats stays the same
+   * object, down to each row, so `memo` and `useMemo` skip it. So never change it in place.
+   */
   data: T | undefined;
   /** Why the last read failed, or null once one works. */
   error: Error | null;

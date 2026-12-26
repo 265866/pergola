@@ -2,12 +2,15 @@ import type { SortValue, TableColumn, TableSort } from "./DataTable";
 
 type Key = number | bigint | { folded: string; exact: string } | null;
 
+const PLAIN = /^[ -~]*$/;
+
 /** Null for a blank. Text is compared without case or accents first, and exactly only on a tie. */
 function toKey(value: SortValue): Key {
   if (value === null || value === undefined || value === "") return null;
   if (typeof value === "string") {
-    const folded = value.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase();
-    return { folded, exact: value };
+    // Taking marks off is slow, and plain letters have none.
+    const bare = PLAIN.test(value) ? value : value.normalize("NFKD").replace(/\p{M}/gu, "");
+    return { folded: bare.toLowerCase(), exact: value };
   }
   if (typeof value === "bigint") return value;
   const number = Number(value);

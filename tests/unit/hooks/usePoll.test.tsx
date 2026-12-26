@@ -55,6 +55,21 @@ afterEach(() => {
   Reflect.deleteProperty(document, "hidden");
 });
 
+test("an answer that says the same keeps the same objects, and only the time moves on", async () => {
+  let answer = { rows: [{ id: "a" }, { id: "b" }] };
+  const read = async () => structuredClone(answer);
+  const { result } = renderHook(() => usePoll({ key: "a", read, every: 1000 }), { wrapper });
+  await pass(0);
+  const first = result.current;
+  await pass(1000);
+  expect(result.current.data).toBe(first.data as never);
+  expect(result.current.updatedAt).toBeGreaterThan(first.updatedAt ?? 0);
+  answer = { rows: [{ id: "a" }, { id: "c" }] };
+  await pass(1000);
+  expect(result.current.data).toEqual(answer);
+  expect(result.current.data?.rows[0]).toBe(first.data?.rows[0] as never);
+});
+
 const wrapper = ({ children }: { children: ReactNode }) => (
   <PergolaProvider now={() => Date.now()}>{children}</PergolaProvider>
 );
