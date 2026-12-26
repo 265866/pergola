@@ -1,4 +1,4 @@
-import { type ReactElement, type ReactNode, useContext, useEffect } from "react";
+import { type ReactElement, type ReactNode, type Ref, useContext, useEffect } from "react";
 import { cx } from "../lib/cx";
 import { useText } from "../provider/text";
 import { type PageAction, PageHeader } from "./PageHeader";
@@ -11,8 +11,12 @@ export interface PageProps extends PageStripProps {
    * strip.
    */
   headline?: ReactNode | undefined;
-  /** Replaces the title's text in the page, for a title with an icon or a name of its own. */
+  /** Replaces the title's text in the page, for a title made of more than its name. */
   heading?: ReactNode | undefined;
+  /** Before the title, level with its first line. */
+  icon?: ReactNode | undefined;
+  /** The title, so focus can move to it after the thing it was on has gone. */
+  titleRef?: Ref<HTMLHeadingElement> | undefined;
   count?: number | string | undefined;
   status?: ReactNode | undefined;
   meta?: ReactNode | undefined;
@@ -40,6 +44,8 @@ export interface PageProps extends PageStripProps {
 export function Page({
   headline,
   heading,
+  icon,
+  titleRef,
   count,
   status,
   meta,
@@ -74,11 +80,18 @@ export function Page({
   return (
     <div className={cx("pg-page", className)}>
       <PageStrip {...strip} />
-      <div className="pg-page-body" data-rail={Boolean(rail) || undefined} data-width={width}>
+      <div
+        className="pg-page-body"
+        data-rail={Boolean(rail) || undefined}
+        data-tabs={Boolean(tabs) || undefined}
+        data-width={width}
+      >
         <div className="pg-page-lead">
           {headline ?? (
             <PageHeader
+              ref={titleRef}
               title={heading ?? strip.title}
+              icon={icon}
               count={count}
               status={status}
               meta={meta}
@@ -86,8 +99,8 @@ export function Page({
               end={headerEnd}
             />
           )}
-          {tabs}
         </div>
+        {tabs ? <div className="pg-page-tabs">{tabs}</div> : null}
         {rail ? <div className="pg-page-rail">{rail}</div> : null}
         <div className="pg-page-content">{children}</div>
       </div>

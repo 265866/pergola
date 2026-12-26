@@ -15,10 +15,13 @@
       padding: var(--pg-gap) var(--pg-space-5);
     }
 
+    /* Sticky tabs are in the column beside it, so it goes as high as they do. */
     .pg-rail[data-scroll="self"] > .pg-rail-inside {
+      --pg-rail-top: calc(var(--pg-sticky-top) - var(--pg-tabs-height));
+
       position: sticky;
-      top: var(--pg-sticky-top);
-      max-height: calc(100dvh - var(--pg-sticky-top) - var(--pg-bottom-inset));
+      top: var(--pg-rail-top);
+      max-height: calc(100dvh - var(--pg-rail-top) - var(--pg-bottom-inset));
       overflow-y: auto;
       overscroll-behavior: contain;
     }

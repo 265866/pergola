@@ -42,7 +42,7 @@
   }
 
   :root:has(.pg-shell[data-layout="topbar"]) {
-    --pg-sticky-top: calc(var(--pg-banner-height) + 52px);
+    --pg-sticky-top: calc(var(--pg-banner-height) + 52px + var(--pg-tabs-height));
   }
 
   @media (max-width: 767.98px) {
