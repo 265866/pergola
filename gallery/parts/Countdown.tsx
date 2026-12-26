@@ -2,6 +2,8 @@ import { Countdown } from "../../index";
 import { ago } from "../data";
 import type { GalleryPage } from "../types";
 
+const LONG = "Waiting-for-storage-node-0123456789abcdefghijklmnopqrstuvwxyz";
+
 const LIMITS = { warnAt: 120_000, dangerAt: 60_000 };
 
 export default {
@@ -48,6 +50,14 @@ export default {
               status={{ tone, text: words }}
             />
           ))}
+        </div>
+      ),
+    },
+    {
+      name: "A long word",
+      Demo: () => (
+        <div className="g-column">
+          <Countdown label="Backup" to={ago(1, "min")} expired={LONG} />
         </div>
       ),
     },

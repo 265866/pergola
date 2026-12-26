@@ -151,6 +151,17 @@ describe("times", () => {
   });
 });
 
+test.each(["RelativeTime", "UpdatedAgo", "Countdown", "format", "usePoll", "useShortcuts"])(
+  "%s fits a 320px page, long words included",
+  async (part) => {
+    const { page } = await open({ part, width: 320, theme: "pink" });
+    const over = await page.evaluate(
+      () => document.documentElement.scrollWidth - window.innerWidth,
+    );
+    expect(over).toBeLessThanOrEqual(0);
+  },
+);
+
 test("a shortcut waits while a person types", async () => {
   const { page } = await open({ part: "useShortcuts" });
   const last = page.getByText("Last one pressed");

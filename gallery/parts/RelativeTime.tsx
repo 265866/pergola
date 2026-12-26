@@ -2,6 +2,8 @@ import { RelativeTime } from "../../index";
 import { ago, NOW } from "../data";
 import type { GalleryPage } from "../types";
 
+const LONG = "Waiting-for-storage-node-0123456789abcdefghijklmnopqrstuvwxyz";
+
 export default {
   part: "RelativeTime",
   states: [
@@ -52,6 +54,15 @@ export default {
           <RelativeTime at={null} />
           <RelativeTime at={undefined} fallback="Not checked yet" />
           <RelativeTime at="soon" />
+        </div>
+      ),
+    },
+    {
+      name: "A long word",
+      Demo: () => (
+        <div className="g-column">
+          <RelativeTime at={ago(3, "h")} prefix={LONG} exact="full" />
+          <RelativeTime at={null} fallback={LONG} />
         </div>
       ),
     },

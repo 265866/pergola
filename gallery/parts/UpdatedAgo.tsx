@@ -2,6 +2,8 @@ import { IconRefresh, UpdatedAgo } from "../../index";
 import { ago } from "../data";
 import type { GalleryPage } from "../types";
 
+const LONG = "Waiting-for-storage-node-0123456789abcdefghijklmnopqrstuvwxyz";
+
 const REASON = "The server gave no answer";
 
 export default {
@@ -45,6 +47,14 @@ export default {
         <div className="g-column">
           <UpdatedAgo at={ago(8, "s")} hideUntil={15_000} />
           <UpdatedAgo at={ago(20, "s")} hideUntil={15_000} />
+        </div>
+      ),
+    },
+    {
+      name: "A long word",
+      Demo: () => (
+        <div className="g-column">
+          <UpdatedAgo at={ago(8, "s")} verb={LONG} interval="every 15 s" />
         </div>
       ),
     },
