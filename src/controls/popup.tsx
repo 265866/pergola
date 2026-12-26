@@ -493,9 +493,6 @@ export function usePress(
 ): { press: PressProps; held: Held } {
   const pressed = useRef(false);
   const held: Held = useRef(null);
-  useEffect(() => {
-    if (!open) held.current = null;
-  }, [open]);
   const press: PressProps = {
     onMouseDown(event) {
       if (event.button !== 0 || event.ctrlKey || isBlocked(event.currentTarget)) return;
@@ -523,6 +520,7 @@ export function usePress(
 /** Chooses the item of this list that the press which opened it is let go on. */
 export function useRelease(popup: RefObject<HTMLElement | null>, held: Held | undefined): void {
   useEffect(() => {
+    const { current: list } = popup;
     if (!held?.current) return;
     const cancel = () => {
       held.current = null;
@@ -533,7 +531,7 @@ export function useRelease(popup: RefObject<HTMLElement | null>, held: Held | un
       cancel();
       const item = itemAt(target);
       // A sheet comes up over the very button that opened it, and may end with Delete.
-      if (!item || !popup.current?.contains(item) || item.closest("[data-sheet]")) return;
+      if (!item || !list?.contains(item) || item.closest("[data-sheet]")) return;
       const isFar = Math.hypot(clientX - from.x, clientY - from.y) >= DRAG_FAR;
       if (isFar && timeStamp - from.at > DRAG) item.click();
     };
@@ -544,6 +542,8 @@ export function useRelease(popup: RefObject<HTMLElement | null>, held: Held | un
       document.removeEventListener("mouseup", release);
       document.removeEventListener("pointercancel", cancel);
       window.removeEventListener("blur", cancel);
+      // Strict Mode runs this too, for a list that stays.
+      if (!list?.isConnected) cancel();
     };
   }, [popup, held]);
 }

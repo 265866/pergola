@@ -31,12 +31,15 @@ export function useBothRefs<T>(own: Ref<T>, given: Ref<T> | undefined): RefCallb
  */
 export function useKeptFocus<T extends HTMLElement>(given: Ref<T> | undefined): RefCallback<T> {
   const had = useRef(false);
-  const own = useCallback((element: T) => {
-    if (had.current) element.focus({ preventScroll: true });
-    had.current = false;
-    return () => {
-      had.current = document.activeElement === element;
-    };
-  }, []);
-  return useBothRefs(own, given);
+  return useCallback(
+    (element: T) => {
+      if (had.current) element.focus({ preventScroll: true });
+      const undo = assign(given, element);
+      return () => {
+        had.current = document.activeElement === element;
+        undo();
+      };
+    },
+    [given],
+  );
 }
