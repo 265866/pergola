@@ -190,6 +190,11 @@ describe("on a phone", () => {
       .evaluateAll((all) => all.map((row) => row.getBoundingClientRect().height));
     expect(heights).toHaveLength(70);
     expect(Math.min(...heights)).toBeGreaterThanOrEqual(44);
+
+    // Held sideways it is a table again, and compact is for a mouse.
+    await page.setViewportSize({ width: 740, height: 390 });
+    expect(await page.locator(".pg-table-sort-menu").isVisible()).toBe(false);
+    expect((await box(page.getByRole("row", { name: /Calendar 1/ }))).height).toBe(44);
   });
 });
 
@@ -314,6 +319,8 @@ test("the search key focuses the field, and the hint is only for keyboards", asy
       height: element.parentElement?.getBoundingClientRect().height,
     }));
   expect(size).toEqual({ font: "16px", height: 44 });
+  const small = await box(phone.page.locator('.pg-search[data-size="sm"]'));
+  expect(small.height).toBe(44);
 });
 
 test("filters on a phone: the action, the search, then the rest", async () => {
@@ -330,11 +337,14 @@ test("filters on a phone: the action, the search, then the rest", async () => {
 });
 
 test("LoadMore loads by itself in view, one part at a time", async () => {
-  const { page } = await open({ part: "Pagination", height: 400 });
-  const state = page.locator('[data-state="Loads by itself"]');
-  const rows = state.locator("li");
-  await state.scrollIntoViewIfNeeded();
-  await state.getByText("Start of history").waitFor();
+  const { page } = await open({ part: "Pagination", state: "Loads by itself", height: 100 });
+  const rows = page.locator("li");
+  // Ten entries fit in the space it looks ahead. After twenty it waits for the reader.
+  await rows.nth(19).waitFor();
+  while (!(await page.getByText("Start of history").isVisible())) {
+    await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+    await page.waitForTimeout(20);
+  }
   expect(await rows.count()).toBe(40);
-  expect(await state.locator("[data-asked]").getAttribute("data-asked")).toBe("3");
+  expect(await page.locator("[data-asked]").getAttribute("data-asked")).toBe("3");
 });

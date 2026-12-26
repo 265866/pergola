@@ -197,15 +197,21 @@ function HeadCell({
   sortHref,
 }: Sorting & { column: Omit<TableColumn<never>, "cell" | "sortValue"> }): ReactElement {
   const text = useText();
+  const wordsId = useId();
   const { id, header, kind = "text", priority } = column;
   const active = sort?.column === id ? sort : null;
   const blank = header === null || header === undefined || header === "";
   const words = blank ? (
-    <span className="pg-sr-only">{text(nameOf(column))}</span>
+    <span id={wordsId} className="pg-sr-only">
+      {text(nameOf(column))}
+    </span>
   ) : (
-    <span className="pg-table-head-text">{text(header)}</span>
+    <span id={wordsId} className="pg-table-head-text">
+      {text(header)}
+    </span>
   );
-  let content = words;
+  // Beside the words, not around them: cards hide it, and the words still name each cell.
+  let control: ReactNode = null;
   if (column.sort && (onSortChange || sortHref)) {
     const next: TableSort = {
       column: id,
@@ -216,20 +222,15 @@ function HeadCell({
         ? IconArrowUp
         : IconArrowDown
       : IconChevronsUpDown;
-    const inside = (
-      <>
-        {words}
-        <Icon size={12} />
-      </>
-    );
-    content = sortHref ? (
-      <Link className="pg-table-sort" href={sortHref(next)} scroll="keep">
-        {inside}
-      </Link>
+    const shared = {
+      className: "pg-table-sort",
+      "aria-labelledby": wordsId,
+      children: <Icon size={12} />,
+    };
+    control = sortHref ? (
+      <Link {...shared} href={sortHref(next)} scroll="keep" />
     ) : (
-      <button type="button" className="pg-table-sort" onClick={() => onSortChange?.(next)}>
-        {inside}
-      </button>
+      <button {...shared} type="button" onClick={() => onSortChange?.(next)} />
     );
   }
   return (
@@ -242,7 +243,8 @@ function HeadCell({
       aria-label={text(nameOf(column))}
       aria-sort={active ? (active.direction === "asc" ? "ascending" : "descending") : undefined}
     >
-      {content}
+      {words}
+      {control}
     </th>
   );
 }

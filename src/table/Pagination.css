@@ -29,7 +29,7 @@
 
   .pg-more-error {
     display: flex;
-    flex: 1 1 24ch;
+    flex: 1 1 34ch;
     align-items: baseline;
     gap: 6px;
     color: var(--pg-danger-text);

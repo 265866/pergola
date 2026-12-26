@@ -25,7 +25,6 @@ and says so here.
   Callout, EmptyState, ErrorState, ErrorBoundary, StatTiles, KeyValue, MetaRow, Timeline, ListRow, CodeText,
   CodeBlock, CodeSpans, Collapsible, LineClamp, Progress and Meter.
 - The `pg-cover` and `pg-cover-host` classes, for one link that answers for a whole box.
-- The API of the other parts of the first release. They draw a placeholder or throw until they are built.
 - Parts: PageHeader, RouteFocus, Breadcrumbs, Tabs, SettingsLayout and SignInScreen.
 - `Page` takes `icon` and `titleRef`.
 - `--pg-tabs-height`, the height of sticky tabs, which `--pg-sticky-top` includes.
@@ -35,3 +34,5 @@ and says so here.
 - Parts: Dialog, ConfirmDialog with `confirm()`, Toast with `toast()`, Menu, and ShortcutSheet with Keys.
 - `static.css` also styles `pg-field*` and `pg-text-field*`.
 - Labels: `blockedOption`, `keyNames`, `keyNamesMac`, `numberTooLarge` and `unsavedChanges`.
+- Parts: DataTable with `sortRows()`, FilterBar, SearchField, Pagination and LoadMore.
+- The `sortAscending` and `sortDescending` labels start with a capital, because they are written on a button.

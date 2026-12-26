@@ -165,19 +165,20 @@
   }
 
   .pg-table-head-cell {
+    position: relative;
     display: flex;
     align-self: stretch;
     align-items: center;
+    gap: var(--pg-space-1);
   }
 
   .pg-table-head-text {
-    flex: 0 1 auto;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
 
-  .pg-table-head-cell > .pg-table-head-text {
+  .pg-table-head-text:only-child {
     flex: 1;
   }
 
@@ -185,12 +186,17 @@
     text-align: end;
   }
 
+  /* The arrow goes first, so the words still end where the digits do. */
+  .pg-table-head-cell[data-kind="number"] {
+    flex-direction: row-reverse;
+  }
+
+  .pg-table-head-cell[aria-sort] {
+    color: var(--pg-text);
+  }
+
   .pg-table-sort {
-    display: flex;
-    flex: 1;
-    align-self: stretch;
-    align-items: center;
-    gap: var(--pg-space-1);
+    flex: none;
     cursor: pointer;
     touch-action: manipulation;
   }
@@ -199,21 +205,23 @@
     opacity: 0.7;
   }
 
-  /* The arrow goes first, so the words still end where the digits do. */
-  .pg-table-head-cell[data-kind="number"] > .pg-table-sort {
-    flex-direction: row-reverse;
-    justify-content: flex-start;
-  }
-
-  .pg-table-head-cell[aria-sort] {
-    color: var(--pg-text);
-  }
-
   .pg-table-head-cell[aria-sort] > .pg-table-sort > .pg-icon {
     opacity: 1;
   }
 
+  /* All of the header sorts, not only its arrow. */
+  .pg-table-sort::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+  }
+
   .pg-table-sort:focus-visible {
+    outline: none;
+  }
+
+  .pg-table-sort:focus-visible::after {
+    outline: 2px solid var(--pg-focus);
     outline-offset: -2px;
   }
 
@@ -342,7 +350,7 @@
       background: var(--pg-hover);
     }
 
-    .pg-table-sort:hover,
+    .pg-table-head-cell:has(> .pg-table-sort:hover),
     .pg-table-group-toggle:hover {
       color: var(--pg-text);
     }
@@ -563,11 +571,11 @@
   }
 
   @media (pointer: coarse) {
-    .pg-table-box {
+    .pg-table-box[data-density] {
       --pg-table-row: var(--pg-touch);
     }
 
-    .pg-table-sort,
+    .pg-table-head-cell:has(> .pg-table-sort),
     .pg-table-group-toggle {
       min-height: var(--pg-touch);
     }
@@ -606,12 +614,8 @@
       display: flex;
     }
 
-    .pg-table-head .pg-table-sort {
-      visibility: hidden;
-    }
-
-    .pg-table-sort > :is(.pg-table-head-text, .pg-sr-only) {
-      visibility: visible;
+    .pg-table-head-cell > .pg-table-sort {
+      display: none;
     }
 
     .pg-table-row.pg-table-row[data-mode="cells"] {

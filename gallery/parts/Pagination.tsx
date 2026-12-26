@@ -15,14 +15,15 @@ function Growing() {
     }, 20);
   };
   return (
-    <div data-asked={asked}>
-      <ol style={{ margin: "0 0 8px", paddingInlineStart: 28 }}>
+    <main className="g-frame" data-asked={asked}>
+      <h1 className="pg-sr-only">Entries</h1>
+      <ol style={{ margin: 0, paddingInlineStart: 28 }}>
         {Array.from({ length: count }, (_, row) => `Entry ${row + 1}`).map((entry) => (
           <li key={entry}>{entry}</li>
         ))}
       </ol>
       <LoadMore auto busy={busy} onMore={count < 40 ? more : null} end="Start of history" />
-    </div>
+    </main>
   );
 }
 
@@ -60,6 +61,6 @@ export default {
       ),
     },
     { name: "The end", Demo: () => <LoadMore onMore={null} end="Start of history" /> },
-    { name: "Loads by itself", Demo: Growing },
+    { name: "Loads by itself", solo: true, Demo: Growing },
   ],
 } satisfies GalleryPage;

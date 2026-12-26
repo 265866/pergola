@@ -55,10 +55,9 @@ function Many() {
         setOwner("any");
       }}
     >
-      <Select label="Kind" width="full" value={kind} onChange={setKind} options={KINDS} />
+      <Select label="Kind" value={kind} onChange={setKind} options={KINDS} />
       <Select
         label="Owner"
-        width="full"
         value={owner}
         onChange={setOwner}
         options={[
@@ -68,7 +67,6 @@ function Many() {
       />
       <Select
         label="Age"
-        width="full"
         value="day"
         onChange={() => {}}
         options={[{ value: "day", label: "Last 24 h" }]}

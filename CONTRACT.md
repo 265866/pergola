@@ -53,7 +53,7 @@ tests its own logic with a passed-in value and lists the wait in its report.
 | Timeline                            | RelativeTime, `dayKey`, `formatDate` (E)                    |
 | KeyValue, CodeBlock                 | CopyButton (D)                                              |
 | DataTable                           | Select (D) for the sort menu, EmptyState and ErrorState (B) |
-| SearchField                         | useShortcuts (E)                                            |
+| SearchField                         | useShortcuts (E), Keys (D) for the hint                     |
 | CopyButton                          | useClipboard (E)                                            |
 | ConfirmDialog                       | KeyValue, Callout (B)                                       |
 | ShortcutSheet                       | useShortcutList (E)                                         |
@@ -486,26 +486,37 @@ Shades are worked out on the root, so setting `--pg-page` on an element lower do
 
 ## C. Tables, filters, search and pages
 
-### DataTable
+### DataTable (built)
 
-- **Markup:** a real `<table>` with a caption, `<colgroup>` and `<th scope>`. The first column is the row
-  header. Roles are written out, because cards change `display`. Each row is in the page once, keyed by
-  `rowKey`, in every layout. Nothing remounts when the layout, the sort or the data changes.
+- **Markup:** a real `<table>` with a caption and `<th scope>`. The first column is the row header. Roles
+  are written out, because CSS changes how every part is displayed. All rows and group lines are in one
+  `<tbody>`, each once, keyed by `rowKey`. So nothing remounts when the layout, the sort or the data
+  changes, or when a row moves to another group.
+- **Layout:** each row is a grid, and custom properties on the table hold the columns. So a width is a
+  length, a percentage or a share such as `2fr`, never `auto`. Give `actions` a width that fits its
+  buttons. Columns without a width share the rest.
 - **States:** rows, groups, first load, failed, failed over old rows, stale, nothing yet, no match; per
-  row selected, muted, fresh, edited, removed with Undo, a line below.
-- **Sort:** the header is a button, or a link with `sortHref`. The first click uses the column's
-  direction, the next turns it around. `aria-sort` is on the header. Blanks are last both ways, and equal
-  rows keep their order. The app holds the sort. Groups stay in order, and rows sort inside them.
+  row selected, muted, fresh, edited, removed with Undo, a line below. Groups fold, and a folded group's
+  rows are not in the page.
+- **Sort:** the whole header cell is a button, or a link with `sortHref`. The first click uses the
+  column's direction, the next turns it around. `aria-sort` is on the header. Blanks are last both ways,
+  and equal rows keep their order. The app holds the sort. Groups stay in order, and rows sort inside
+  them. Text is compared without case, accents or the browser's locale, so a server agrees.
 - **Row links:** the first cell holds the anchor and covers the row. Links and buttons in other cells sit
-  above it. Do not wrap a row in a click handler.
+  above it. Do not wrap a row in a click handler. In a linked row, tooltips show only on its controls,
+  because the link is over the rest.
 - **Narrow:** columns of priority 4, 3 and 2 leave under 960, 760 and 600px of the table's own width.
   Under `cardsBelow` each row is a card: `card.line` and `card.side` place the cells, all columns are
-  back, and a sort menu stands above the rows. All of it is container queries, with no measuring.
-- **Sideways:** `cardsBelow={false}` scrolls, with an edge that shows there is more and a focusable
-  region.
+  back, and a sort menu stands above the rows. Two columns never share a place: the second gets its own
+  line. All of it is container queries, with no measuring.
+- **Sideways:** `cardsBelow={false}` scrolls, with an edge that shows there is more and a region that takes
+  focus only while there is. Its header does not stay in view, because the table scrolls by itself.
 - **Sizes:** 36 or 28px rows, 30px group lines. Rows grow for cells that wrap. On touch, rows are 44px.
 - **Keys and focus:** Tab goes through controls in reading order. Focus and selected text survive a
-  refresh. After Undo, focus goes to the row's link or first control.
+  refresh. When a row swaps its cells for an editor or for Undo, or back, focus moves to the row's link
+  or first control, unless the app put it elsewhere.
+- **Many rows:** a row is drawn again only when it, its state or `columns` is a new object. So keep
+  `columns` the same between renders, and never change a row in place.
 - **Classes:** `pg-table`, `pg-table-box`, `-head`, `-sort`, `-group`, `-row`, `-cell`, `-link`, `-below`,
   `-sort-menu`, `-state`. `data-kind`, `data-priority`, `data-line`, `data-side`.
 - **Settled:** no virtual rows, because the browser's find must reach every one. No copy of a row for
@@ -514,30 +525,32 @@ Shades are worked out on the root, so setting `--pg-page` on an element lower do
 - **Text in cells:** one line, cut with an ellipsis, except `code`, `actions` and `wrap`. The full text
   goes in the tooltip only for plain strings, and a card always shows all of it.
 
-### FilterBar
+### FilterBar (built)
 
 - **States:** search, filters, an active count with Clear, a result count, a main action.
-- `role="search"` with a name. The result is a polite status that is not repeated while typing.
-- **Phone:** the action first, then the search on its own line, then filters in two columns.
-- **Classes:** `pg-filters`, `-search`, `-controls`, `-result`, `-action`.
+- A `<search>` with a name. The result is a polite status, read out once it has stayed the same for a
+  moment. After Clear, focus goes to the bar, because a field would open a phone's keyboard.
+- **Phone:** under 600px of its own width, the action first, then the search on its own line, then filters
+  in two columns. A segmented control takes the whole line.
+- **Classes:** `pg-filters`, `-search`, `-controls`, `-result`, `-clear`, `-action`.
 - **Settled:** sorting belongs to the table.
 
-### SearchField
+### SearchField (built)
 
 - **States:** empty with the key hint, with text and a clear button, busy.
 - `type="search"`, one clear button. Escape clears, a second Escape leaves. Enter sends a waiting value
   and calls `onEnter`. Ignores keys while a character is being composed. A value the app sets shows at
-  once and cancels a waiting one.
+  once and cancels a waiting one. An app that answers late never takes back what was typed since.
 - The shortcut works through `useShortcuts`, so it is listed and stays quiet in fields and under dialogs.
 - **Phone:** full width, 16px text, no hint.
 - **Classes:** `pg-search`, `-icon`, `-input`, `-hint`, `-clear`.
 
-### Pagination/LoadMore
+### Pagination/LoadMore (built)
 
 - **Pagination:** a `<nav>`. A side with nothing is a blocked button in its place. No total needed.
-- **LoadMore:** idle, busy, failed with Retry, ended. `auto` also loads in view, stops on an error, and
-  keeps the button. Focus stays on the button while rows arrive above it, and goes to the end text when
-  there is no more.
+- **LoadMore:** idle, busy, failed with Retry, ended. `auto` also loads in view, one part at a time, stops
+  on an error, and keeps the button. Focus stays on the button while rows arrive above it, and goes to
+  the end text when there is no more.
 - **Classes:** `pg-pages`, `pg-pages-range`, `pg-more`, `-note`, `-end`, `-error`.
 
 ## D. Buttons, menus, dialogs, toasts and forms

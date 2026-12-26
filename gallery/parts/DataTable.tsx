@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { Button, DataTable, Section, type TableColumn, type TableSort } from "../../index";
 import { ITEMS, type WatchedItem } from "../data";
 import { Accounts } from "../example/accounts";
@@ -86,6 +86,14 @@ function Folding() {
     </Section>
   );
 }
+
+/** A page of its own needs a main landmark and a heading. */
+const Alone = ({ title, children }: { title: string; children: ReactNode }) => (
+  <main className="g-frame">
+    <h1 className="pg-sr-only">{title} example</h1>
+    {children}
+  </main>
+);
 
 export default {
   part: "DataTable",
@@ -196,27 +204,27 @@ export default {
       name: "A watch list, edited in place",
       solo: true,
       Demo: () => (
-        <div className="g-frame">
+        <Alone title="Watch list">
           <WatchList editing="sample/late-arrival" gone={["sample/tile-engine"]} />
-        </div>
+        </Alone>
       ),
     },
     {
       name: "Accounts with rows of several lines",
       solo: true,
       Demo: () => (
-        <div className="g-frame">
+        <Alone title="Accounts">
           <Accounts />
-        </div>
+        </Alone>
       ),
     },
     {
       name: "70 compact rows with a wide drawing",
       solo: true,
       Demo: () => (
-        <div className="g-frame">
+        <Alone title="Services">
           <Services />
-        </div>
+        </Alone>
       ),
     },
   ],

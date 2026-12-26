@@ -80,7 +80,7 @@
   }
 
   @media (pointer: coarse) {
-    .pg-search {
+    .pg-search[data-size] {
       min-height: var(--pg-touch);
     }
   }
