@@ -46,7 +46,7 @@ describe("Headline", () => {
     show(<Headline state="good" title="Everything is up" error="no answer" onRetry={onRetry} />);
     expect(screen.getByRole("heading", { name: "Everything is up" })).toBeTruthy();
     expect(screen.getByText("Stale")).toBeTruthy();
-    expect(screen.getByRole("alert").textContent).toBe("Could not load: no answer");
+    expect(screen.getByRole("alert").textContent).toBe("Could not refresh: no answer");
     await userEvent.click(screen.getByRole("button", { name: "Retry" }));
     expect(onRetry).toHaveBeenCalledTimes(1);
   });

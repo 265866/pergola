@@ -61,8 +61,17 @@ describe("Section", () => {
     );
     expect(screen.getByText("two rows")).toBeTruthy();
     expect(screen.getByText("Stale")).toBeTruthy();
-    expect(screen.getByRole("alert")).toBeTruthy();
+    expect(screen.getByRole("alert").textContent).toBe("Could not refresh: no answer");
     expect(screen.queryByRole("button")).toBeNull();
+  });
+
+  test("a section without a title says that it is stale, too", () => {
+    show(
+      <Section aria-label="Items" stale>
+        {rows}
+      </Section>,
+    );
+    expect(screen.getByText("Stale")).toBeTruthy();
   });
 
   test("an error without a reason still says something", () => {

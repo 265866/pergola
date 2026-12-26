@@ -63,6 +63,14 @@ export default {
         </Section>
       ),
     },
+    {
+      name: "A refresh failed, without a title",
+      Demo: () => (
+        <Section aria-label="Notes" frame="padded" error="the server did not answer">
+          <p className="g-text">What was there before.</p>
+        </Section>
+      ),
+    },
     { name: "Not loaded", Demo: () => <Section title="Watched items" unavailable /> },
   ],
 } satisfies GalleryPage;

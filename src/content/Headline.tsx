@@ -1,8 +1,15 @@
-import { Fragment, type KeyboardEvent, type ReactElement, type ReactNode } from "react";
+import {
+  type CSSProperties,
+  Fragment,
+  type KeyboardEvent,
+  type ReactElement,
+  type ReactNode,
+} from "react";
 import { Button } from "../controls/Button";
 import { IconAlert, IconCheckCircle, IconCircleHelp, IconCircleX, IconClock } from "../lib/icons";
 import { useLabels } from "../provider/context";
 import { useText } from "../provider/text";
+import { failure } from "./failure";
 import { Skeleton } from "./Skeleton";
 import { Spinner } from "./Spinner";
 
@@ -15,6 +22,8 @@ export interface HeadlinePart {
   text: string;
   /** Colors the line under a part that filters. The other parts stay plain, beside the icon. */
   state?: HeadlineState | undefined;
+  /** A color of the app's own for that line, when no state fits. */
+  color?: string | undefined;
   /** Makes it a toggle that filters the page. */
   onToggle?: ((pressed: boolean) => void) | undefined;
   pressed?: boolean | undefined;
@@ -100,7 +109,7 @@ export function Headline({
           {failed ? (
             <div className="pg-headline-error">
               <span className="pg-headline-reason" role="alert">
-                {error.trim() ? labels.loadFailedBecause(text(error)) : labels.loadFailed}
+                {failure(nothing ? "load" : "refresh", text(error), labels)}
               </span>
               {onRetry ? (
                 <Button size="sm" onClick={onRetry}>
@@ -126,10 +135,16 @@ function Parts({ parts }: { parts: readonly HeadlinePart[] }): ReactElement {
   return (
     <span className="pg-headline-parts">
       <span className="pg-headline-row">
-        {parts.map(({ id, text: words, state, onToggle, pressed = false }, index) => (
+        {parts.map(({ id, text: words, state, color, onToggle, pressed = false }, index) => (
           <Fragment key={id}>
             {index > 0 ? <span className="pg-sr-only">, </span> : null}
-            <span className="pg-headline-part" data-state={state}>
+            <span
+              className="pg-headline-part"
+              data-state={state}
+              style={
+                color === undefined ? undefined : ({ "--pg-headline-ink": color } as CSSProperties)
+              }
+            >
               {onToggle ? (
                 <button
                   type="button"

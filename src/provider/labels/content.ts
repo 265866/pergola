@@ -3,6 +3,7 @@ export const CONTENT_LABELS = {
   loading: "Loading",
   loadFailed: "Could not load",
   loadFailedBecause: (reason: string) => `Could not load: ${reason}`,
+  refreshFailedBecause: (reason: string) => `Could not refresh: ${reason}`,
   retry: "Retry",
   stale: "Stale",
   statusUnknown: "Status unknown",

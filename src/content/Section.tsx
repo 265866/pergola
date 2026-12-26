@@ -4,6 +4,7 @@ import { cx } from "../lib/cx";
 import { IconCircleAlert } from "../lib/icons";
 import { useLabels } from "../provider/context";
 import { useText } from "../provider/text";
+import { failure } from "./failure";
 import { Skeleton } from "./Skeleton";
 
 export interface SectionProps {
@@ -76,12 +77,13 @@ export function Section({
   const filled = Children.toArray(children).length > 0;
   const failed = error !== null && error !== undefined;
   const waiting = loading && !filled && !failed;
+  const isStale = filled && (stale || failed);
 
   const problem = failed ? (
     <div className="pg-section-error" role="alert">
       <IconCircleAlert size={14} />
       <span className="pg-section-error-text">
-        {error.trim() ? labels.loadFailedBecause(text(error)) : labels.loadFailed}
+        {failure(filled ? "refresh" : "load", text(error), labels)}
       </span>
       {onRetry ? (
         <Button size="sm" busy={loading} onClick={onRetry}>
@@ -106,7 +108,7 @@ export function Section({
       aria-labelledby={title === undefined ? undefined : titleId}
       aria-busy={loading || undefined}
     >
-      {title === undefined && !action ? null : (
+      {title === undefined && !action && !isStale ? null : (
         <div className="pg-section-head">
           {icon ? <span className="pg-section-icon">{icon}</span> : null}
           {title === undefined ? null : (
@@ -116,9 +118,7 @@ export function Section({
           )}
           {count === undefined ? null : <span className="pg-section-count">{text(count)}</span>}
           {caption ? <span className="pg-section-caption">{text(caption)}</span> : null}
-          {filled && (stale || failed) ? (
-            <span className="pg-section-stale">{labels.stale}</span>
-          ) : null}
+          {isStale ? <span className="pg-section-stale">{labels.stale}</span> : null}
           {action ? <div className="pg-section-action">{action}</div> : null}
         </div>
       )}
