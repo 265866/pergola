@@ -94,7 +94,7 @@ them out with `--external '*.woff2'` and copy `node_modules/pergola/fonts` to a 
 built stylesheet. A font that changes in a release gets another name, so a server may let browsers keep the
 files for good.
 
-Until a font has come, the page draws the system's with the same widths and heights, so no line moves.
+Until a font has come, the page draws the system's with the same widths and heights, so hardly a line moves.
 
 An app that wants no font download leaves the line out. An app that already serves the full fonts under
 the names "Inter Variable" and "JetBrains Mono Variable" can delete them.

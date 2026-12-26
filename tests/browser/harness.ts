@@ -14,12 +14,15 @@ export interface OpenOptions {
   theme?: string;
 }
 
+/** Draws letters the same on every machine. A person's browser on Linux rounds them, by the font's hints. */
+const STEADY = ["--font-render-hinting=none", "--disable-lcd-text"];
+
 /** Chromium from `PERGOLA_CHROMIUM`, or the one `playwright-core install` put in its cache. */
-export function launch(): Promise<Browser> {
+export function launch(args = STEADY): Promise<Browser> {
   const executablePath = process.env.PERGOLA_CHROMIUM;
   return chromium.launch({
     ...(executablePath ? { executablePath } : {}),
-    args: ["--font-render-hinting=none", "--disable-lcd-text"],
+    args,
   });
 }
 
@@ -84,7 +87,7 @@ export function launchEngine(): Promise<Browser> {
 }
 
 /** Builds and serves the gallery for one test file, and closes everything after it. */
-export function galleryPages() {
+export function galleryPages(args?: string[]) {
   let browser: Browser;
   let server: Bun.Server<undefined>;
   let folder: string;
@@ -93,7 +96,7 @@ export function galleryPages() {
     folder = await mkdtemp(join(tmpdir(), "pergola-gallery-"));
     await buildGallery(folder);
     server = serveGallery(folder);
-    browser = await launch();
+    browser = await launch(args);
   });
   afterAll(async () => {
     await Promise.all(pages.map((close) => close()));

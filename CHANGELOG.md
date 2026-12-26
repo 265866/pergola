@@ -56,4 +56,4 @@ The first release.
   draws.
 - `fonts.css`: small copies of Inter and JetBrains Mono, 30 KB for English instead of 85. Their names change
   with what is in them. Until they come,
-  the system's font is drawn with their measures, so no text moves.
+  the system's font is drawn with their measures, so hardly any text moves.

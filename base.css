@@ -7,6 +7,8 @@
     background: var(--pg-page);
     -webkit-text-size-adjust: 100%;
     text-size-adjust: 100%;
+    /* On Linux, letters otherwise start on whole pixels, and words run together at small sizes. */
+    text-rendering: geometricPrecision;
     scroll-padding-top: calc(var(--pg-sticky-top) + var(--pg-space-3));
     scroll-padding-bottom: calc(var(--pg-bottom-inset) + var(--pg-space-3));
   }
@@ -33,6 +35,7 @@
     font: inherit;
     letter-spacing: inherit;
     text-align: inherit;
+    text-rendering: inherit;
   }
 
   :where(a[class^="pg-"]) {

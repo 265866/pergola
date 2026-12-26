@@ -14,6 +14,7 @@ With the path of a system font and a weight, it prints how to give that font the
 
 import hashlib
 import io
+import math
 import pathlib
 import re
 import sys
@@ -30,11 +31,15 @@ TEXT = {
 }
 # Kerning, even digits, accents, and Inter's own spacing of arrows and times. No fractions.
 INTER = ["calt", "ccmp", "kern", "locl", "mark", "mkmk", "tnum"]
+# How far Inter reaches down, of 2048. It says 494, which is 3.14px at 13px. Chromium on Linux makes that 3 and then
+# moves the text up by a pixel, so that nothing is cut off, and labels sit too high in their buttons. This is 2.996px,
+# which it leaves alone, and it makes the same whole pixels at almost every size here. Nothing is drawn differently.
+INTER_DESCENT = 472
 # No "calt": those are code ligatures, which would change how an address or a hash reads.
 MONO = ["ccmp", "locl", "mark"]
 
 
-def cut(source: pathlib.Path, features: list[str], more: bool) -> bytes:
+def cut(source: pathlib.Path, features: list[str], more: bool, descent: int | None) -> bytes:
     whole = TTFont(source, recalcTimestamp=False)
     # A browser sizes an empty text field by these, so they stay as they were for the whole font.
     kept = {
@@ -50,12 +55,16 @@ def cut(source: pathlib.Path, features: list[str], more: bool) -> bytes:
     font.save(plain)
     font = TTFont(plain, recalcBBoxes=False, recalcTimestamp=False)
     every = set(font.getBestCmap())
-    options = subset.Options(layout_features=features, hinting=False, notdef_outline=True)
+    # The fonts have no hints, only a short "prep" table that says so. Without it, FreeType makes up hints of
+    # its own, which widen the letters and narrow the spaces.
+    options = subset.Options(layout_features=features, hinting=True, notdef_outline=True)
     subsetter = subset.Subsetter(options)
     subsetter.populate(unicodes=every - TEXT if more else every & TEXT)
     subsetter.subset(font)
     for (table, name), value in metrics.items():
         setattr(font[table], name, value)
+    if descent:
+        font["hhea"].descent = font["OS/2"].sTypoDescender = -descent
     font.flavor = "woff2"
     out = io.BytesIO()
     font.save(out)
@@ -86,7 +95,8 @@ def adjust(ours: pathlib.Path, weight: int, theirs: pathlib.Path) -> str:
     scale = wide / other
     return (
         f"size-adjust: {scale:.1%}; ascent-override: {up / scale:.1%};"
-        f" descent-override: {down / scale:.1%}; line-gap-override: 0%;"
+        # Never more than ours, or it rounds to another pixel.
+        f" descent-override: {math.floor(down / scale * 1000) / 10}%; line-gap-override: 0%;"
     )
 
 
@@ -104,14 +114,14 @@ def ranges(source: pathlib.Path, more: bool) -> str:
 
 if len(sys.argv) == 4:
     name, weight, path = sys.argv[1:]
-    ours = SOURCE / name / f"files/{name}-latin-wght-normal.woff2"
+    [ours] = (ROOT / "fonts").glob(f"{name}-text-*.woff2")
     print(adjust(ours, int(weight), pathlib.Path(path)))
     sys.exit()
 
-for name, features in (("inter", INTER), ("jetbrains-mono", MONO)):
+for name, features, descent in (("inter", INTER, INTER_DESCENT), ("jetbrains-mono", MONO, None)):
     source = SOURCE / name / f"files/{name}-latin-wght-normal.woff2"
     for part in ("text", "more"):
-        data = cut(source, features, part == "more")
+        data = cut(source, features, part == "more", descent)
         # A server may keep a file for a year, so a font that changes gets another name.
         file = f"{name}-{part}-{hashlib.sha256(data).hexdigest()[:8]}.woff2"
         for old in (ROOT / "fonts").glob(f"{name}-{part}*.woff2"):

@@ -78,6 +78,9 @@ Know these before you change the files named.
 - **Open layers** (`src/provider/layers.ts`): one list holds the order of everything open. Escape, focus and
   what a dialog hides all read it, and none of them keeps an order of its own. What a dialog does when it
   opens happens in one effect, which depends on nothing that a redraw changes.
+- **Small fonts** (`tools/build-fonts.py`, `fonts.css`): the browser tests turn hinting off, and people do not.
+  `tests/browser/text.browser.ts` runs with it on, and measures the space between words and where a label sits
+  in its button. Each font's name holds a hash, which the script writes.
 - **Same objects** (`src/lib/keep.ts`): a poll's answer is made of the objects of the last one wherever they
   read the same. So `===` means "says the same", and nobody may change an answer or a row in place.
 - **Row elements** (`src/table/DataTable.tsx`): a row, its state and `columns` stand for one React element,
