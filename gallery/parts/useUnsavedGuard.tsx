@@ -66,10 +66,11 @@ export default {
       name: "With the dialog",
       solo: true,
       Demo: () => (
-        <>
+        <main className="g-frame">
+          <h1>Edit the schedule</h1>
           <Guards />
           <ConfirmHost />
-        </>
+        </main>
       ),
     },
   ],
