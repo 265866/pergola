@@ -155,3 +155,49 @@ describe("SearchField", () => {
     expect(field().getAttribute("aria-busy")).toBe("true");
   });
 });
+
+describe("answers that come late and out of order", () => {
+  /** An app that gives values back only when the test says so. */
+  function late() {
+    const sent = mock((_: string) => {});
+    let set: (value: string) => void = () => {};
+    function App() {
+      const [value, setValue] = useState("");
+      set = setValue;
+      return <SearchField label="Search items" value={value} onChange={sent} />;
+    }
+    show(<App />);
+    return { sent, set: (value: string) => act(() => set(value)) };
+  }
+
+  test("an older answer never takes back what was typed, and the app hears the newest again", async () => {
+    const { sent, set } = late();
+    await userEvent.type(field(), "abc");
+    set("abc");
+    expect(field().value).toBe("abc");
+    set("ab");
+    expect(field().value).toBe("abc");
+    await wait(10);
+    expect(sent.mock.calls.at(-1)).toEqual(["abc"]);
+    set("abc");
+    expect(field().value).toBe("abc");
+  });
+
+  test("an older text that a key brings back is the app's own choice", async () => {
+    const { set } = late();
+    await userEvent.type(field(), "abc");
+    set("abc");
+    await userEvent.keyboard("{ArrowUp}");
+    set("ab");
+    expect(field().value).toBe("ab");
+  });
+
+  test("and so is one that comes after the reader has left", async () => {
+    const { set } = late();
+    await userEvent.type(field(), "abc");
+    set("abc");
+    act(() => field().blur());
+    set("ab");
+    expect(field().value).toBe("ab");
+  });
+});

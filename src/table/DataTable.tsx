@@ -625,15 +625,26 @@ function PlaceholderRows<Row>({
   ));
 }
 
-/** The box of a table that scrolls sideways. It is a Tab stop only while there is more to see. */
-function Sideways({ label, children }: { label: string; children: ReactNode }): ReactElement {
+/**
+ * The box of a table that scrolls sideways. It is a Tab stop only while there is more to see. It is there
+ * when the table does not scroll too, or every row would be made anew when that changes.
+ */
+function Sideways({
+  on,
+  label,
+  children,
+}: {
+  on: boolean;
+  label: string;
+  children: ReactNode;
+}): ReactElement {
   const labels = useLabels();
   const hintId = useId();
   const box = useRef<HTMLDivElement>(null);
   const [more, setMore] = useState<"start" | "end" | "start end" | undefined>();
   useEffect(() => {
     const element = box.current;
-    if (!element) return;
+    if (!element || !on) return;
     const read = () => {
       const room = element.scrollWidth - element.clientWidth;
       // Negative when the page reads from right to left.
@@ -649,13 +660,14 @@ function Sideways({ label, children }: { label: string; children: ReactNode }): 
     return () => {
       element.removeEventListener("scroll", read);
       sizes.disconnect();
+      setMore(undefined);
     };
-  }, []);
+  }, [on]);
   return (
-    <div className="pg-table-sideways" data-more={more}>
+    <div className={on ? "pg-table-sideways" : "pg-table-flat"} data-more={more}>
       <div
         ref={box}
-        className="pg-table-scroll"
+        className={on ? "pg-table-scroll" : "pg-table-flat"}
         {...(more ? { role: "group", tabIndex: 0, "aria-label": label } : {})}
         aria-describedby={more ? hintId : undefined}
       >
@@ -730,7 +742,7 @@ export function DataTable<Row>({
       const key = `row:${rowKey(row)}`;
       const state = rowState?.(row) ?? NO_STATE;
       const last = before.get(key);
-      const isSame = last && alike(last.state, state) && keep(last.row, row) === last.row;
+      const isSame = last && alike(last.state, state) && Object.is(keep(last.row, row), last.row);
       const element = isSame ? (
         last.element
       ) : (
@@ -813,9 +825,10 @@ export function DataTable<Row>({
 
   // After a sort, a search or a first draw. An effect of the same commit is before any layout. It
   // compares with what was on screen, because React may draw twice for one change.
+  const box = useRef<HTMLDivElement>(null);
   const shown = useRef<readonly ReactNode[]>([]);
   useLayoutEffect(() => {
-    if (isLong && countMoved(shown.current, list) > LONG) settleRows();
+    if (isLong && countMoved(shown.current, list) > LONG && box.current) settleRows(box.current);
     shown.current = list;
   });
 
@@ -852,6 +865,7 @@ export function DataTable<Row>({
 
   return (
     <div
+      ref={box}
       className="pg-table-box"
       data-density={density}
       data-long={isLong || undefined}
@@ -866,7 +880,9 @@ export function DataTable<Row>({
           {canSort && total > 0 && !sideways ? (
             <SortMenu columns={columns} sort={sort} head={head} />
           ) : null}
-          {sideways ? <Sideways label={name}>{table}</Sideways> : table}
+          <Sideways on={sideways} label={name}>
+            {table}
+          </Sideways>
         </div>
       </div>
       {note && total === 0 ? <div className="pg-table-state">{note}</div> : null}

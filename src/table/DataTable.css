@@ -252,7 +252,7 @@
   }
 
   @media not print {
-    :root[data-pg-settling] .pg-table-box[data-long] .pg-table-row[data-mode="cells"] {
+    .pg-table-box[data-settling] .pg-table-row[data-mode="cells"] {
       content-visibility: auto;
     }
   }
@@ -512,6 +512,11 @@
 
   .pg-table-direction {
     flex: none;
+  }
+
+  /* The two boxes of a table that does not scroll sideways are only there to keep its rows. */
+  .pg-table-flat {
+    display: contents;
   }
 
   /* A table that scrolls sideways. All rows share the table's own columns. */

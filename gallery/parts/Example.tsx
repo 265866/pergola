@@ -81,22 +81,30 @@ const MANY: readonly WatchedItem[] = Array.from({ length: 160 }, (_, index) => {
   };
 });
 
-function Many() {
-  const [sort, setSort] = useState<TableSort | null>(null);
+function Many({ tables = 1 }: { tables?: number }) {
   return (
     <main className="g-frame">
-      <Section title="Watched items" count={MANY.length}>
-        <DataTable
-          label="Watched items"
-          columns={COLUMNS}
-          rowKey={({ name }) => name}
-          rows={MANY}
-          rowState={({ name }) => ({ href: `#${name}` })}
-          sort={sort}
-          onSortChange={setSort}
-        />
-      </Section>
+      {Array.from({ length: tables }, (_, index) => (
+        <ManyRows key={String(index)} title={index === 0 ? "Watched items" : "Other items"} />
+      ))}
     </main>
+  );
+}
+
+function ManyRows({ title }: { title: string }) {
+  const [sort, setSort] = useState<TableSort | null>(null);
+  return (
+    <Section title={title} count={MANY.length}>
+      <DataTable
+        label={title}
+        columns={COLUMNS}
+        rowKey={({ name }) => name}
+        rows={MANY}
+        rowState={({ name }) => ({ href: `#${name}` })}
+        sort={sort}
+        onSortChange={setSort}
+      />
+    </Section>
   );
 }
 
@@ -124,5 +132,6 @@ export default {
       ),
     },
     { name: "A table of 160 rows", solo: true, Demo: Many },
+    { name: "Two tables of 160 rows", solo: true, Demo: () => <Many tables={2} /> },
   ],
 } satisfies GalleryPage;

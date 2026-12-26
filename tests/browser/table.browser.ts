@@ -378,7 +378,7 @@ describe("a long table", () => {
       (element) => !element.children[0]?.checkVisibility({ contentVisibilityAuto: true }),
     );
   const settled = (page: Page) =>
-    page.waitForFunction(() => !document.documentElement.hasAttribute("data-pg-settling"));
+    page.waitForFunction(() => !document.querySelector("[data-settling]"));
   /** Stops the browser's idle time and the deadline, so the page stays as it is just after a press. */
   const holdIdle = (page: Page) =>
     page.evaluate(() => {
@@ -396,7 +396,7 @@ describe("a long table", () => {
   const goOn = (page: Page) =>
     page.waitForFunction(() => {
       (window as unknown as { goOn: () => void }).goOn();
-      return !document.documentElement.hasAttribute("data-pg-settling");
+      return !document.querySelector("[data-settling]");
     });
 
   for (const width of [1280, 390]) {
@@ -461,10 +461,9 @@ describe("a long table", () => {
       const from = performance.now();
       button?.click();
       await new Promise((next) => setTimeout(next, 0));
-      const root = document.documentElement;
-      if (!root.hasAttribute("data-pg-settling")) return -1;
-      while (root.hasAttribute("data-pg-settling"))
-        await new Promise((next) => setTimeout(next, 10));
+      const isSettling = () => document.querySelector("[data-settling]") !== null;
+      if (!isSettling()) return -1;
+      while (isSettling()) await new Promise((next) => setTimeout(next, 10));
       return performance.now() - from;
     });
     expect(took).toBeGreaterThan(500);
@@ -479,7 +478,7 @@ describe("a long table", () => {
       window.requestIdleCallback = () => 0;
       const landed = () => new Promise((next) => setTimeout(next, 0));
       const button = document.querySelector<HTMLElement>("th button[aria-labelledby]");
-      const isSettling = () => document.documentElement.hasAttribute("data-pg-settling");
+      const isSettling = () => document.querySelector("[data-settling]") !== null;
       button?.click();
       await landed();
       const seen = [isSettling()];
@@ -493,6 +492,36 @@ describe("a long table", () => {
     });
     expect(states).toEqual([true, false, false]);
     expect(await isLeftOut(page.locator(".pg-table-row").last())).toBe(false);
+  });
+
+  test("does not make another table wait, and is itself back within a second of the first press", async () => {
+    const { page } = await open({ part: "Example", state: "Two tables of 160 rows" });
+    await settled(page);
+    const seen = await page.evaluate(async () => {
+      window.requestIdleCallback = () => 0;
+      const boxes = [...document.querySelectorAll(".pg-table-box")];
+      const isWhole = (box: Element | undefined) =>
+        [...(box?.querySelectorAll(".pg-table-row:last-child > .pg-table-cell") ?? [])].every(
+          (cell) => cell.checkVisibility({ contentVisibilityAuto: true }),
+        );
+      const button = boxes[1]?.querySelector<HTMLElement>("th button");
+      const from = performance.now();
+      let [first, second, other] = [Number.POSITIVE_INFINITY, false, true];
+      for (let turn = 0; turn < 5; turn += 1) {
+        button?.click();
+        const until = performance.now() + 300;
+        while (performance.now() < until) {
+          await new Promise((next) => setTimeout(next, 20));
+          other &&= isWhole(boxes[0]);
+          if (!isWhole(boxes[1])) second = true;
+          else if (second) first = Math.min(first, performance.now() - from);
+        }
+      }
+      return { other, waited: second, first };
+    });
+    expect(seen.other).toBe(true);
+    expect(seen.waited).toBe(true);
+    expect(seen.first).toBeLessThan(1300);
   });
 
   test("goes to paper whole, even before it has settled", async () => {

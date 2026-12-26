@@ -46,7 +46,7 @@ and says so here.
   `answerPolls()`, for polls that fetch only what changed. A `read` also gets `previous`, the last good data.
 - What an answer to a poll repeats stays the same object, and a table draws a row again only when what it
   holds has changed. So never change either in place.
-- `<html>` has `data-pg-settling` for up to a second after a table of more than 150 rows was sorted.
+- A table of more than 150 rows has `data-settling` for up to a second after it was sorted.
 - `pergola-css`, a command that writes only the styles an app uses.
 - [LOADING.md](LOADING.md), steps for loading fast on a slow phone.
 - `drawPage()` in `pergola/page` draws a page ahead, so the frame comes with the first answer of the server.

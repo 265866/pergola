@@ -316,3 +316,40 @@ describe("DataTable", () => {
     expect(document.body.innerHTML).not.toContain("a@b.c");
   });
 });
+
+test("a row that is only a number is drawn again when its sign changes", () => {
+  const columns: readonly TableColumn<number>[] = [
+    { id: "sign", header: "Sign", cell: (row) => (Object.is(row, -0) ? "minus" : "plus") },
+  ];
+  const table = (row: number) => (
+    <DataTable label="Signs" columns={columns} rows={[row]} rowKey={() => "one"} />
+  );
+  const view = show(table(0));
+  expect(view.container.querySelector("tbody")?.textContent).toBe("plus");
+  view.rerender(table(-0));
+  expect(view.container.querySelector("tbody")?.textContent).toBe("minus");
+});
+
+test("half-typed text stays when the table starts to scroll sideways, and back", () => {
+  const columns: readonly TableColumn<string>[] = [
+    { id: "note", header: "Note", cell: (row) => <input aria-label={row} defaultValue={row} /> },
+  ];
+  const table = (cardsBelow: 560 | false) => (
+    <DataTable
+      label="Notes"
+      columns={columns}
+      rows={["a", "b"]}
+      rowKey={(row) => row}
+      cardsBelow={cardsBelow}
+    />
+  );
+  const view = show(table(560));
+  const input = screen.getByRole<HTMLInputElement>("textbox", { name: "b" });
+  input.focus();
+  input.value = "draft";
+  for (const cards of [false, 560] as const) {
+    view.rerender(table(cards));
+    expect(screen.getByRole<HTMLInputElement>("textbox", { name: "b" }).value).toBe("draft");
+    expectFocus(input);
+  }
+});

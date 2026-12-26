@@ -44,21 +44,28 @@ interface Draft {
   text: string | null;
   /** Sent to the app, and not seen coming back as its value yet. */
   sent: readonly string[];
+  /** Sent before what the app has given back since. If one of these comes now, it comes too late. */
+  past: readonly string[];
   /** The app's value when this was worked out. */
   seen: string;
 }
 
 /**
  * What the field shows. The app may be slow to give a value back, and typing goes on meanwhile, so
- * its answer to an earlier key never replaces a later one. Any other new value does.
+ * its answer to an earlier key never replaces a later one, even when it comes after the answer to that.
+ * The app then hears the newest text again. Any other new value replaces it.
  */
 function follow(draft: Draft, value: string): Draft {
   if (draft.seen === value) return draft;
   const echo = draft.sent.indexOf(value);
-  if (echo === -1) return { text: null, sent: [], seen: value };
+  if (echo === -1 && draft.past.includes(value)) {
+    return { ...draft, text: draft.text ?? draft.seen, seen: value };
+  }
+  if (echo === -1) return { text: null, sent: [], past: [], seen: value };
   return {
     text: draft.text === value ? null : draft.text,
     sent: draft.sent.slice(echo + 1),
+    past: [...draft.past, ...draft.sent.slice(0, echo)],
     seen: value,
   };
 }
@@ -82,7 +89,12 @@ export function SearchField({
   const input = useRef<HTMLInputElement>(null);
   useImperativeHandle(ref, () => input.current as HTMLInputElement, []);
 
-  const [kept, setDraft] = useState<Draft>({ text: null, sent: [], seen: value });
+  const [kept, setDraft] = useState<Draft>({
+    text: null,
+    sent: [],
+    past: [],
+    seen: value,
+  });
   const draft = follow(kept, value);
   if (draft !== kept) setDraft(draft);
   const shown = draft.text ?? value;
@@ -110,7 +122,12 @@ export function SearchField({
     if (settle > 0) setDraft({ ...draft, text: next });
     else send(next);
   };
+  // From here on, an older text is one that the app chose, such as from its history.
+  const forget = () => {
+    if (draft.past.length > 0) setDraft({ ...draft, past: [] });
+  };
   const keyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (/^(?:Arrow|Page|Home|End|Enter|Tab|Escape)/.test(event.key)) forget();
     // While a character is being composed, Enter and Escape belong to that.
     // Safari ends composing before the key that ended it, and marks that key 229.
     if (event.nativeEvent.isComposing || event.keyCode === 229) return;
@@ -170,7 +187,7 @@ export function SearchField({
         onBlur={() => {
           // Whatever the app made of the last text is the truth once typing is over.
           if (waiting) send(shown);
-          else setDraft({ text: null, sent: [], seen: value });
+          else setDraft({ text: null, sent: [], past: [], seen: value });
         }}
       />
       {shown === "" ? (
