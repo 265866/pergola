@@ -90,3 +90,31 @@ test("is not in a live region of its own", () => {
   expect(stamp?.closest("[aria-live], [role=status], [role=alert]")).toBeNull();
   expect(stamp?.querySelector("[aria-live], [role=status], [role=alert]")).toBeNull();
 });
+
+test("gets ready to write dates while it waits for the first data, and not with data there", () => {
+  const { requestIdleCallback } = window;
+  const waiting: IdleRequestCallback[] = [];
+  window.requestIdleCallback = (run) => waiting.push(run);
+  const { DateTimeFormat } = Intl;
+  let made = 0;
+  Intl.DateTimeFormat = new Proxy(DateTimeFormat, {
+    construct(target, args) {
+      made += 1;
+      return Reflect.construct(target, args);
+    },
+  });
+  // A form of the date that no other test asks for, because each is kept.
+  const settings = { locale: "en-US", timeZone: "Pacific/Chatham" };
+  try {
+    const view = show(<UpdatedAgo at={null} loading />, settings);
+    expect([waiting.length, made]).toEqual([1, 0]);
+    act(() => waiting.pop()?.({ didTimeout: false, timeRemaining: () => 10 }));
+    expect(made).toBe(1);
+    view.rerender(<UpdatedAgo at={NOW - 8000} />);
+    expect(view.container.querySelector<HTMLElement>(".pg-updated")?.title).toContain("1970");
+    expect([waiting.length, made]).toEqual([0, 1]);
+  } finally {
+    window.requestIdleCallback = requestIdleCallback;
+    Intl.DateTimeFormat = DateTimeFormat;
+  }
+});

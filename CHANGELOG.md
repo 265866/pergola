@@ -10,6 +10,8 @@ and says so here.
 - A page costs less to start and to draw again. Links of `AppShell` that say the same as before, and the
   placeholder rows of a table, are no longer drawn with each change of the app's data. So give `AppShell` a
   new object for a link that changed, and never change one in place.
+- `UpdatedAgo`, and so a `Page` with `updatedAt`, gets ready to write dates while the first data is on its
+  way. The first date took longer than all else a page draws with its data. Not in Safari.
 
 ## 0.1.0 - 2026-12-26
 
