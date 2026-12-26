@@ -61,7 +61,7 @@ when two apps need it.
 
 Never loosen a check to get past it. If a rule is wrong, change the rule on purpose, in its own commit.
 
-- `check:budgets`: the bytes of five apps, and what a refresh, an hour and an opened menu make a page do.
+- `check:budgets`: the bytes of five apps, and what a start, a refresh, an hour and an opened menu make a page do.
   The limits are in `tools/budgets.ts`. `bun run count` prints the numbers of a checkout. Raise a limit only
   for something worth its cost, and say so in the commit.
 
@@ -86,6 +86,15 @@ Know these before you change the files named.
 - **Row elements** (`src/table/DataTable.tsx`): a row, its state and `columns` stand for one React element,
   and React skips an element that it is given again. Whatever a row draws must come from those three or from
   a hook inside the row. A new field of `TableRowState` goes in `STATE`, and the types say so if it is missing.
+- **The start** (`bench/apps/start.tsx`): the `start` budget counts what a drawn page does from its script to its
+  data. Whatever a page does not need by then waits for its first use: the phone's menu is laid out when it is first
+  opened (`data-menu-unused`), and `UpdatedAgo` makes the first use of `Intl` in idle time. `dates` is 0 while the
+  data is drawn, and must stay so.
+- **Links** (`src/layout/alike.ts`): an app writes its links anew each time, so `memo` compares what they say. It
+  sees through plain records, lists and elements only, and takes the rest for new.
+- **Anything that moves** makes the browser go through the whole page for each frame, as long as an
+  IntersectionObserver watches something, and Chromium has one for links. Each placeholder adds to every such
+  frame. Changing opacity alone does not start this. So a moving part shows only while it says something.
 - **Settling** (`src/lib/settleRows.ts`): after a sort of more than 150 rows, those of that table that are out
   of view wait for idle time. They have to be back within a second of the first sort, because find and screen
   readers miss them.
@@ -106,7 +115,8 @@ Know these before you change the files named.
 - **Fonts** (`fonts.css`): another version of Inter or JetBrains Mono needs `tools/build-fonts.py` again, for
   the files and for the measures of the fonts drawn until they come.
 - **`drawPage`** (`src/build/page.tsx`): it turns `style` attributes into `data-pg-style`. Its script's hash is
-  part of what an app puts in its policy, so a change to it is one an app can see.
+  part of what an app puts in its policy, so a change to it is one an app can see. Each script gets a tag, React's
+  first, because the browser takes input between two scripts and not between a script and its imports.
 
 ## Style
 

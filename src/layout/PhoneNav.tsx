@@ -21,7 +21,7 @@ export type PhoneNavItem = NavItem | PhoneMenuItem;
 export interface PhoneNavProps {
   items: readonly PhoneNavItem[];
   current: NavItem | null;
-  onOpenMenu: () => void;
+  onOpenMenu: (open: boolean) => void;
   menuOpen: boolean;
 }
 
@@ -57,7 +57,7 @@ export function PhoneNav({ items, current, onOpenMenu, menuOpen }: PhoneNavProps
               aria-haspopup="dialog"
               aria-expanded={menuOpen}
               data-current={(item.current ?? current === null) || undefined}
-              onClick={onOpenMenu}
+              onClick={() => onOpenMenu(true)}
             >
               {inside}
             </button>

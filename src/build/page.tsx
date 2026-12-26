@@ -13,7 +13,10 @@ export interface PageOptions {
   css?: string | undefined;
   /** Addresses of built stylesheets, for a policy of `style-src 'self'` alone. Each is a request. */
   stylesheets?: readonly string[] | undefined;
-  /** The built scripts, the one that starts the app first. */
+  /**
+   * The built scripts, the one that starts the app first. The others run before it, in this order and each by
+   * itself, so list only what the first one imports, and React ahead of what needs it.
+   */
   scripts: readonly string[];
   /** Addresses the page reads at once. The browser asks for them without waiting for the script. */
   data?: readonly string[] | undefined;
@@ -83,6 +86,12 @@ const watchScript = (script: string, tell: string) =>
 /** The server cannot know that this reader folded the sidebar, and the page would jump once the script does. */
 const foldSidebar = (key: string) =>
   `try{const s=document.querySelector('.pg-shell[data-layout="sidebar"]'),v=localStorage.getItem(${literal(key)});if(v==="true")s.dataset.collapsed=v;else if(v)delete s.dataset.collapsed}catch(e){}`;
+
+/**
+ * The first date a page writes takes long, in one piece. A page that waits for its data, and will say when that
+ * was read, has the time for it while its scripts are on their way.
+ */
+const READY_DATES = "window.requestIdleCallback?.(()=>new Intl.DateTimeFormat().format());";
 
 export interface StrictMarkup {
   /** The markup without a `style` attribute. */
@@ -163,7 +172,10 @@ export async function drawPage(options: PageOptions): Promise<DrawnPage> {
       ? ""
       : watchScript(scripts[0], loadFailed ? tellFailure(loadFailed) : ""),
   ].join("");
-  const script = themeScript(theme) + (start && `{let d;${start}}`);
+  const script =
+    themeScript(theme) +
+    (start && `{let d;${start}}`) +
+    (markup.includes('"pg-updated') ? READY_DATES : "");
   const finish = [
     markup === rendered ? "" : SET_STYLES,
     markup.includes('data-layout="sidebar"') ? foldSidebar(sidebarKey) : "",
@@ -188,8 +200,11 @@ export async function drawPage(options: PageOptions): Promise<DrawnPage> {
     ...data.map((href) => `<link rel="preload" as="fetch" crossorigin href="${escaped(href)}">`),
     ...(css === undefined ? [] : [`<style>${css}</style>`]),
     ...stylesheets.map((href) => `<link rel="stylesheet" href="${escaped(href)}">`),
-    ...(first ? [`<script type="module" crossorigin src="${first}"></script>`] : []),
-    ...rest.map((href) => `<link rel="modulepreload" crossorigin href="${href}">`),
+    // The browser runs each of them in a turn of its own, and takes input between two. In one script, or as
+    // imports of the first, they would be one long turn.
+    ...[...rest, ...(first ? [first] : [])].map(
+      (src) => `<script type="module" crossorigin src="${src}"></script>`,
+    ),
     ...(head ? [head] : []),
     `</head>`,
     `<body>${parts.body}</body>`,

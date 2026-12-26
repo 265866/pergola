@@ -2,7 +2,7 @@ import { join } from "node:path";
 import { type Counts, count } from "./count";
 
 /**
- * Holds the library to what it costs a page: bytes with brotli, and what a refresh, an hour and an
+ * Holds the library to what it costs a page: bytes with brotli, and what a start, a refresh, an hour and an
  * opened menu make a page do. Never a time, which says more about the machine. `bun run count` prints
  * the numbers.
  */
@@ -49,6 +49,8 @@ const WORK: Record<string, Record<string, number>> = {
     layouts: 1,
     calls: 39_452,
   },
+  // A drawn page on a phone: the script takes over, eight rows come, and then a count in the navigation.
+  start: { rendered: 164, commits: 4, domWrites: 36, layouts: 2, calls: 32_319, dates: 0 },
   // 70 rows and a poll every 30 seconds.
   "hour-hidden": { wakeups: 0, polls: 0, rendered: 0, domWrites: 0 },
   "hour-visible": { wakeups: 3_246, polls: 120, rendered: 14_885, domWrites: 9_125 },

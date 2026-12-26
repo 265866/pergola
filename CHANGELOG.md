@@ -22,6 +22,15 @@ and says so here.
 
 - PageHeader on a phone: when every action is in the menu, its button stands beside the title, not on a line of its own.
 - `drawPage` writes other scripts into the page than before. Take the hashes that it returns, as LOADING.md says.
+- A page costs less to start and to draw again. Links of `AppShell` that say the same as before, and the
+  placeholder rows of a table, are no longer drawn with each change of the app's data. So give `AppShell` a
+  new object for a link that changed, and never change one in place.
+- `UpdatedAgo`, and so a `Page` with `updatedAt`, gets ready to write dates while the first data is on its
+  way. The first date took longer than all else a page draws with its data. Not in Safari.
+- On a phone, the browser lays out what is in the menu when it is first opened, and no longer with the page.
+- `drawPage()` runs each of the other `scripts` by itself, in the order given and before the first, so the
+  browser takes input between them. List React first, and only what the first one imports.
+- A drawn page with an `UpdatedAgo` gets ready to write dates while its scripts are on their way.
 
 ### Fixed
 

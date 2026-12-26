@@ -1,6 +1,6 @@
 import { join } from "node:path";
 import type { Browser, Page } from "playwright-core";
-import { DESKTOP, launch, openTab, STILL } from "../bench/lib/browser";
+import { DESKTOP, launch, openTab, PHONE, STILL } from "../bench/lib/browser";
 import { type Bundler, build } from "../bench/lib/build";
 import { add, sizes } from "../bench/lib/compress";
 import { type Counted, countWork } from "../bench/lib/count";
@@ -11,6 +11,13 @@ import { openStage, type Stage } from "../bench/lib/stage";
 
 /** Sizes and counts of one checkout. No times, so a busy machine changes none of them. */
 export type Counts = Record<string, number>;
+
+interface Made {
+  made: { dates: number };
+}
+interface Starts {
+  start: { begin(): void; answer(text: string): void; badge(count: number): void };
+}
 
 const APPS = ["button", "frame", "overview", "form", "everything"] as const;
 const HOUR = 3_600_000;
@@ -120,6 +127,81 @@ async function hour(browser: Browser, stage: Stage, hidden: boolean): Promise<Co
   };
 }
 
+/** The page as an app draws it when it is built. */
+async function drawAhead(stage: Stage): Promise<string> {
+  const child = Bun.spawn([process.execPath, "apps/start-page.tsx"], {
+    cwd: stage.work,
+    env: { ...process.env, NODE_ENV: "production" },
+    stdout: "pipe",
+    stderr: "inherit",
+  });
+  const markup = await new Response(child.stdout).text();
+  if ((await child.exited) !== 0) throw new Error("The page could not be drawn ahead");
+  // The policy of these pages refuses the attribute, as the one of a careful app does.
+  return markup.replace(/ style="[^"]*"/g, "");
+}
+
+/**
+ * A page that was drawn ahead starts on a phone: the script takes over, the data comes, and then a count in
+ * the navigation. `dates` is how often a way to write dates was made ready while the data was drawn. The
+ * first one takes longer than all else in that moment.
+ */
+async function start(browser: Browser, stage: Stage): Promise<Counts> {
+  const site = await openSite(stage, ["start"], {
+    minify: false,
+    drawn: { start: await drawAhead(stage) },
+  });
+  const context = await browser.newContext({ ...PHONE, ...STILL });
+  const { page, cdp, problems } = await openTab(context, site);
+  await page.addInitScript(installProbe, { count: true, clock: "still", at: 0 } as const);
+  await page.addInitScript(() => {
+    const made = { dates: 0 };
+    const DateTimeFormat = Intl.DateTimeFormat;
+    Intl.DateTimeFormat = new Proxy(DateTimeFormat, {
+      construct(target, args) {
+        made.dates += 1;
+        return Reflect.construct(target, args);
+      },
+    });
+    Object.assign(window, { made });
+  });
+  await page.goto(`${site.url}start.html`);
+  await page.evaluate(() => document.fonts.ready);
+  const dates = () => page.evaluate(() => (window as unknown as Made).made.dates);
+  const idle = () =>
+    page.evaluate(() => new Promise<void>((resolve) => requestIdleCallback(() => resolve())));
+  const step = async (run: () => Promise<unknown>) => {
+    await run();
+    await page.evaluate(() => window.probe.quiet());
+    await idle();
+  };
+  let before = 0;
+  let after = 0;
+  const work = await countWork(browser, page, cdp, async () => {
+    await step(() => page.evaluate(() => (window as unknown as Starts).start.begin()));
+    before = await dates();
+    await step(() =>
+      page.evaluate((text) => (window as unknown as Starts).start.answer(text), answer(8)),
+    );
+    after = await dates();
+    await step(() => page.evaluate(() => (window as unknown as Starts).start.badge(3)));
+  });
+  const shown = await page.evaluate(() => ({
+    rows: document.querySelectorAll("tbody tr a").length,
+    badges: document.querySelectorAll(".pg-nav-badge").length,
+    titles: document.querySelectorAll("tbody time[title]").length,
+  }));
+  if (shown.rows !== 8 || shown.badges !== 2 || shown.titles !== 8) {
+    throw new Error(`The page that started shows ${JSON.stringify(shown)}`);
+  }
+  await context.close();
+  await site.close();
+  if (problems.length > 0) throw new Error(`start: ${problems.join("; ")}`);
+  // Not the passes over the styles: there is one for each frame in which the spinner turns.
+  const { "start.styles": _, ...counts } = listed("start", work);
+  return { ...counts, "start.dates": after - before };
+}
+
 /** What pressing Enter on something does, up to the moment the page is still again. */
 async function press(
   browser: Browser,
@@ -181,6 +263,7 @@ export async function count(
       bytes(stage),
       trimmed(stage),
       inBrowser((browser) => refresh(browser, stage, 500)),
+      inBrowser((browser) => start(browser, stage)),
       inBrowser((browser) => hour(browser, stage, true)),
       inBrowser((browser) => hour(browser, stage, false)),
       ...[MENU, ...(presses ? PRESSES : [])].map((scene) =>

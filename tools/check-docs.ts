@@ -245,7 +245,11 @@ export { loadSaved, save, useOverview };
   );
   await write(
     "src/main.tsx",
-    'import { createRoot } from "react-dom/client";\nimport { App } from "./App";\nimport "./app.css";\nconst root = document.getElementById("root");\nif (root) createRoot(root).render(<App />);\n',
+    `import { startTransition } from "react";
+import { createRoot, hydrateRoot } from "react-dom/client";
+import { App } from "./App";
+import "./app.css";
+${take("tsx", "startTransition(")}`,
   );
   await write(
     "index.html",
@@ -362,6 +366,24 @@ export { loadSaved, save, useOverview };
       `<!doctype html><head>${take("html", 'rel="preload"')}</head><script type="module">window.data = await (await fetch("/api/overview")).json()</script>`,
     ),
   );
+  for (const name of ["react", "app"]) {
+    const text = `(window.ran ??= []).push("${name}")`;
+    answers.set(
+      `/assets/${name}.js`,
+      () => new Response(text, { headers: { "content-type": "text/javascript" } }),
+    );
+  }
+  answers.set("/turns", html(`<!doctype html><head>${take("html", "/assets/react.js")}</head>`));
+  answers.set(
+    "/dates",
+    html(
+      `<!doctype html><script>const { DateTimeFormat } = Intl; Intl.DateTimeFormat = function (...given) { window.made = (window.made ?? 0) + 1; return new DateTimeFormat(...given); }</script>${take("html", "requestIdleCallback")}`,
+    ),
+  );
+  await visit("/turns");
+  equal(await page.evaluate(() => (window as { ran?: string[] }).ran), ["react", "app"], "Turns");
+  await visit("/dates");
+  await page.waitForFunction(() => (window as { made?: number }).made === 1);
   await visit("/theme");
   equal(await page.evaluate(() => document.documentElement.dataset.pgMode), "dark", "Mode");
   await visit("/static");

@@ -59,6 +59,39 @@ describe("the frame on a phone", () => {
     expect(await shown(page, ".pg-strip-phone-status")).toBe(true);
   });
 
+  test("a menu costs the page nothing before it is opened, and is whole until it has slid away", async () => {
+    const { page } = await open({ part: "AppShell", state: "Banner and phone status", width: 390 });
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    // Whether the browser has drawn a link in the menu, wherever that is.
+    const isDrawn = () =>
+      page.evaluate(() => document.querySelector(".pg-sidebar .pg-nav-link")?.checkVisibility());
+    expect(await isDrawn()).toBe(false);
+    await page.getByRole("button", { name: "Open menu, 3 need attention" }).tap();
+    await page.getByRole("dialog", { name: "Lookout" }).waitFor();
+    expect(await isDrawn()).toBe(true);
+    await page.waitForFunction(
+      () => document.querySelector(".pg-sidebar")?.getAnimations().length === 0,
+    );
+    const closing = await page.evaluate(async () => {
+      const menu = document.querySelector<HTMLElement>(".pg-sidebar");
+      const link = menu?.querySelector(".pg-nav-link");
+      const seen: { right: number; drawn: boolean | undefined }[] = [];
+      menu?.querySelector<HTMLElement>(".pg-sidebar-close button")?.click();
+      for (let frame = 0; frame < 60; frame += 1) {
+        await new Promise((resolve) => requestAnimationFrame(resolve));
+        const { right = 0 } = menu?.getBoundingClientRect() ?? {};
+        seen.push({ right: Math.round(right), drawn: link?.checkVisibility() });
+      }
+      return seen;
+    });
+    const inView = closing.filter(({ right }) => right > 0);
+    expect(inView.length).toBeGreaterThan(2);
+    expect(inView.filter(({ drawn }) => !drawn)).toEqual([]);
+    expect(closing.at(-1)?.right).toBe(0);
+    // Still out of reach for the Tab key, a screen reader and the browser's find.
+    expect(await shown(page, ".pg-sidebar .pg-nav-link")).toBe(false);
+  });
+
   test("everything a finger presses is at least 44px", async () => {
     const { page } = await open({
       part: "AppShell",
