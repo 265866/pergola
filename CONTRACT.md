@@ -282,7 +282,7 @@ Shades are worked out on the root, so setting `--pg-page` on an element lower do
 - **States:** form, busy, error, notice, waiting, a button alone such as "Try again", and a message with
   no form at all.
 - `onSubmit` runs in a real `<form>` and awaits. What it throws shows as an alert, and focus goes to the
-  first field with its text selected. A `<main>` with the title as h1. It sets the window's title,
+  first field with its text selected. The next try takes the alert away. A `<main>` with the title as h1. It sets the window's title,
   which `documentTitle` replaces.
 - **Phone:** the card fills the width without a frame, and starts at the top, clear of the keyboard.
 - **Classes:** `pg-sign-in`, `pg-sign-in-card`, `-brand`, `-mark`, `-name`, `-title`, `-body`, `-form`,
@@ -348,6 +348,8 @@ Shades are worked out on the root, so setting `--pg-page` on an element lower do
   secondary one. The app sorts. The list never does.
 - A run's result stays for ten minutes after it came, also when its item has gone, and then takes the
   focus the button had, unless the reader has moved on. Each result is announced politely, once. A failure shows under its item, with the button ready again.
+- An item that the app drops while its action runs stays until the result takes its place, and does not count.
+  If an item comes back later, it does not show the result of the last time.
 - Without a `severity` an item has no tag, and its tone is neutral.
 - **Phone:** title, tag, age and the short label. The detail is behind the first row's toggle for all but
   the first item.
@@ -453,6 +455,7 @@ Shades are worked out on the root, so setting `--pg-page` on an element lower do
 - An `<ol>` whose time column is as wide as the longest time. A day is a heading over a list of its own.
   An item is a link or opens, not both. New items at the top move no focus and are
   not announced.
+- `dateAfter` says when an age becomes a date, here and in `NeedsYouList`. `false` always counts on.
 - **Phone:** the end goes under the title. A row with `href` is one target.
 - **Classes:** `pg-timeline`, `pg-timeline-day`, `-item`, `-time`, `-mark`, `-title`, `-detail`, `-end`.
 
@@ -696,12 +699,15 @@ Shades are worked out on the root, so setting `--pg-page` on an element lower do
 
 - **States:** empty, valid, unreadable, not whole, out of range, more digits than can be kept, locked.
 - `type="text"` with `inputmode`. The text stays as typed. The number is null unless it is valid. Enter
-  and leaving commit a valid change, Escape returns to `savedValue`. No arrows, no wheel, no separators.
+  and leaving commit a valid change, Escape returns to `savedValue`. No wheel, no separators and no exponent.
+- A `spinbutton` with its number and limits. The up and down arrows go one `step`, and stop at a limit. They leave
+  text alone that is no number.
 - Disabled or locked, it commits nothing and keeps what was typed. A number with more digits than a
   JavaScript number holds is refused, however small it is.
 - Its own message waits until the field is left or Enter is pressed. The first Escape is for the number,
   and the next for the dialog around it. Enter commits again while `savedValue` differs, to retry.
-- A new value from outside does not replace what is being typed. It shows once that is done.
+- With `onCommit`, a new value from outside does not replace what is being typed. It shows once that is done.
+  Without it the app keeps the text itself, so a value of its own shows at once, and leaving says nothing more.
 - **Classes:** `pg-number-field`, `-unit`, `-reading`, `-error`, with those of `TextField`.
 - **Settled:** money is this field with a `prefix`, and the app parses with `parseMoney`. Amounts beyond
   a JavaScript number use `TextField`.
@@ -758,6 +764,7 @@ Shades are worked out on the root, so setting `--pg-page` on an element lower do
 ### SettingRow (built)
 
 - **States:** idle, saving, saved, failed, tagged, with a reset, a fact.
+- The button that goes back to the default names its setting, and is blocked while that is saving.
 - Labels its control through the same context as `FormField`. "Saved" is polite and lasts 2.5 seconds.
   An error is an alert, because it comes after the person has moved on.
 - **Phone:** the control goes under the words, at full width for a text field. A lone `Switch` stays
@@ -825,6 +832,7 @@ Shades are worked out on the root, so setting `--pg-page` on an element lower do
   instance of a class, or an object with a getter. So the app never changes `data` in place.
 - `loading` is also true while trying again after a first read that failed. `error` stays until it works.
 - After a failure the wait is at least a second, whatever `every` says.
+- A tab that comes back reads at once, unless the last read was less than ten seconds ago and nothing is due.
 - `reload()` and `invalidate()` always read at once, also in a hidden tab or under an open dialog. Both give
   a promise that ends with that read. So does the `invalidate()` of the cache.
 - `set(data)` takes what a write answered with, in place of `invalidate()`. It counts as read at that moment, so

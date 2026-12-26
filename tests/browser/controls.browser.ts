@@ -200,7 +200,7 @@ describe("things on top of a dialog", () => {
 
   test("the first Escape in a number field is for the number", async () => {
     const { page } = await stacked();
-    const field = dialog(page).getByRole("textbox", { name: "Keep it for" });
+    const field = dialog(page).getByRole("spinbutton", { name: "Keep it for" });
     await field.fill("12e");
     await page.keyboard.press("Escape");
     expect(await field.inputValue()).toBe("30");
@@ -677,7 +677,7 @@ describe("a select", () => {
 describe("text and number fields", () => {
   test("a number keeps unreadable text, and says so once the field is left", async () => {
     const { page } = await open({ part: "NumberField" });
-    const field = page.locator('[data-state="Valid"]').getByRole("textbox");
+    const field = page.locator('[data-state="Valid"]').getByRole("spinbutton");
     await field.fill("");
     await field.pressSequentially("12e");
     expect(await field.getAttribute("aria-invalid")).toBe(null);
@@ -689,6 +689,34 @@ describe("text and number fields", () => {
     await page.mouse.wheel(0, 100);
     await page.keyboard.press("ArrowUp");
     expect(await field.inputValue()).toBe("12e");
+  });
+
+  test("no part of a password is in the page's HTML, not even for a moment", async () => {
+    const { page } = await open({ part: "SignInScreen", state: "One token" });
+    const field = page.getByLabel("Admin token");
+    await field.evaluate((input) => {
+      const seen: string[] = [];
+      Object.assign(window, { seen });
+      new MutationObserver((changes) => {
+        for (const { attributeName, target, oldValue } of changes) {
+          const now = (target as Element).getAttribute(attributeName ?? "");
+          if (`${oldValue}${now}`.includes("invented")) seen.push(attributeName ?? "");
+        }
+      }).observe(document.documentElement, {
+        attributes: true,
+        attributeOldValue: true,
+        subtree: true,
+      });
+      return input.isConnected;
+    });
+    await field.pressSequentially("invented");
+    await page.getByRole("button", { name: "Show" }).click();
+    await field.pressSequentially(" text");
+    await field.press("Enter");
+    await page.getByRole("alert").waitFor();
+    expect(await field.inputValue()).toBe("invented text");
+    expect(await page.evaluate(() => (window as unknown as { seen: string[] }).seen)).toEqual([]);
+    expect(await page.content()).not.toContain("invented");
   });
 
   test("inputs are 44px tall with 16px text on a phone", async () => {
@@ -1046,7 +1074,7 @@ test("a question about several unsaved drafts reads as one sentence", async () =
 
 test("a setting saves on Enter, says so, and then goes quiet", async () => {
   const { page } = await open({ part: "SettingRow" });
-  const field = page.getByRole("textbox", { name: "Check every" });
+  const field = page.getByRole("spinbutton", { name: "Check every" });
   await field.fill("30");
   await page.keyboard.press("Enter");
   const row = page.locator(".pg-setting").first();
