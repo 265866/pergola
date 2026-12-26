@@ -58,3 +58,5 @@ and says so here.
 
 - `nonce` and `allowStyleElements` on `PergolaProvider`. The library adds no style or script tag, so
   `style-src 'self'` needs neither.
+- The `pg-combobox-status` and `pg-combobox-empty` classes, and the attributes that Base UI put on popups,
+  such as `data-starting-style` and `data-side`. `data-highlighted`, `data-selected` and `data-disabled` stay.

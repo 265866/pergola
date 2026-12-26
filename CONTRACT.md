@@ -625,7 +625,8 @@ Shades are worked out on the root, so setting `--pg-page` on an element lower do
 - `confirm()` works outside React and resolves once. A second call cancels the first. The text stays
   while it closes. `cancelConfirm()` is for a forced sign-out. Without a `ConfirmHost`, `confirm()`
   rejects.
-- **Classes:** those of `Dialog`, with `pg-confirm`, `-content`, `-text`, `-change`, `-from`, `-to`.
+- **Classes:** those of `Dialog`, with `pg-confirm`, `-content`, `-text`, `-warning`, `-change`,
+  `-from`, `-to`.
 - **Settled:** it never replaces a control whose words carry the amount or the risk, such as placing an
   order or signing.
 
