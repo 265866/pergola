@@ -41,7 +41,7 @@ async function run(check: string, command: string[], extra: Record<string, strin
 }
 
 const tests = [...new Bun.Glob("tests/browser/*.browser.ts").scanSync(ROOT)];
-/** The longest first, so none is left for the end. The policy tests open twenty pages at once. */
+/** The longest first, so none is left for the end. The policy tests open twenty pages at a time. */
 const weight = (file: string) =>
   file.includes("policy") ? Number.POSITIVE_INFINITY : Bun.file(join(ROOT, file)).size;
 tests.sort((a, b) => weight(b) - weight(a));

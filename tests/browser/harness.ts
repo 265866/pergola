@@ -52,6 +52,30 @@ export async function openFrame(browser: Browser, base: string, options: OpenOpt
   return { page, problems, close: () => context.close() };
 }
 
+/** One look at the gallery: a state that has a page of its own, or the page with all the others. */
+export interface View {
+  part: string;
+  state: string | undefined;
+}
+
+/**
+ * Every page of these parts. Give each a test of its own. A test for a whole part opens up to forty pages
+ * within one limit of time, and a busy machine used that up.
+ */
+export async function viewsOf(parts: readonly string[]): Promise<View[]> {
+  const all = await Promise.all(
+    parts.map(async (part) => {
+      const { default: gallery } = await import(`../../gallery/parts/${part}.tsx`);
+      const states: { name: string; solo?: boolean }[] = gallery.states;
+      return [
+        ...(states.some((state) => !state.solo) ? [undefined] : []),
+        ...states.filter((state) => state.solo).map((state) => state.name),
+      ].map((state) => ({ part, state }));
+    }),
+  );
+  return all.flat();
+}
+
 /** Builds and serves the gallery for one test file, and closes everything after it. */
 export function galleryPages() {
   let browser: Browser;
