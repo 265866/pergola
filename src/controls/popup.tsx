@@ -415,11 +415,16 @@ export const itemAt = (target: EventTarget | null): HTMLElement | null =>
 export const isBlocked = (element: Element): boolean =>
   element.getAttribute("aria-disabled") === "true";
 
+/** About as many as fit in a list. */
+const PAGE = 8;
+
 /** The place a key moves to from `at`, where -1 is nowhere. Null when the key does not move. */
 export function moveTo(key: string, at: number, count: number, loop: boolean): number | null {
   if (count === 0) return null;
   if (key === "Home") return 0;
   if (key === "End") return count - 1;
+  if (key === "PageDown") return Math.min(at + PAGE, count - 1);
+  if (key === "PageUp") return Math.max(at - PAGE, 0);
   if (key !== "ArrowDown" && key !== "ArrowUp") return null;
   if (at === -1) return key === "ArrowDown" ? 0 : count - 1;
   const next = at + (key === "ArrowDown" ? 1 : -1);

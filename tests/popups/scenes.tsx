@@ -422,6 +422,23 @@ function Forms() {
   );
 }
 scenes.forms = Forms;
+const TWENTY = words(...Array.from({ length: 20 }, (_, index) => `Fruit ${index}`));
+const picks = { label: "Fruit", value: null };
+scenes["long-button"] = ({ log }) => <Combobox {...picks} options={TWENTY} onChange={log} />;
+scenes["long-input"] = ({ log }) => (
+  <Combobox {...picks} trigger="input" options={TWENTY} onChange={log} />
+);
+scenes["long-select"] = ({ log }) => (
+  <Select {...picks} native="never" options={TWENTY} onChange={log} />
+);
+scenes["long-menu"] = ({ log }) => (
+  <Menu
+    label="Actions"
+    trigger="button"
+    items={TWENTY.map(({ label }) => ({ id: label, label, onSelect: () => log(label) }))}
+  />
+);
+scenes["short-list"] = ({ log }) => <Combobox {...picks} options={FEW} onChange={log} />;
 for (const name of [...Object.keys(HELD), ...Object.keys(AROUND), "same"]) {
   scenes[`held-menu-${name}`] = heldMenu(name);
 }
