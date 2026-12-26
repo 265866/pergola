@@ -52,4 +52,16 @@ describe("FilterBar", () => {
     });
     expect(document.body.innerHTML).not.toContain("a@b.c");
   });
+
+  test("an empty result keeps the region for the next one, and takes no room", () => {
+    const { rerender } = show(<FilterBar label="Filter items" result="" />);
+    const region = screen.getByRole("status");
+    const row = () => region.closest<HTMLElement>(".pg-filters-result");
+    expect(row()?.dataset.empty).toBe("true");
+    rerender(<FilterBar label="Filter items" result="" active={1} onClear={() => {}} />);
+    expect(row()?.dataset.empty).toBeUndefined();
+    rerender(<FilterBar label="Filter items" result="3 of 6" />);
+    expect(row()?.dataset.empty).toBeUndefined();
+    expect(screen.getByRole("status")).toBe(region);
+  });
 });

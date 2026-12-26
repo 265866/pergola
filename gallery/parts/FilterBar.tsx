@@ -104,5 +104,18 @@ export default {
     { name: "One filter on", Demo: One },
     { name: "Several selects", Demo: Many },
     { name: "Inside a frame, with no match", Demo: Flush },
+    {
+      name: "Without words for the result yet",
+      Demo: () => (
+        <>
+          <FilterBar
+            label="Filter notes"
+            search={<SearchField label="Search notes" value="" onChange={() => {}} />}
+            result=""
+          />
+          <p className="g-text">What comes after it.</p>
+        </>
+      ),
+    },
   ],
 } satisfies GalleryPage;

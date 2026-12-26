@@ -67,6 +67,10 @@ export default {
       ),
     },
     {
+      name: "Meter: words without a written label",
+      Demo: () => <Meter label="Used" hideLabel value={0.4} valueText="40 of 100 GB" />,
+    },
+    {
       name: "Meter with parts",
       Demo: () => (
         <div className="g-column">

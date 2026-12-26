@@ -104,6 +104,11 @@
     font-variant-numeric: tabular-nums;
   }
 
+  /* Without a label beside it, it starts where the track does. */
+  .pg-meter-value:only-child {
+    margin-inline-start: 0;
+  }
+
   .pg-meter[data-tone="warning"] > .pg-meter-head > .pg-meter-value,
   .pg-meter[data-tone="danger"] > .pg-meter-head > .pg-meter-value {
     color: var(--pg-tone-text);

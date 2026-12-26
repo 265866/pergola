@@ -65,7 +65,11 @@ export function FilterBar({
         {search ? <div className="pg-filters-search">{search}</div> : null}
         {children ? <div className="pg-filters-controls">{children}</div> : null}
         {result === undefined && !(active > 0 && onClear) ? null : (
-          <div className="pg-filters-result">
+          <div
+            className="pg-filters-result"
+            // Empty, it only waits for words, because a screen reader misses a region that comes with them.
+            data-empty={(result === "" && !(active > 0 && onClear)) || undefined}
+          >
             {result === undefined ? null : (
               <>
                 <span aria-hidden="true">{text(result)}</span>

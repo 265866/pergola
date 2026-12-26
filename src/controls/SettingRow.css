@@ -4,7 +4,8 @@
     align-items: flex-start;
     justify-content: space-between;
     gap: var(--pg-space-2) var(--pg-space-6);
-    padding: 12px 14px;
+    /* In a card, its label lines up with the card's title. */
+    padding: 12px var(--pg-card-space, 14px);
   }
 
   .pg-setting + .pg-setting {
