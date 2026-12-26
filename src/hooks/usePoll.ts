@@ -182,7 +182,7 @@ function offer(place: Place, given: Given): Place {
   const { shown, from } = view(place);
   const isOlder =
     given.startedAt <= shown.startedAt || given.updatedAt <= (shown.updatedAt ?? NEVER);
-  if (!entry.shows(given.startedAt) || (from === key && isOlder)) return place;
+  if (!entry.lets(given) || (from === key && isOlder)) return place;
   const { updatedAt: checkedAt, startedAt: triedAt } = given;
   return { ...place, held: { ...EMPTY, ...given, has: true, checkedAt, triedAt }, heldKey: key };
 }
@@ -213,6 +213,7 @@ export function usePoll<T>(options: PollOptions<T>): Poll<T> {
   }
   if (initial && !Object.is(initial.at, place.offered?.at)) {
     place = { ...place, offered: { key, at: initial.at } };
+    place.entry.home.note(initial.at);
   }
   const given = place.offered?.key === key ? initial : undefined;
   if (place !== kept) {

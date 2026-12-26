@@ -33,6 +33,14 @@ export function server() {
 
 export const START = 1_000_000_000;
 let hidden = false;
+let ahead = 0;
+
+/** Sets the app's clock forward or back. The browser's own count of time goes on as before. */
+export const stepClock = (milliseconds: number) => {
+  ahead += milliseconds;
+};
+/** The time that the app reads. */
+export const appNow = () => Date.now() + ahead;
 
 export const pass = (milliseconds: number) =>
   act(async () => void jest.advanceTimersByTime(milliseconds));
@@ -48,6 +56,7 @@ export function pretend(): void {
     jest.useFakeTimers();
     jest.setSystemTime(START);
     hidden = false;
+    ahead = 0;
     Object.defineProperty(document, "hidden", { configurable: true, get: () => hidden });
   });
   afterEach(() => {
@@ -57,7 +66,7 @@ export function pretend(): void {
 }
 
 export const wrapper = ({ children }: { children: ReactNode }) => (
-  <PergolaProvider now={() => Date.now()}>{children}</PergolaProvider>
+  <PergolaProvider now={appNow}>{children}</PergolaProvider>
 );
 
 export const poll = (options: Partial<PollOptions<string>> & Pick<PollOptions<string>, "read">) =>
