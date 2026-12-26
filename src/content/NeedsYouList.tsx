@@ -1,8 +1,28 @@
-import type { ReactElement, ReactNode } from "react";
-import type { ConfirmOptions } from "../controls/ConfirmDialog";
-import { notBuilt, stub } from "../lib/stub";
-import type { Moment } from "../lib/types";
-import type { Severity } from "./SeverityTag";
+import {
+  type ReactElement,
+  type ReactNode,
+  useCallback,
+  useContext,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { Button } from "../controls/Button";
+import { type ConfirmOptions, confirm } from "../controls/ConfirmDialog";
+import { LinkButton } from "../controls/LinkButton";
+import { RelativeTime } from "../hooks/RelativeTime";
+import { IconAlert, IconCheckCircle, IconChevronDown, IconCircleX, IconClock } from "../lib/icons";
+import type { Moment, Tone } from "../lib/types";
+import { useNow } from "../provider/clock";
+import { PergolaContext, useLabels } from "../provider/context";
+import { useText } from "../provider/text";
+import { CodeText } from "./CodeText";
+import { Section } from "./Section";
+import { SEVERITY_TONE, type Severity, SeverityTag } from "./SeverityTag";
+import { Skeleton } from "./Skeleton";
 
 export type NeedsYouAction =
   /** Opens a page. */
@@ -44,7 +64,10 @@ export interface NeedsYouRuns {
   /** Starts an item's action, once. */
   start: (item: NeedsYouItem) => void;
   get: (id: string) => NeedsYouRun | undefined;
-  /** Finished runs whose item has gone, newest first. They last ten minutes. */
+  /**
+   * Runs that worked in the last ten minutes, newest first. The list shows those whose item has
+   * gone.
+   */
   finished: readonly NeedsYouRun[];
 }
 
@@ -57,8 +80,53 @@ export interface NeedsYouRun {
   at: number;
 }
 
+const LASTS = 10 * 60 * 1000;
+
 export function useNeedsYouRuns(): NeedsYouRuns {
-  return notBuilt("useNeedsYouRuns");
+  const { clock } = useContext(PergolaContext);
+  const labels = useLabels();
+  const now = useNow(30_000);
+  const [runs, setRuns] = useState<ReadonlyMap<string, NeedsYouRun>>(() => new Map());
+  // Also holds an item whose question is still open, which has no run yet.
+  const started = useRef(new Set<string>());
+
+  const start = useCallback(
+    (item: NeedsYouItem) => {
+      const { id, title, action } = item;
+      if (!action || !("run" in action) || started.current.has(id)) return;
+      const record = (state: NeedsYouRun["state"], text: string) => {
+        const run = { id, title, state, text, at: clock.get() };
+        setRuns((all) => new Map(all).set(id, run));
+      };
+      const work = async () => {
+        try {
+          if (action.confirm && !(await confirm(action.confirm))) return;
+          record("running", "");
+          record("done", (await action.run()).trim() || labels.done);
+        } catch (error) {
+          const reason = error instanceof Error ? error.message : String(error ?? "");
+          record("failed", reason.trim() || labels.actionFailed);
+        }
+      };
+      started.current.add(id);
+      void work().finally(() => started.current.delete(id));
+    },
+    [clock, labels],
+  );
+
+  return useMemo(() => {
+    const fresh = (run: NeedsYouRun) => run.state !== "done" || now - run.at < LASTS;
+    return {
+      start,
+      get: (id) => {
+        const run = runs.get(id);
+        return run && fresh(run) ? run : undefined;
+      },
+      finished: [...runs.values()]
+        .filter((run) => run.state === "done" && fresh(run))
+        .sort((a, b) => b.at - a.at),
+    };
+  }, [start, runs, now]);
 }
 
 export interface NeedsYouListProps {
@@ -78,7 +146,342 @@ export interface NeedsYouListProps {
   stale?: boolean | undefined;
 }
 
+const TONE_ICON: Readonly<Record<Tone, ReactNode>> = {
+  danger: <IconCircleX size={17} />,
+  warning: <IconAlert size={17} />,
+  info: <IconClock size={17} />,
+  neutral: <IconClock size={17} />,
+  ok: <IconCheckCircle size={17} />,
+};
+const WORST_FIRST: readonly Tone[] = ["danger", "warning", "info", "neutral", "ok"];
+
 /** Things only the reader can fix, with one action each. Belongs in the page's `rail`. */
-export function NeedsYouList(props: NeedsYouListProps): ReactElement {
-  return stub("NeedsYouList", props);
+export function NeedsYouList({
+  items,
+  runs: given,
+  title,
+  empty,
+  limit,
+  loading = false,
+  error,
+  onRetry,
+  stale = false,
+}: NeedsYouListProps): ReactElement {
+  const labels = useLabels();
+  const text = useText();
+  const own = useNeedsYouRuns();
+  const runs = given ?? own;
+  const listId = useId();
+  const [all, setAll] = useState(false);
+
+  // Whether the last good read was empty, so refreshing an empty list never brings back the
+  // placeholder, and a list that failed to load never says that nothing is waiting.
+  const settled = !loading && (error === null || error === undefined);
+  const [calm, setCalm] = useState(false);
+  if (settled && calm !== (items.length === 0)) setCalm(items.length === 0);
+
+  // On phones the item first shown at the top is open. When it leaves, no other opens by itself.
+  const [firstId, setFirstId] = useState<string | null>(null);
+  if (firstId === null && items[0]) setFirstId(items[0].id);
+  const [toggled, setToggled] = useState<Readonly<Record<string, boolean>>>({});
+
+  const listed = new Set(items.map((item) => item.id));
+  const gone = runs.finished.filter((run) => !listed.has(run.id));
+  const { said, sentence } = useAnnouncement(
+    [...items.map((item) => runs.get(item.id)), ...gone].filter((run) => run !== undefined),
+  );
+
+  // Removing a focused button drops focus to the page. Its item leaves a note here first.
+  const lost = useRef<string | null>(null);
+  const noteLost = useCallback((id: string) => {
+    lost.current = id;
+  }, []);
+  const results = useRef(new Map<string, HTMLElement>());
+  useLayoutEffect(() => {
+    if (lost.current === null) return;
+    const { activeElement, body } = document;
+    if (activeElement !== null && activeElement !== body) {
+      lost.current = null;
+      return;
+    }
+    const result = results.current.get(lost.current);
+    if (!result) return;
+    lost.current = null;
+    result.focus({ preventScroll: true });
+  });
+
+  const quiet = items.length === 0 && calm;
+  const hidden = quiet && empty === null && gone.length === 0;
+
+  const shown = limit === undefined || all ? items : items.slice(0, limit);
+  const rest = limit === undefined ? 0 : items.length - limit;
+  const worst = WORST_FIRST.find((tone) =>
+    items.some((item) => SEVERITY_TONE[item.severity] === tone),
+  );
+  const filled = items.length > 0 || gone.length > 0 || (quiet && empty !== null);
+
+  return (
+    <>
+      {hidden ? null : (
+        <Section
+          className="pg-needs"
+          title={title ?? labels.needsYou}
+          caption={
+            items.length > 0 ? (
+              <span className="pg-needs-count" data-tone={worst}>
+                {items.length}
+              </span>
+            ) : null
+          }
+          loading={loading}
+          skeleton={<Placeholder />}
+          error={error}
+          onRetry={onRetry}
+          stale={stale}
+        >
+          {filled ? (
+            <>
+              {items.length > 0 || gone.length > 0 ? (
+                <ul className="pg-needs-items" id={listId}>
+                  {gone.map((run) => (
+                    <li
+                      key={`gone:${run.id}`}
+                      className="pg-needs-item"
+                      data-tone="ok"
+                      data-state="gone"
+                    >
+                      <span className="pg-needs-icon">{TONE_ICON.ok}</span>
+                      <div
+                        className="pg-needs-head"
+                        tabIndex={-1}
+                        ref={(node) => {
+                          if (node) results.current.set(run.id, node);
+                          else results.current.delete(run.id);
+                        }}
+                      >
+                        <p className="pg-needs-title">{text(run.text)}</p>
+                        <p className="pg-needs-detail">{text(run.title)}</p>
+                      </div>
+                    </li>
+                  ))}
+                  {shown.map((item) => {
+                    const open = toggled[item.id] ?? item.id === firstId;
+                    return (
+                      <Item
+                        key={item.id}
+                        item={item}
+                        run={runs.get(item.id)}
+                        onStart={runs.start}
+                        open={open}
+                        onToggle={() => setToggled((before) => ({ ...before, [item.id]: !open }))}
+                        onLeaveFocused={noteLost}
+                      />
+                    );
+                  })}
+                </ul>
+              ) : null}
+              {rest > 0 ? (
+                <button
+                  type="button"
+                  className="pg-needs-rest"
+                  aria-expanded={all}
+                  aria-controls={listId}
+                  onClick={() => setAll(!all)}
+                >
+                  {all ? labels.fewer : labels.more(rest)}
+                </button>
+              ) : null}
+              {quiet && empty !== null ? (
+                <p className="pg-needs-calm">
+                  <span className="pg-needs-calm-icon">{TONE_ICON.ok}</span>
+                  <span className="pg-needs-calm-text">{text(empty ?? labels.nothingNeeded)}</span>
+                </p>
+              ) : null}
+            </>
+          ) : null}
+        </Section>
+      )}
+      <div className="pg-sr-only" role="status">
+        <span key={said}>{sentence}</span>
+      </div>
+    </>
+  );
+}
+
+/**
+ * What to read out: each result once, when it comes. A result moves from under its item to a row of
+ * its own, and the list may be drawn again above results it already had. Neither is news.
+ */
+function useAnnouncement(current: readonly NeedsYouRun[]): { said: number; sentence: string } {
+  const labels = useLabels();
+  const text = useText();
+  const heard = useRef<WeakSet<NeedsYouRun> | null>(null);
+  const [news, setNews] = useState({ said: 0, sentence: "" });
+  useEffect(() => {
+    const first = heard.current === null;
+    heard.current ??= new WeakSet();
+    const known = heard.current;
+    const fresh = current.filter((run) => !known.has(run));
+    for (const run of fresh) known.add(run);
+    const ended = fresh.filter((run) => run.state !== "running");
+    if (first || ended.length === 0) return;
+    const sentence = ended
+      .map((run) => labels.actionOn(text(run.title), text(run.text)))
+      .join(". ");
+    setNews(({ said }) => ({ said: said + 1, sentence }));
+  });
+  return news;
+}
+
+interface ItemProps {
+  item: NeedsYouItem;
+  run: NeedsYouRun | undefined;
+  onStart: (item: NeedsYouItem) => void;
+  open: boolean;
+  onToggle: () => void;
+  onLeaveFocused: (id: string) => void;
+}
+
+function Item({ item, run, onStart, open, onToggle, onLeaveFocused }: ItemProps): ReactElement {
+  const labels = useLabels();
+  const text = useText();
+  const detailId = useId();
+  const row = useRef<HTMLLIElement>(null);
+  const { id, severity, category, since, title, detail, code, icon, action } = item;
+  const tone = SEVERITY_TONE[severity];
+  const dated = since !== null && since !== undefined;
+
+  // This runs before the row leaves the page, while the browser still says what has focus.
+  useLayoutEffect(() => {
+    const node = row.current;
+    return () => {
+      if (node?.contains(document.activeElement)) onLeaveFocused(id);
+    };
+  }, [id, onLeaveFocused]);
+
+  return (
+    <li ref={row} className="pg-needs-item" data-severity={severity} data-tone={tone}>
+      <span className="pg-needs-icon">{icon ?? TONE_ICON[tone]}</span>
+      <div className="pg-needs-head pg-cover-host">
+        <p className="pg-needs-meta">
+          <SeverityTag severity={severity} />
+          {category || dated ? (
+            <span className="pg-needs-from">
+              {category ? <span className="pg-needs-category">{text(category)}</span> : null}
+              {dated ? (
+                <span className="pg-needs-since">
+                  <RelativeTime at={since} />
+                </span>
+              ) : null}
+            </span>
+          ) : null}
+          {detail ? (
+            <button
+              type="button"
+              className="pg-needs-toggle pg-cover"
+              aria-expanded={open}
+              aria-controls={detailId}
+              aria-label={labels.details(text(title))}
+              onClick={onToggle}
+            >
+              <IconChevronDown size={14} />
+            </button>
+          ) : null}
+        </p>
+        <p className="pg-needs-title">{text(title)}</p>
+        {code ? (
+          <p className="pg-needs-code">
+            <CodeText muted>{code}</CodeText>
+          </p>
+        ) : null}
+      </div>
+      {detail ? (
+        <div className="pg-needs-detail" id={detailId} data-open={open}>
+          {text(detail)}
+        </div>
+      ) : null}
+      {action && "note" in action ? <p className="pg-needs-note">{text(action.note)}</p> : null}
+      {run && run.state !== "running" ? (
+        <p className="pg-needs-result" data-state={run.state}>
+          {text(run.text)}
+        </p>
+      ) : null}
+      {action && !("note" in action) ? (
+        <div className="pg-needs-action">
+          <Act item={item} action={action} run={run} onStart={onStart} />
+        </div>
+      ) : null}
+    </li>
+  );
+}
+
+interface ActProps extends Pick<ItemProps, "item" | "run" | "onStart"> {
+  action: Exclude<NeedsYouAction, { note: string }>;
+}
+
+function Act({ item, action, run, onStart }: ActProps): ReactElement {
+  const labels = useLabels();
+  const text = useText();
+  const variant = item.severity === "blocking" ? "primary" : "secondary";
+  const external = "href" in action && action.external === true;
+  const name = labels.actionOn(text(action.label), text(item.title));
+  const words = (
+    <>
+      <span className="pg-needs-long">{text(action.label)}</span>
+      <span className="pg-needs-short">{text(action.shortLabel ?? action.label)}</span>
+    </>
+  );
+  if ("href" in action) {
+    return (
+      <LinkButton
+        size="sm"
+        variant={variant}
+        href={action.href}
+        external={external}
+        aria-label={external ? `${name} ${labels.newTab}` : name}
+      >
+        {words}
+      </LinkButton>
+    );
+  }
+  return (
+    <Button
+      size="sm"
+      variant={variant}
+      busy={run?.state === "running"}
+      aria-label={name}
+      onClick={() => onStart(item)}
+    >
+      {words}
+    </Button>
+  );
+}
+
+/** Two items' worth of lines, each as tall as the real one. */
+function Placeholder(): ReactElement {
+  return (
+    <div className="pg-needs-items" aria-hidden="true">
+      {["60%", "45%"].map((width, index) => (
+        <div className="pg-needs-item" key={width}>
+          <span className="pg-needs-icon">
+            <Skeleton width={17} height={17} round />
+          </span>
+          <div className="pg-needs-head">
+            <div className="pg-needs-meta">
+              <Skeleton width={110} />
+            </div>
+            <div className="pg-needs-title">
+              <Skeleton width={width} />
+            </div>
+          </div>
+          <div className="pg-needs-detail" data-open={index === 0}>
+            <Skeleton width="85%" />
+          </div>
+          <div className="pg-needs-action">
+            <Skeleton width={68} className="pg-needs-button" />
+          </div>
+        </div>
+      ))}
+    </div>
+  );
 }

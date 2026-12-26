@@ -1,6 +1,9 @@
 import type { ReactElement, ReactNode, Ref } from "react";
-import { stub } from "../lib/stub";
+import { IconButton } from "../controls/IconButton";
+import { IconAlert, IconCheckCircle, IconCircleAlert, IconInfo, IconX } from "../lib/icons";
 import type { Tone } from "../lib/types";
+import { useLabels } from "../provider/context";
+import { useText } from "../provider/text";
 
 export interface CalloutProps {
   /** Its `focus()` works, so a refused action can move the reader to it. */
@@ -26,7 +29,60 @@ export interface CalloutProps {
   children?: ReactNode | undefined;
 }
 
+const ICON: Readonly<Record<Tone, ReactNode>> = {
+  info: <IconInfo />,
+  neutral: <IconInfo />,
+  ok: <IconCheckCircle />,
+  warning: <IconAlert />,
+  danger: <IconCircleAlert />,
+};
+
 /** A message on the page. Long codes wrap, and it never closes by itself. */
-export function Callout(props: CalloutProps): ReactElement {
-  return stub("Callout", props);
+export function Callout({
+  ref,
+  tone = "info",
+  title,
+  icon,
+  action,
+  look = "block",
+  solid = false,
+  announce = tone === "danger" ? "now" : "off",
+  onDismiss,
+  children,
+}: CalloutProps): ReactElement {
+  const text = useText();
+  const labels = useLabels();
+  const mark = icon === undefined ? ICON[tone] : icon;
+  return (
+    <div
+      ref={ref}
+      className="pg-callout"
+      data-tone={tone}
+      data-look={look}
+      data-solid={solid || undefined}
+      tabIndex={-1}
+      role={announce === "now" ? "alert" : announce === "soon" ? "status" : undefined}
+      // Reads only what is new, so a button in it that turns busy does not repeat the message.
+      aria-atomic={announce === "off" ? undefined : false}
+    >
+      {mark ? <span className="pg-callout-icon">{mark}</span> : null}
+      <div className="pg-callout-main">
+        <div className="pg-callout-text">
+          {title ? <div className="pg-callout-title">{text(title)}</div> : null}
+          {children ? <div className="pg-callout-body">{text(children)}</div> : null}
+        </div>
+        {action ? <div className="pg-callout-action">{action}</div> : null}
+      </div>
+      {onDismiss ? (
+        <span className="pg-callout-close">
+          <IconButton
+            size="sm"
+            label={labels.dismiss}
+            icon={<IconX size={14} />}
+            onClick={onDismiss}
+          />
+        </span>
+      ) : null}
+    </div>
+  );
 }

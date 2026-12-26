@@ -1,5 +1,8 @@
-import type { ReactElement, ReactNode } from "react";
-import { stub } from "../lib/stub";
+import { type ReactElement, type ReactNode, useId, useState } from "react";
+import { IconChevronDown, IconChevronRight, IconExternalLink } from "../lib/icons";
+import { useLabels } from "../provider/context";
+import { Link } from "../provider/link";
+import { useText } from "../provider/text";
 
 export interface ListProps {
   /** Names the list for a screen reader. */
@@ -11,8 +14,13 @@ export interface ListProps {
 }
 
 /** Rows with a line between them, in a real `<ul>`. */
-export function List(props: ListProps): ReactElement {
-  return stub("List", props);
+export function List({ label, framed = false, children }: ListProps): ReactElement {
+  const text = useText();
+  return (
+    <ul className="pg-list" data-framed={framed || undefined} aria-label={text(label)}>
+      {children}
+    </ul>
+  );
 }
 
 export interface ListRowProps {
@@ -48,6 +56,117 @@ export interface ListRowProps {
   fresh?: boolean | undefined;
 }
 
-export function ListRow(props: ListRowProps): ReactElement {
-  return stub("ListRow", props);
+export function ListRow({
+  id,
+  start,
+  title,
+  tags,
+  detail,
+  end,
+  endDetail,
+  actions,
+  href,
+  external = false,
+  chevron = false,
+  more,
+  open: given,
+  onOpenChange,
+  below,
+  selected = false,
+  muted = false,
+  fresh = false,
+}: ListRowProps): ReactElement {
+  const text = useText();
+  const labels = useLabels();
+  const moreId = useId();
+  const [own, setOwn] = useState(false);
+  const open = given ?? own;
+  const linked = href !== undefined;
+  const expandable = !linked && more !== undefined && more !== null && more !== false;
+  const covered = linked || expandable;
+
+  const toggle = () => {
+    setOwn(!open);
+    onOpenChange?.(!open);
+  };
+
+  const name = linked ? (
+    <Link
+      className="pg-row-title pg-cover"
+      href={href}
+      external={external}
+      aria-current={selected || undefined}
+    >
+      {text(title)}
+      {external ? (
+        <>
+          <span className="pg-sr-only"> {labels.newTab}</span>
+          <IconExternalLink size={12} className="pg-row-external" />
+        </>
+      ) : null}
+    </Link>
+  ) : expandable ? (
+    <button
+      type="button"
+      className="pg-row-title pg-cover"
+      aria-expanded={open}
+      aria-controls={open ? moreId : undefined}
+      onClick={toggle}
+    >
+      {text(title)}
+    </button>
+  ) : (
+    <span className="pg-row-title">{text(title)}</span>
+  );
+
+  return (
+    <li
+      id={id}
+      className="pg-row"
+      data-link={linked || undefined}
+      data-expandable={expandable || undefined}
+      data-open={(expandable && open) || undefined}
+      data-selected={selected || undefined}
+      data-muted={muted || undefined}
+      data-fresh={fresh || undefined}
+      aria-current={(selected && !linked) || undefined}
+    >
+      <div className={covered ? "pg-row-inside pg-cover-host" : "pg-row-inside"}>
+        <div className="pg-row-line">
+          {start ? <div className="pg-row-start">{start}</div> : null}
+          <div className="pg-row-body">
+            <div className="pg-row-main">
+              <div className="pg-row-head">
+                {name}
+                {tags ? <div className="pg-row-tags">{tags}</div> : null}
+              </div>
+              {detail ? <div className="pg-row-detail">{text(detail)}</div> : null}
+            </div>
+            {end || end === 0 || endDetail ? (
+              <div className="pg-row-end">
+                <div className="pg-row-value">{text(end)}</div>
+                {endDetail ? <div className="pg-row-end-detail">{text(endDetail)}</div> : null}
+              </div>
+            ) : null}
+          </div>
+          {actions || expandable || chevron ? (
+            <div className="pg-row-tail">
+              {actions ? <div className="pg-row-actions">{actions}</div> : null}
+              {expandable || chevron ? (
+                <span className="pg-row-chevron">
+                  {expandable ? <IconChevronDown size={14} /> : <IconChevronRight size={14} />}
+                </span>
+              ) : null}
+            </div>
+          ) : null}
+        </div>
+        {below ? <div className="pg-row-below">{below}</div> : null}
+      </div>
+      {expandable && open ? (
+        <div className="pg-row-more" id={moreId}>
+          {more}
+        </div>
+      ) : null}
+    </li>
+  );
 }

@@ -1,6 +1,6 @@
-import type { ReactElement } from "react";
-import { stub } from "../lib/stub";
+import type { CSSProperties, ReactElement } from "react";
 import type { Tone } from "../lib/types";
+import { useText } from "../provider/text";
 
 export interface StatusDotProps {
   tone?: Tone | undefined;
@@ -17,6 +17,26 @@ export interface StatusDotProps {
 }
 
 /** A dot of color beside words, or alone with a label. */
-export function StatusDot(props: StatusDotProps): ReactElement {
-  return stub("StatusDot", props, true);
+export function StatusDot({
+  tone = "neutral",
+  color,
+  label,
+  shape = "solid",
+  pulse = false,
+  size = "sm",
+}: StatusDotProps): ReactElement {
+  const text = useText();
+  const meaning =
+    label === undefined ? { "aria-hidden": true } : { role: "img", "aria-label": text(label) };
+  return (
+    <span
+      {...meaning}
+      className="pg-dot"
+      data-tone={tone}
+      data-shape={shape}
+      data-size={size}
+      data-pulse={pulse || undefined}
+      style={color === undefined ? undefined : ({ "--pg-tone": color } as CSSProperties)}
+    />
+  );
 }

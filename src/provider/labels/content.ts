@@ -12,6 +12,11 @@ export const CONTENT_LABELS = {
   fewer: "Show fewer",
   showAll: "Show all",
   showLess: "Show less",
+  details: (title: string) => `Details: ${title}`,
+  /** Names a button in a list, where many say the same. */
+  actionOn: (action: string, title: string) => `${action}: ${title}`,
+  actionFailed: "That did not work",
+  unknown: "Unknown",
   crashed: "This part of the page stopped working",
   severity: {
     blocking: "Blocking",

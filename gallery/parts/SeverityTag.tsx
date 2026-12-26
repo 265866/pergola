@@ -14,5 +14,9 @@ export default {
         </div>
       ),
     },
+    {
+      name: "A word of the app's own",
+      Demo: () => <SeverityTag severity="overdue" label="2 days late" />,
+    },
   ],
 } satisfies GalleryPage;

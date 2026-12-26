@@ -451,6 +451,376 @@
   }
 }
 
+/* src/content/Card.css */
+@layer pergola {
+  /* It never clips, so a menu or a sticky head inside still works. */
+  .pg-card {
+    --pg-card-space: 14px;
+    display: flex;
+    flex-direction: column;
+    border: 1px solid var(--pg-line-strong);
+    border-radius: var(--pg-radius);
+    background: var(--pg-page);
+  }
+
+  /* The space inside a row, so the title lines up with the rows under it. */
+  .pg-card[data-padding="none"] {
+    --pg-card-space: 12px;
+  }
+
+  .pg-card[data-raised] {
+    background: var(--pg-surface);
+    box-shadow: var(--pg-shadow);
+  }
+
+  .pg-card-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 6px var(--pg-space-3);
+    padding: var(--pg-card-space) var(--pg-card-space) 0;
+  }
+
+  .pg-card-head:last-child {
+    padding-bottom: var(--pg-card-space);
+  }
+
+  .pg-card-icon {
+    display: grid;
+    flex: none;
+    place-items: center;
+    height: calc(var(--pg-fs-body) * 1.45);
+    margin-inline-end: -4px;
+    color: var(--pg-text-faint);
+  }
+
+  .pg-card-titles {
+    flex: 1 1 120px;
+  }
+
+  .pg-card-title {
+    color: var(--pg-text);
+    font-size: var(--pg-fs-body);
+    font-weight: 600;
+    letter-spacing: -0.005em;
+    overflow-wrap: anywhere;
+  }
+
+  .pg-card-subtitle {
+    margin-top: 1px;
+    color: var(--pg-text-muted);
+    font-size: var(--pg-fs-table);
+    overflow-wrap: anywhere;
+  }
+
+  .pg-card-subtitle[data-mono] {
+    font-family: var(--pg-font-mono);
+    font-feature-settings: "calt" 0;
+    font-variant-ligatures: none;
+  }
+
+  .pg-card-end {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--pg-space-2);
+    max-width: 100%;
+    font-size: var(--pg-fs-table);
+  }
+
+  .pg-card-body {
+    padding: var(--pg-card-space);
+  }
+
+  .pg-card-head + .pg-card-body {
+    padding-top: 10px;
+  }
+
+  .pg-card[data-padding="none"] > .pg-card-body {
+    padding: 0;
+  }
+
+  .pg-card[data-padding="none"] > .pg-card-head + .pg-card-body {
+    margin-top: 10px;
+    border-top: 1px solid var(--pg-line);
+  }
+
+  .pg-card-footer {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--pg-space-2);
+    padding: 10px var(--pg-card-space);
+    border-top: 1px solid var(--pg-line);
+    color: var(--pg-text-muted);
+    font-size: var(--pg-fs-table);
+  }
+
+  @media (hover: hover) {
+    .pg-card[data-link]:hover {
+      border-color: var(--pg-line-hover);
+      background: var(--pg-hover);
+    }
+
+    .pg-card[data-link][data-raised]:hover {
+      background: var(--pg-surface-hover);
+    }
+  }
+
+  @media (max-width: 767.98px) {
+    .pg-card {
+      --pg-card-space: 12px;
+    }
+
+    .pg-card[data-bleed] {
+      margin-inline: calc(-1 * var(--pg-gutter));
+      border-inline-width: 0;
+      border-radius: 0;
+    }
+  }
+}
+
+/* src/content/Callout.css */
+@layer pergola {
+  .pg-callout {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    padding: 10px var(--pg-space-3);
+    border: 1px solid var(--pg-callout-border);
+    border-radius: var(--pg-radius);
+    background: var(--pg-callout-soft);
+    color: var(--pg-text);
+    font-size: var(--pg-fs-body);
+  }
+
+  .pg-callout[data-tone="ok"] {
+    --pg-callout-ink: var(--pg-ok);
+    --pg-callout-text: var(--pg-ok-text);
+    --pg-callout-soft: var(--pg-ok-soft);
+    --pg-callout-border: var(--pg-ok-border);
+  }
+
+  .pg-callout[data-tone="warning"] {
+    --pg-callout-ink: var(--pg-warning);
+    --pg-callout-text: var(--pg-warning-text);
+    --pg-callout-soft: var(--pg-warning-soft);
+    --pg-callout-border: var(--pg-warning-border);
+  }
+
+  .pg-callout[data-tone="danger"] {
+    --pg-callout-ink: var(--pg-danger);
+    --pg-callout-text: var(--pg-danger-text);
+    --pg-callout-soft: var(--pg-danger-soft);
+    --pg-callout-border: var(--pg-danger-border);
+  }
+
+  .pg-callout[data-tone="info"] {
+    --pg-callout-ink: var(--pg-info);
+    --pg-callout-text: var(--pg-info-text);
+    --pg-callout-soft: var(--pg-info-soft);
+    --pg-callout-border: var(--pg-info-border);
+  }
+
+  .pg-callout[data-tone="neutral"] {
+    --pg-callout-ink: var(--pg-neutral);
+    --pg-callout-text: var(--pg-neutral-text);
+    --pg-callout-soft: var(--pg-neutral-soft);
+    --pg-callout-border: var(--pg-neutral-border);
+  }
+
+  /* The empty letter gives the icon a baseline, so it stays on the first line of the text. */
+  .pg-callout-icon,
+  .pg-callout-close {
+    display: flex;
+    flex: none;
+    align-items: center;
+    height: 1lh;
+  }
+
+  .pg-callout-icon {
+    color: var(--pg-callout-ink);
+  }
+
+  .pg-callout-icon::before,
+  .pg-callout-close::before {
+    content: "\200b";
+  }
+
+  /* The action goes under the text when the text would get less than this beside it. */
+  .pg-callout-main {
+    display: flex;
+    flex: 1;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--pg-space-2) var(--pg-space-3);
+  }
+
+  .pg-callout-text {
+    flex: 1 1 26ch;
+    overflow-wrap: anywhere;
+  }
+
+  .pg-callout-title {
+    color: var(--pg-callout-text);
+    font-weight: 600;
+  }
+
+  .pg-callout-title + .pg-callout-body {
+    margin-top: 1px;
+  }
+
+  .pg-callout-action {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--pg-space-2);
+  }
+
+  .pg-callout-close {
+    margin-inline-end: -4px;
+  }
+
+  .pg-callout[data-look="line"] {
+    padding: 6px var(--pg-space-3);
+    font-size: var(--pg-fs-table);
+  }
+
+  .pg-callout[data-look="line"] .pg-callout-title,
+  .pg-callout[data-look="line"] .pg-callout-body {
+    display: inline;
+  }
+
+  .pg-callout[data-look="line"] .pg-callout-title {
+    margin-inline-end: 6px;
+  }
+
+  .pg-callout[data-solid] {
+    --pg-callout-ink: currentcolor;
+    --pg-callout-text: currentcolor;
+    border-color: var(--pg-danger-fill);
+    background: var(--pg-danger-fill);
+    color: var(--pg-on-danger);
+  }
+
+  @media (max-width: 767.98px) {
+    .pg-callout-text {
+      flex-basis: 100%;
+    }
+  }
+}
+
+/* src/content/CodeText.css */
+@layer pergola {
+  /* Exactly as given: no ligatures, no joined spaces. */
+  .pg-code,
+  .pg-code-lines {
+    font-family: var(--pg-font-mono);
+    font-feature-settings: "calt" 0;
+    font-size: 0.96em;
+    font-variant-ligatures: none;
+    font-variant-numeric: tabular-nums;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  .pg-code[data-muted] {
+    color: var(--pg-text-muted);
+  }
+
+  .pg-code[data-look="chip"] {
+    padding: 1px 5px;
+    border-radius: var(--pg-radius-sm);
+    background: var(--pg-fill);
+    box-decoration-break: clone;
+  }
+
+  .pg-code[data-overflow="nowrap"],
+  .pg-code[data-overflow="middle"] {
+    white-space: pre;
+  }
+
+  .pg-code[data-overflow="middle"] {
+    display: inline-block;
+    max-width: 100%;
+    vertical-align: bottom;
+  }
+
+  /*
+   * One line that may break at any letter, cut after the first. Unlike `text-overflow`, this lets a
+   * grid or flex parent be narrower than the whole text.
+   */
+  .pg-code-start {
+    --pg-code-tail: 12ch;
+    display: -webkit-inline-box;
+    overflow: hidden;
+    max-width: calc(100% - var(--pg-code-tail));
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 1;
+    line-clamp: 1;
+    vertical-align: bottom;
+    white-space: pre-wrap;
+    word-break: break-all;
+  }
+
+  /* A whole number of letters, so no gap opens between the two halves. */
+  @supports (width: round(down, 100%, 1ch)) {
+    .pg-code-start {
+      max-width: calc(round(down, 100% - var(--pg-code-tail) - 1px, 1ch) + 0.5px);
+    }
+  }
+
+  .pg-code[data-select-all] {
+    user-select: all;
+  }
+
+  .pg-code-block {
+    overflow: clip;
+    border: 1px solid var(--pg-line-strong);
+    border-radius: var(--pg-radius);
+    background: var(--pg-page);
+  }
+
+  .pg-code-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--pg-space-2);
+    min-height: var(--pg-row);
+    padding: 3px 6px 3px 12px;
+    border-bottom: 1px solid var(--pg-line);
+    color: var(--pg-text-muted);
+    font-size: var(--pg-fs-table);
+  }
+
+  .pg-code-title {
+    overflow-wrap: anywhere;
+  }
+
+  .pg-code-body {
+    overflow: auto;
+    padding: 10px 12px;
+    background: var(--pg-band);
+    font-size: var(--pg-fs-table);
+    line-height: 1.55;
+  }
+
+  .pg-code-body:focus-visible {
+    outline-offset: -2px;
+  }
+
+  .pg-code-lines {
+    display: block;
+    font-size: inherit;
+  }
+
+  .pg-code-body[data-wrap="false"] > .pg-code-lines {
+    width: max-content;
+    min-width: 100%;
+    white-space: pre;
+  }
+}
+
 /* src/controls/Button.css */
 @layer pergola {
   .pg-button {

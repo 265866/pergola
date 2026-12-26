@@ -21,3 +21,31 @@ export const NEEDS: readonly NeedsYouItem[] = [
     action: { label: "Check again", shortLabel: "Check", run: async () => "It answered" },
   },
 ];
+
+/** The other kinds of item: a note, a code, a link to another site and no action. */
+export const MORE_NEEDS: readonly NeedsYouItem[] = [
+  {
+    id: "overdue:backup",
+    severity: "overdue",
+    category: "Backups",
+    since: ago(26, "h"),
+    title: "The nightly backup did not run",
+    detail: "The last one is from Thursday.",
+    action: { note: "Start the backup worker, then this goes away." },
+  },
+  {
+    id: "waiting:reader",
+    severity: "waiting",
+    category: "Devices",
+    since: ago(40, "min"),
+    title: "A new reader asks to connect",
+    code: "RD-7F3A-91C2-04BE-7F3A-91C2-04BE",
+    action: {
+      label: "Open the guide",
+      shortLabel: "Guide",
+      href: "https://example.com",
+      external: true,
+    },
+  },
+  { id: "waiting:name", severity: "waiting", title: "One item has no name yet" },
+];

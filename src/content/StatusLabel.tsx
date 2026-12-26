@@ -1,6 +1,7 @@
 import type { ReactElement, ReactNode } from "react";
-import { stub } from "../lib/stub";
 import type { Tone } from "../lib/types";
+import { useText } from "../provider/text";
+import { StatusDot } from "./StatusDot";
 
 export interface StatusLabelProps {
   tone: Tone;
@@ -26,6 +27,38 @@ export interface StatusLabelProps {
 }
 
 /** What state something is in, in words. */
-export function StatusLabel(props: StatusLabelProps): ReactElement {
-  return stub("StatusLabel", props, true);
+export function StatusLabel({
+  tone,
+  children,
+  look = "auto",
+  icon,
+  color,
+  mono = false,
+  dashed = false,
+  title,
+  overflow = "nowrap",
+}: StatusLabelProps): ReactElement {
+  const text = useText();
+  const quiet = tone === "ok" || tone === "neutral";
+  const full = overflow === "cut" && typeof children === "string" ? children : undefined;
+  return (
+    <span
+      className="pg-status"
+      data-tone={tone}
+      data-look={look === "auto" ? (quiet ? "dot" : "pill") : look}
+      data-overflow={overflow}
+      data-mono={mono || undefined}
+      data-dashed={dashed || undefined}
+      title={text(title ?? full)}
+    >
+      {icon ? (
+        <span className="pg-status-icon">{icon}</span>
+      ) : (
+        <span className="pg-status-dot">
+          <StatusDot tone={tone} color={color} />
+        </span>
+      )}
+      <span className="pg-status-text">{text(children)}</span>
+    </span>
+  );
 }

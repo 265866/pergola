@@ -1,5 +1,5 @@
 import type { ReactElement, ReactNode } from "react";
-import { stub } from "../lib/stub";
+import { useText } from "../provider/text";
 
 export interface EmptyStateProps {
   /** One line: "No alerts yet". */
@@ -22,6 +22,34 @@ export interface EmptyStateProps {
 }
 
 /** Says that there is nothing here, and why. */
-export function EmptyState(props: EmptyStateProps): ReactElement {
-  return stub("EmptyState", props);
+export function EmptyState({
+  title,
+  kind = "none",
+  icon,
+  action,
+  look = "panel",
+  children,
+}: EmptyStateProps): ReactElement {
+  const text = useText();
+  const words = (
+    <>
+      {look === "page" ? (
+        <h1 className="pg-empty-title" tabIndex={-1}>
+          {text(title)}
+        </h1>
+      ) : (
+        <p className="pg-empty-title">{text(title)}</p>
+      )}
+      {children ? <div className="pg-empty-body">{text(children)}</div> : null}
+    </>
+  );
+  return (
+    <div className="pg-empty" data-look={look} data-kind={kind}>
+      {icon ? <span className="pg-empty-icon">{icon}</span> : null}
+      <div className="pg-empty-text" role={kind === "no-match" ? "status" : undefined}>
+        {words}
+      </div>
+      {action ? <div className="pg-empty-action">{action}</div> : null}
+    </div>
+  );
 }
