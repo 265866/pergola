@@ -5,6 +5,7 @@ import { galleryPages } from "./harness";
 const open = galleryPages();
 const WATCH = "A watch list, edited in place";
 const ACCOUNTS = "Accounts with rows of several lines";
+const MANY = "A table of 160 rows";
 const SERVICES = "70 compact rows with a wide drawing";
 
 const box = async (found: Locator) => {
@@ -369,4 +370,139 @@ test("LoadMore loads by itself in view, one part at a time", async () => {
   }
   expect(await rows.count()).toBe(40);
   expect(await page.locator("[data-asked]").getAttribute("data-asked")).toBe("3");
+});
+
+describe("a long table", () => {
+  const isLeftOut = (row: Locator) =>
+    row.evaluate(
+      (element) => !element.children[0]?.checkVisibility({ contentVisibilityAuto: true }),
+    );
+  const settled = (page: Page) =>
+    page.waitForFunction(() => !document.documentElement.hasAttribute("data-pg-settling"));
+  /** Stops the browser's idle time and the deadline, so the page stays as it is just after a press. */
+  const holdIdle = (page: Page) =>
+    page.evaluate(() => {
+      const waiting: (() => void)[] = [];
+      window.requestIdleCallback = (run) => waiting.push(run as () => void);
+      const later = window.setTimeout.bind(window) as (...all: unknown[]) => number;
+      window.setTimeout = ((...all: unknown[]) =>
+        all[1] === 1000 ? 0 : later(...all)) as typeof window.setTimeout;
+      Object.assign(window, {
+        goOn: () => {
+          for (const run of waiting.splice(0)) run();
+        },
+      });
+    });
+  const goOn = (page: Page) =>
+    page.waitForFunction(() => {
+      (window as unknown as { goOn: () => void }).goOn();
+      return !document.documentElement.hasAttribute("data-pg-settling");
+    });
+
+  for (const width of [1280, 390]) {
+    test(`answers a sort with the rows in view, and soon has all of them at ${width}px`, async () => {
+      const { page, problems } = await open({ part: "Example", state: MANY, width });
+      const session = await page.context().newCDPSession(page);
+      const spoken = async () => {
+        const { nodes } = await session.send("Accessibility.getFullAXTree");
+        return nodes
+          .filter(({ ignored }) => !ignored)
+          .map(({ role, name }) => `${role?.value}: ${name?.value}`)
+          .filter((words) => /^(?:row|rowheader|cell|link|time): /.test(words));
+      };
+      const height = () => page.evaluate(() => document.documentElement.scrollHeight);
+      const press = () =>
+        page
+          .getByRole("columnheader", { name: "Item", includeHidden: true })
+          .getByRole("button", { includeHidden: true })
+          .evaluate((element) => (element as HTMLElement).click());
+      await settled(page);
+      const rows = page.locator(".pg-table-row");
+      const [tall, first] = [await height(), (await spoken()).sort()];
+      expect(first.filter((words) => words.startsWith("link: "))).toHaveLength(160);
+
+      await holdIdle(page);
+      await press();
+      await page.waitForTimeout(100);
+      expect(await isLeftOut(rows.first())).toBe(false);
+      expect(await isLeftOut(rows.last())).toBe(true);
+      expect(await height()).toBe(tall);
+      await rows.last().scrollIntoViewIfNeeded();
+      await page.waitForTimeout(50);
+      expect(await isLeftOut(rows.last())).toBe(false);
+      await goOn(page);
+      expect(await isLeftOut(rows.nth(120))).toBe(false);
+      expect(
+        await rows.evaluateAll((all) => all.filter((row) => row.style.length > 0).length),
+      ).toBe(0);
+      expect(await height()).toBe(tall);
+      expect((await spoken()).sort()).toEqual(first);
+      expect(problems).toEqual([]);
+    });
+  }
+
+  test("a second press before it has settled starts it again, and it still ends", async () => {
+    const { page } = await open({ part: "Example", state: MANY });
+    await settled(page);
+    const sort = page.getByRole("columnheader", { name: "Item" }).getByRole("button");
+    for (let press = 0; press < 5; press += 1) await sort.click();
+    await settled(page);
+    expect(await isLeftOut(page.locator(".pg-table-row").last())).toBe(false);
+  });
+
+  test("has every row back within a second when the browser is never idle", async () => {
+    const { page } = await open({ part: "Example", state: MANY });
+    await settled(page);
+    await page.evaluate(() => {
+      window.requestIdleCallback = () => 0;
+    });
+    const took = await page.evaluate(async () => {
+      const button = document.querySelector<HTMLElement>("th button[aria-labelledby]");
+      const from = performance.now();
+      button?.click();
+      await new Promise((next) => setTimeout(next, 0));
+      const root = document.documentElement;
+      if (!root.hasAttribute("data-pg-settling")) return -1;
+      while (root.hasAttribute("data-pg-settling"))
+        await new Promise((next) => setTimeout(next, 10));
+      return performance.now() - from;
+    });
+    expect(took).toBeGreaterThan(500);
+    expect(took).toBeLessThan(1500);
+    expect(await isLeftOut(page.locator(".pg-table-row").last())).toBe(false);
+  });
+
+  test("has every row back at once when the tab is hidden, and never starts in one", async () => {
+    const { page } = await open({ part: "Example", state: MANY });
+    await settled(page);
+    const states = await page.evaluate(async () => {
+      window.requestIdleCallback = () => 0;
+      const landed = () => new Promise((next) => setTimeout(next, 0));
+      const button = document.querySelector<HTMLElement>("th button[aria-labelledby]");
+      const isSettling = () => document.documentElement.hasAttribute("data-pg-settling");
+      button?.click();
+      await landed();
+      const seen = [isSettling()];
+      Object.defineProperty(document, "hidden", { configurable: true, value: true });
+      document.dispatchEvent(new Event("visibilitychange"));
+      seen.push(isSettling());
+      button?.click();
+      await landed();
+      seen.push(isSettling());
+      return seen;
+    });
+    expect(states).toEqual([true, false, false]);
+    expect(await isLeftOut(page.locator(".pg-table-row").last())).toBe(false);
+  });
+
+  test("goes to paper whole, even before it has settled", async () => {
+    const { page } = await open({ part: "Example", state: MANY });
+    await settled(page);
+    await holdIdle(page);
+    await page.getByRole("columnheader", { name: "Item" }).getByRole("button").click();
+    await page.waitForTimeout(100);
+    expect(await isLeftOut(page.locator(".pg-table-row").last())).toBe(true);
+    await page.emulateMedia({ media: "print" });
+    expect(await isLeftOut(page.locator(".pg-table-row").last())).toBe(false);
+  });
 });

@@ -520,6 +520,10 @@ Shades are worked out on the root, so setting `--pg-page` on an element lower do
   or first control, unless the app put it elsewhere.
 - **Many rows:** a row is drawn again only when what it holds, its state or `columns` has changed. So
   keep `columns` the same between renders, and never change a row in place.
+- **More than 150 rows of one line each:** after a sort, a search or a first draw, the rows in view
+  come first and the rest while the browser is idle, in a few slices. `data-pg-settling` is on
+  `<html>` until then. It is over within a second, and at once in a tab that is hidden, because the
+  browser's find and screen readers miss rows that wait.
 - **Classes:** `pg-table`, `pg-table-box`, `-head`, `-sort`, `-group`, `-row`, `-cell`, `-link`, `-below`,
   `-sort-menu`, `-state`. `data-kind`, `data-priority`, `data-line`, `data-side`.
 - **Settled:** no virtual rows, because the browser's find must reach every one. No copy of a row for

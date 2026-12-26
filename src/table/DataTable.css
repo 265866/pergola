@@ -12,6 +12,9 @@
     --pg-table-span-3: 1;
     --pg-table-span-2: 1;
     --pg-table-span-1: 1;
+    --pg-table-lines: 1;
+    /* How tall a row that waits is taken to be, inside its padding. Its least height holds too. */
+    --pg-table-guess: 0px;
     --pg-table-cards: 560px;
     --pg-table-row: var(--pg-row);
     --pg-table-edge: 12px;
@@ -236,6 +239,22 @@
   .pg-table-body > .pg-table-row:first-child {
     border-top-color: transparent;
     margin-top: -1px;
+  }
+
+  /*
+   * While the page settles after a change to every row, those out of view wait. settleRows.ts says when.
+   * The boxes are closed all the time, or words would move by a fraction of a pixel as it ends.
+   */
+  .pg-table-box[data-long] .pg-table-row {
+    contain: layout style paint;
+    contain-intrinsic-block-size: auto var(--pg-table-guess);
+    overflow-clip-margin: 4px;
+  }
+
+  @media not print {
+    :root[data-pg-settling] .pg-table-box[data-long] .pg-table-row[data-mode="cells"] {
+      content-visibility: auto;
+    }
   }
 
   .pg-table-cell {
@@ -623,6 +642,8 @@
       grid-template-columns: minmax(0, 1fr) fit-content(60%);
       align-items: baseline;
       padding-block: 10px;
+
+      --pg-table-guess: calc(var(--pg-table-lines) * (1lh + var(--pg-space-1)) - var(--pg-space-1));
     }
 
     .pg-table-row > .pg-table-cell[data-line] {

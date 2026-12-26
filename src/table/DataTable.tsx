@@ -20,6 +20,7 @@ import { Button } from "../controls/Button";
 import { Select } from "../controls/Select";
 import { IconArrowDown, IconArrowUp, IconChevronRight, IconChevronsUpDown } from "../lib/icons";
 import { keep } from "../lib/keep";
+import { settleRows } from "../lib/settleRows";
 import { useLabels } from "../provider/context";
 import { Link } from "../provider/link";
 import { useText } from "../provider/text";
@@ -497,6 +498,13 @@ interface Drawn<Row> {
   body: ReactElement | null;
 }
 
+/** How many places hold something else than before. */
+function countMoved(before: readonly ReactNode[], after: readonly ReactNode[]): number {
+  let moved = Math.max(0, before.length - after.length);
+  for (const [index, one] of after.entries()) if (one !== before[index]) moved += 1;
+  return moved;
+}
+
 const nothingDrawn = <Row,>(): Drawn<Row> => ({
   columns: null,
   sideways: false,
@@ -662,6 +670,8 @@ function Sideways({ label, children }: { label: string; children: ReactNode }): 
 }
 
 const NO_STATE: TableRowState = {};
+/** With fewer rows, letting some wait costs more than it saves. */
+const LONG = 150;
 
 /**
  * The one table. Every row is in the page once, so the browser's find reaches it and half-typed text
@@ -696,7 +706,13 @@ export function DataTable<Row>({
   const head = useRef<HTMLTableRowElement>(null);
   const sideways = cardsBelow === false;
   const places = useMemo(() => placeOnCard(columns), [columns]);
-  const tracks = useMemo(() => columnTracks(columns, sideways), [columns, sideways]);
+  const tracks = useMemo(
+    () => ({
+      ...columnTracks(columns, sideways),
+      "--pg-table-lines": Math.max(1, ...places.map(({ line }) => Number(line) || 0)),
+    }),
+    [columns, sideways, places],
+  );
   const focus = useRowFocus();
   const name = text(label);
 
@@ -731,6 +747,10 @@ export function DataTable<Row>({
     });
 
   const total = (groups ?? [{ rows: rows ?? [] }]).reduce((sum, part) => sum + part.rows.length, 0);
+  // Rows out of view may wait: there are many, and each is made for one line, so its height is known
+  // before it is drawn.
+  const isLong =
+    total > LONG && !sideways && columns.every(({ kind, wrap }) => !wrap && kind !== "code");
   const failed = error !== null && error !== undefined;
   const waiting = total === 0 && loading && !failed;
   const showsGroups = total > 0 || (!failed && !waiting && !filtered && (groups?.length ?? 0) > 0);
@@ -759,7 +779,7 @@ export function DataTable<Row>({
   }
   const { list: old } = drawn;
   drawn.list = list;
-  if (!drawn.body || old.length !== list.length || list.some((one, index) => one !== old[index])) {
+  if (!drawn.body || countMoved(old, list) > 0) {
     drawn.body = (
       <tbody {...ROLE.rowgroup} {...focus} className="pg-table-body">
         {list}
@@ -789,6 +809,14 @@ export function DataTable<Row>({
   } else if (stale && total > 0) {
     note = <p className="pg-table-stale">{labels.stale}</p>;
   }
+
+  // After a sort, a search or a first draw. An effect of the same commit is before any layout. It
+  // compares with what was on screen, because React may draw twice for one change.
+  const shown = useRef<readonly ReactNode[]>([]);
+  useLayoutEffect(() => {
+    if (isLong && countMoved(shown.current, list) > LONG) settleRows();
+    shown.current = list;
+  });
 
   const sorts = Boolean(onSortChange || sortHref);
   const canSort = sorts && columns.some((column) => column.sort);
@@ -825,6 +853,7 @@ export function DataTable<Row>({
     <div
       className="pg-table-box"
       data-density={density}
+      data-long={isLong || undefined}
       data-cards={sideways ? "never" : cardsBelow}
       data-stale={(total > 0 && (stale || failed)) || undefined}
       aria-busy={loading || undefined}

@@ -10,7 +10,7 @@ import {
   type TableSort,
   useAppShell,
 } from "../../index";
-import { ago, ITEMS } from "../data";
+import { ago, ITEMS, type WatchedItem } from "../data";
 import { COLUMNS } from "../example/columns";
 import { NEEDS } from "../example/needs";
 import { ExampleShell, LONG_NAV } from "../example/shell";
@@ -70,6 +70,36 @@ function OpenMenu() {
   return null;
 }
 
+/** Every row is one line, which is what lets a long table leave out the rows out of view. */
+const MANY: readonly WatchedItem[] = Array.from({ length: 160 }, (_, index) => {
+  const [item] = ITEMS.slice(index % ITEMS.length);
+  if (!item) throw new Error("There are no items");
+  return {
+    ...item,
+    name: `${item.name}-${String(index + 1).padStart(3, "0")}`,
+    bytes: item.bytes + index * 1000,
+  };
+});
+
+function Many() {
+  const [sort, setSort] = useState<TableSort | null>(null);
+  return (
+    <main className="g-frame">
+      <Section title="Watched items" count={MANY.length}>
+        <DataTable
+          label="Watched items"
+          columns={COLUMNS}
+          rowKey={({ name }) => name}
+          rows={MANY}
+          rowState={({ name }) => ({ href: `#${name}` })}
+          sort={sort}
+          onSortChange={setSort}
+        />
+      </Section>
+    </main>
+  );
+}
+
 /** A whole app page. It is not a part, so it also shows how the parts fit together. */
 export default {
   part: "Example",
@@ -93,5 +123,6 @@ export default {
         </ExampleShell>
       ),
     },
+    { name: "A table of 160 rows", solo: true, Demo: Many },
   ],
 } satisfies GalleryPage;
