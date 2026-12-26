@@ -481,7 +481,11 @@ const STATE = {
 } satisfies Record<keyof TableRowState, true>;
 const STATES = Object.keys(STATE) as (keyof TableRowState)[];
 
-const alike = (a: TableRowState, b: TableRowState) => STATES.every((name) => a[name] === b[name]);
+function alike(a: TableRowState, b: TableRowState): boolean {
+  // A loop, because this runs for every row of every refresh and a callback would run for each field.
+  for (const name of STATES) if (a[name] !== b[name]) return false;
+  return true;
+}
 
 /** What the table drew last. React skips an element that it is given again. */
 interface Drawn<Row> {

@@ -1,4 +1,4 @@
-import type { ReactElement, ReactNode } from "react";
+import { memo, type ReactElement, type ReactNode } from "react";
 import type { Tone } from "../lib/types";
 import { useText } from "../provider/text";
 import { StatusDot } from "./StatusDot";
@@ -27,7 +27,7 @@ export interface StatusLabelProps {
 }
 
 /** What state something is in, in words. */
-export function StatusLabel({
+export const StatusLabel = memo(function StatusLabel({
   tone,
   children,
   look = "auto",
@@ -62,4 +62,4 @@ export function StatusLabel({
       <span className="pg-status-text">{text(children)}</span>
     </span>
   );
-}
+});

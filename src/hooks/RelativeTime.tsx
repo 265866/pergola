@@ -1,4 +1,4 @@
-import { type ReactElement, useContext } from "react";
+import { memo, type ReactElement, useContext } from "react";
 import { cx } from "../lib/cx";
 import type { Moment } from "../lib/types";
 import { useClock } from "../provider/clock";
@@ -36,7 +36,7 @@ export interface RelativeTimeProps {
 }
 
 /** A `<time>` that keeps up with the shared clock and holds the full date in its tooltip. */
-export function RelativeTime({
+export const RelativeTime = memo(function RelativeTime({
   at,
   style = "long",
   fallback,
@@ -91,4 +91,4 @@ export function RelativeTime({
       {shown}
     </time>
   );
-}
+});
