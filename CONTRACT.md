@@ -734,6 +734,13 @@ Shades are worked out on the root, so setting `--pg-page` on an element lower do
   unless a shortcut says otherwise. Single letters ignore keys held with Control, Command or Alt. The
   second key of a pair must come within 1 second. A handled key is stopped, and a held one acts once
   unless it is an arrow, `j` or `k`.
+- "Stopped" means `preventDefault()`. A key that something else already stopped is left alone.
+- The Escape that closes a dialog never reaches a page's own Escape shortcut.
+- Enter and Space stay with a focused link or button, and arrows with a radio or a slider.
+- A capital letter needs Shift. Symbols match by what is typed, so "?" and "[" work on every keyboard.
+  Letters match by the key's place where the keyboard writes another script.
+- When two parts claim a key, the one drawn later gets it. A page inside a shell counts as later. The
+  list leaves out a shortcut whose every key is taken.
 
 ### format helpers
 
