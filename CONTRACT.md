@@ -192,7 +192,8 @@ Shades are worked out on the root, so setting `--pg-page` on an element lower do
 - **Page:** strip, then one main heading, tabs, rail and content. With a `headline`, the headline is the
   h1. Without one, `PageHeader` is. It sets the window's title.
 - **Strip:** crumbs or the page's name, then `stripEnd`, the updated time and Refresh. Refresh stays
-  focused while busy, and a rejected promise is announced. It sticks under the banner.
+  focused while busy, and a rejected promise is announced. Newer data ends that failure, whoever read it.
+  Until something has loaded, it says "Loading" while a read runs. It sticks under the banner.
 - **PageHeader states:** title only; count; status; one line of facts; one to many actions; actions that
   are busy or blocked; `end` content; a title that wraps anywhere.
 - **Actions:** on a desktop up to three are buttons and the rest are in a menu. Buttons keep the order
@@ -219,7 +220,7 @@ Shades are worked out on the root, so setting `--pg-page` on an element lower do
 - `scroll="self"` keeps it in view with its own scrolling, and goes back to the top for a new `subject`.
 - **Classes:** `pg-rail`, `pg-rail-inside`.
 - **Settled:** a rail is one block. An app whose second block belongs further down in narrow windows
-  puts that block in the page's content instead.
+  asks `useMediaQuery(RAIL_QUERY)`, and puts that block in the rail or in the page's content.
 
 ### SkipLink/RouteFocus (built)
 
@@ -280,7 +281,8 @@ Shades are worked out on the root, so setting `--pg-page` on an element lower do
 - **States:** form, busy, error, notice, waiting, a button alone such as "Try again", and a message with
   no form at all.
 - `onSubmit` runs in a real `<form>` and awaits. What it throws shows as an alert, and focus goes to the
-  first field with its text selected. A `<main>` with the title as h1. It sets the window's title.
+  first field with its text selected. A `<main>` with the title as h1. It sets the window's title,
+  which `documentTitle` replaces.
 - **Phone:** the card fills the width without a frame, and starts at the top, clear of the keyboard.
 - **Classes:** `pg-sign-in`, `pg-sign-in-card`, `-brand`, `-mark`, `-name`, `-title`, `-body`, `-form`,
   `-waiting`, `-footer`. These, with `pg-button`, `pg-field*`, `pg-text-field*` and `pg-callout`, are what
@@ -344,6 +346,7 @@ Shades are worked out on the root, so setting `--pg-page` on an element lower do
   secondary one. The app sorts. The list never does.
 - A run's result stays for ten minutes after it came, also when its item has gone, and then takes the
   focus the button had, unless the reader has moved on. Each result is announced politely, once. A failure shows under its item, with the button ready again.
+- Without a `severity` an item has no tag, and its tone is neutral.
 - **Phone:** title, tag, age and the short label. The detail is behind the first row's toggle for all but
   the first item.
 - A first load draws two items as tall as real ones. An empty list that refreshes keeps its calm line, and
@@ -475,7 +478,7 @@ Shades are worked out on the root, so setting `--pg-page` on an element lower do
 - **States:** row, text; open, closed; with actions.
 - A button with `aria-expanded` and `aria-controls`. Actions are beside it, never inside. Closed content
   is not in the page unless `keepMounted`, which hides it with `hidden`.
-- `LineClamp` shows its button only when text is hidden, and measures again on resize.
+- `LineClamp` shows its button only when text is hidden, or while it is open, and measures again on resize.
 - **Classes:** `pg-collapsible`, `-head`, `-toggle`, `-body`, `pg-clamp`.
 - **Settled:** remembering what is open belongs to the app, through `open` and `onOpenChange`.
 
@@ -504,7 +507,8 @@ Shades are worked out on the root, so setting `--pg-page` on an element lower do
 - **Sort:** the whole header cell is a button, or a link with `sortHref`. The first click uses the
   column's direction, the next turns it around. `aria-sort` is on the header. Blanks are last both ways,
   and equal rows keep their order. The app holds the sort. Groups stay in order, and rows sort inside
-  them. Text is compared without case, accents or the browser's locale, so a server agrees.
+  them. Text is compared without case, accents or the browser's locale, so a server agrees. Digits in it
+  count as a number, so "disk-9" comes before "disk-10". Give numbers with a fraction as numbers.
 - **Row links:** the first cell holds the anchor and covers the row. Links and buttons in other cells sit
   above it. Do not wrap a row in a click handler. In a linked row, tooltips show only on its controls,
   because the link is over the rest.
@@ -536,7 +540,7 @@ Shades are worked out on the root, so setting `--pg-page` on an element lower do
 
 - **States:** search, filters, an active count with Clear, a result count, a main action.
 - A `<search>` with a name. The result is a polite status, read out once it has stayed the same for a
-  moment. After Clear, focus goes to the bar, because a field would open a phone's keyboard.
+  moment. While there is nothing to say, give `result=""`: it takes no room, and the next words are read out. After Clear, focus goes to the bar, because a field would open a phone's keyboard.
 - **Phone:** under 600px of its own width, the action first, then the search on its own line, then filters
   in two columns. A segmented control takes the whole line.
 - **Classes:** `pg-filters`, `-search`, `-controls`, `-result`, `-clear`, `-action`.
@@ -818,7 +822,10 @@ Shades are worked out on the root, so setting `--pg-page` on an element lower do
   instance of a class, or an object with a getter. So the app never changes `data` in place.
 - `loading` is also true while trying again after a first read that failed. `error` stays until it works.
 - After a failure the wait is at least a second, whatever `every` says.
-- `reload()` and `invalidate()` always read at once, also in a hidden tab or under an open dialog.
+- `reload()` and `invalidate()` always read at once, also in a hidden tab or under an open dialog. Both give
+  a promise that ends with that read. So does the `invalidate()` of the cache.
+- `set(data)` takes what a write answered with, in place of `invalidate()`. It counts as read at that moment, so
+  nothing that began before shows any more, here or in another tab. The next read is one `every` later.
 - **Cache:** parts with the same key share one read, at the shortest `every` among them. A part that
   appears reads again only when the data is older than its `every`, or than 10 seconds without one, or
   when it was invalidated or had failed. Every key on screen is kept, and besides those the hundred that

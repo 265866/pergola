@@ -23,7 +23,7 @@ The first release.
 - `useShortcuts()` and `useShortcutList()`.
 - `useClipboard()` and `copyText()`, which also work on plain HTTP and inside dialogs.
 - `useUnsavedGuard()`, `confirmLeave()`, `allowLeave()` and `hasUnsaved()`.
-- `usePoll()` and `createPollCache()`. The answer whose read began last wins, wherever it comes from, and
+- `usePoll()` and `createPollCache()`, with `reload()`, `invalidate()` and `set()`. The answer whose read began last wins, wherever it comes from, and
   nothing from before a write or a sign-out shows after it. A paused part keeps its own screen.
 - Parts: Card, Headline, NeedsYouList with `useNeedsYouRuns`, StatusLabel, StatusDot, SeverityTag, Badge,
   Callout, EmptyState, ErrorState, ErrorBoundary, StatTiles, KeyValue, MetaRow, Timeline, ListRow, CodeText,
@@ -54,5 +54,6 @@ The first release.
 - `drawPage()` in `pergola/page` draws a page ahead, so the frame comes with the first answer of the server.
   It works under `style-src 'self'`, and `strictMarkup()` does the same for markup that an app's own server
   draws.
-- `fonts.css`: small copies of Inter and JetBrains Mono, 30 KB for English instead of 85. Until they come,
+- `fonts.css`: small copies of Inter and JetBrains Mono, 30 KB for English instead of 85. Their names change
+  with what is in them. Until they come,
   the system's font is drawn with their measures, so no text moves.
