@@ -1,6 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { act, render } from "@testing-library/react";
 import { Activity } from "react";
+import { flushSync } from "react-dom";
+import { createRoot } from "react-dom/client";
 import { createPollCache, type PollCache, type PollOptions, usePoll } from "../../../index";
 import { shareTabs } from "../../../poll";
 import { elapsed } from "../../../src/hooks/pollEntry";
@@ -166,6 +168,27 @@ test("a write leaves what is on the screen until the new answer comes", async ()
   expect(late.result.current).toMatchObject({ ...nothing, loading: true });
   await last().answer("after");
   for (const { result } of [live, late]) expect(result.current.data).toBe("after");
+});
+
+test("a part that takes over during a sign-out is reached by the next one", async () => {
+  const { read, last } = server();
+  const cache = createPollCache();
+  const box = document.createElement("div");
+  const roots = [createRoot(box), createRoot(document.createElement("div"))] as const;
+  const page = <Shown options={{ key: "a", read, cache, ...once }} />;
+  await act(async () => roots[1].render(page));
+  await last().answer("first");
+  // All in one go, so what the first part leaves for later comes after the second one has begun.
+  await act(async () => {
+    flushSync(() => roots[1].unmount());
+    cache.clear();
+    flushSync(() => roots[0].render(page));
+  });
+  await last().answer("second");
+  expect(box.textContent).toBe("second");
+  await act(async () => cache.clear());
+  expect(box.textContent).toBe("");
+  await act(async () => roots[0].unmount());
 });
 
 describe("moments that read the same", () => {

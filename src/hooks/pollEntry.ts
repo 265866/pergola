@@ -86,16 +86,6 @@ export const EMPTY: PollState = {
 /** Runs on while the clock on the wall is set, so an interval keeps its length. */
 export const elapsed = () => globalThis.performance?.now() ?? 0;
 
-/** The moments of one cache. Each is later than the one before, also when the clock has not moved. */
-class Moments {
-  private last = NEVER;
-
-  next(): number {
-    this.last = Math.max(elapsed(), this.last + STEP);
-    return this.last;
-  }
-}
-
 /**
  * How far a moment may be off that comes from the app, whose clock counts whole milliseconds, and from
  * another tab, which rounds it. That much is taken from it, so that nothing passes for newer than it is.
@@ -151,21 +141,18 @@ export class PollEntry {
   /** The last write to this key. */
   wroteAt: number;
 
-  private readonly home: Cache | null;
+  readonly home: Cache;
   private readonly key: string;
-  private readonly moments: Moments;
 
-  /** Without a `home`, the data is for one part only. */
-  constructor(home: Cache | null = null, key = "", wroteAt = NEVER) {
+  constructor(home: Cache, key: string, wroteAt: number) {
     this.home = home;
     this.key = key;
     this.wroteAt = wroteAt;
-    this.moments = home?.moments ?? new Moments();
   }
 
   /** Nothing that began before it comes onto a screen any more. */
   get cut(): number {
-    return Math.max(this.wroteAt, this.home?.wroteAt ?? NEVER);
+    return Math.max(this.wroteAt, this.home.wroteAt);
   }
 
   /**
@@ -173,7 +160,7 @@ export class PollEntry {
    * that a part gives the `cut` of when it came there. A sign-out leaves nothing.
    */
   shows(startedAt: number, cut = this.cut): boolean {
-    return startedAt > Math.max(cut, this.home?.clearedAt ?? NEVER);
+    return startedAt > Math.max(cut, this.home.clearedAt);
   }
 
   /** Whether to keep it here in place of what is here, which may be from as late as `knownAt`. */
@@ -219,7 +206,7 @@ export class PollEntry {
         this.review();
         if (this.readers.size > 0) return;
         this.seeded = false;
-        this.home?.use(this.key, this);
+        this.home.left(this.key, this);
       });
     };
   }
@@ -273,7 +260,7 @@ export class PollEntry {
 
   /** After a write. What began before it does not count any more, and who waits for it gets what is read now. */
   invalidate(): void {
-    this.wroteAt = this.moments.next();
+    this.wroteAt = this.home.moment();
     this.restart();
   }
 
@@ -340,7 +327,7 @@ export class PollEntry {
     clearTimeout(this.timer);
     if (this.run) return;
     const due = Math.min(...[...this.readers].map((reader) => this.due(reader)));
-    const left = (this.home?.peers?.hold(this.key, due, this.cut) ?? due) - elapsed();
+    const left = (this.home.peers?.hold(this.key, due, this.cut) ?? due) - elapsed();
     if (left <= 0) this.start([]);
     else if (left < Number.POSITIVE_INFINITY) {
       this.timer = setTimeout(this.schedule, Math.min(Math.ceil(left), LONGEST));
@@ -358,12 +345,12 @@ export class PollEntry {
     const run: Run = {
       controller: new AbortController(),
       ahead,
-      startedAt: this.moments.next(),
+      startedAt: this.home.moment(),
       waiters,
       timer: undefined,
     };
     this.run = run;
-    this.home?.peers?.began(this.key, run.startedAt, timeout);
+    this.home.peers?.began(this.key, run.startedAt, timeout);
     this.stale = false;
     if (timeout <= LONGEST) {
       run.timer = setTimeout(() => {
@@ -415,7 +402,7 @@ export class PollEntry {
       }
       this.next();
     }
-    if (this.idle) this.home?.trim();
+    if (this.idle) this.home.trim();
   }
 
   /** Keeps what `takes` let in. It may have begun later by `blur`, so a read that began by then is older. */
@@ -484,7 +471,7 @@ export class PollEntry {
   private close(run: Run, answer?: { data: unknown }): void {
     clearTimeout(run.timer);
     this.run = null;
-    this.home?.peers?.ended(this.key, run.startedAt, answer);
+    this.home.peers?.ended(this.key, run.startedAt, answer);
   }
 
   private readonly onVisibility = (): void => {
@@ -517,7 +504,7 @@ function settle(waiters: readonly Waiter[]): void {
 }
 
 export class Cache implements PollCache {
-  readonly moments = new Moments();
+  private last = NEVER;
   /** The last sign-out. */
   clearedAt = NEVER;
   /** The last write to every key. */
@@ -539,14 +526,25 @@ export class Cache implements PollCache {
     };
   };
 
+  /** Each is later than the one before, also when the clock has not moved. */
+  moment(): number {
+    this.last = Math.max(elapsed(), this.last + STEP);
+    return this.last;
+  }
+
   entry(key: string): PollEntry {
     const entry = this.entries.get(key) ?? new PollEntry(this, key, this.forgotAt);
     this.use(key, entry);
     return entry;
   }
 
+  /** Counts as a use, unless a sign-out has let another take the place. */
+  left(key: string, entry: PollEntry): void {
+    if (this.entries.get(key) === entry) this.use(key, entry);
+  }
+
   /** Oldest use first, so the ones to forget are at the front. */
-  use(key: string, entry: PollEntry): void {
+  private use(key: string, entry: PollEntry): void {
     this.entries.delete(key);
     this.entries.set(key, entry);
     this.trim();
@@ -567,7 +565,7 @@ export class Cache implements PollCache {
   }
 
   invalidate(key: string | null): void {
-    if (key === null) this.wroteAt = this.moments.next();
+    if (key === null) this.wroteAt = this.moment();
     // A key that nobody has used gets an entry too, which refuses what began before the write.
     const entries = key === null ? [...this.entries.values()] : [this.entry(key)];
     for (const entry of entries) entry.invalidate();
@@ -588,7 +586,7 @@ export class Cache implements PollCache {
   }
 
   clear(): void {
-    this.clearedAt = this.wroteAt = this.moments.next();
+    this.clearedAt = this.wroteAt = this.moment();
     for (const [key, entry] of [...this.entries]) {
       entry.reset();
       if (entry.idle) this.entries.delete(key);

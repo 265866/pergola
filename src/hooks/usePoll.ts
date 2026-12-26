@@ -17,7 +17,7 @@ import {
   fromApp,
   type Given,
   NEVER,
-  PollEntry,
+  type PollEntry,
   type PollState,
   type Reader,
   readForKey,
@@ -39,7 +39,7 @@ export interface PollContext<T = unknown> {
 export interface PollCache {
   /**
    * Marks results that started before now as out of date, after a write, and reads them again where
-   * they are on screen. Null means every key.
+   * they are on screen. They stay there until then, and appear nowhere else. Null means every key.
    */
   invalidate(key: string | null): void;
   /** Reads ahead, such as when the pointer is over a link. */
@@ -126,9 +126,6 @@ interface Place extends Wish {
   offered: { key: string; at: number } | null;
 }
 
-/** What a paused part without a cache follows. */
-const NOTHING = { get: () => 0, subscribe: () => () => {} };
-
 /**
  * What a part shows: the data of its key, or what it holds until that comes. What it holds was let in
  * before, so only a sign-out takes it away.
@@ -152,8 +149,9 @@ function placeAt(wish: Wish, before: Place | null, now: number): Place {
   // Only what it showed itself in this turn is on its screen.
   const last = before && before.cache === cache && before.turn === wish.turn ? before : null;
   const isSame = last?.key === key;
-  let entry = isSame ? last.entry : new PollEntry();
-  if (cache instanceof Cache) entry = cache.entry(key);
+  // A part without a cache has one of its own for each key.
+  const own = isSame ? last.entry.home : new Cache();
+  const entry = (cache instanceof Cache ? cache : own).entry(key);
   let [held, heldKey] = [EMPTY, key];
   if (last) {
     const { shown, from, tried } = view(last);
@@ -214,8 +212,8 @@ export function usePoll<T>(options: PollOptions<T>): Poll<T> {
   const { entry } = place;
 
   entry.stamp(clock.get());
-  let store: { get: () => unknown; subscribe: PollEntry["subscribe"] } = entry;
-  if (!isLive) store = cache instanceof Cache ? cache : NOTHING;
+  const { home } = entry;
+  const store: { get: () => unknown; subscribe: PollEntry["subscribe"] } = isLive ? entry : home;
   useSyncExternalStore(store.subscribe, store.get, store.get);
 
   const [reader] = useState<Reader>(() => ({
@@ -255,19 +253,19 @@ export function usePoll<T>(options: PollOptions<T>): Poll<T> {
     };
   }, []);
   useEffect(() => {
-    if (!(cache instanceof Cache) || cache.entry(key) === entry) return entry.join(reader);
+    if (home.entry(key) === entry) return entry.join(reader);
     // It was forgotten since it was drawn.
     beginAnew();
     return undefined;
-  }, [entry, reader, cache, key]);
+  }, [entry, reader, home, key]);
 
   const actions = useMemo(
     () => ({
       reload: () => entry.reload(reader),
       // By the key, because the cache may have forgotten this entry.
-      invalidate: () => (cache instanceof Cache ? cache.invalidate(key) : entry.invalidate()),
+      invalidate: () => home.invalidate(key),
     }),
-    [entry, reader, cache, key],
+    [entry, reader, home, key],
   );
 
   const { shown, from, tried } = view(place);
