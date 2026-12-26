@@ -71,6 +71,8 @@ tests its own logic with a passed-in value and lists the wait in its report.
    effects, event handlers and store snapshots. No part uses `Intl` except through group E.
 5. **No layout by hook.** Both forms are in the markup and CSS picks one, or one element is rearranged.
    A page drawn on a server must be right on the first paint.
+   What somebody types or chooses there before the script has come reaches the app as the page is taken
+   over, through the same callback as later. A field that was left by then commits. `useEarly` does it.
 6. **Links go through `Link`.** It uses the app's component inside the app and a plain anchor elsewhere.
 7. **Time comes from `useNow()` or a `now` prop.** Never `Date.now()`.
 8. **Text from the app goes through `useText()`**, `aria-label` and `title` included. Ids come from
@@ -690,7 +692,8 @@ Shades are worked out on the root, so setting `--pg-page` on an element lower do
 - **States:** empty, filled, invalid, locked, disabled, code, password with Show.
 - One native `<input>`. All its attributes pass through, and the ref is the input. It never trims,
   recases or corrects. It keeps nothing. A password is only in the field, and never in the page's HTML, where a style
-  sheet or an extension could read it.
+  sheet or an extension could read it. That holds from the moment the `type` is "password", and stays so when
+  a Show button of the app turns it into text. The text, the focus and the caret stay through each change.
 - `disabled` and `lockedReason` make it read-only with `aria-disabled`. It keeps focus, its text can be
   copied, and a form still sends it. In a field, the field's id replaces `id`.
 - **Phone:** 16px text, 44px tall.

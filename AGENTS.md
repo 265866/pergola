@@ -15,7 +15,7 @@ for, not which app asked.
 - `bun run gallery` serves every part in every state.
 - `bun test tests/unit/<folder>` runs one group's tests. `bun run test:browser` drives Chromium.
   One file alone is `PERGOLA_BROWSER=1 bun test --timeout 30000 ./tests/browser/<file>`. With
-  `PERGOLA_ENGINE=firefox` or `webkit` as well, `tabs.browser.ts` runs in that engine.
+  `PERGOLA_ENGINE=firefox` or `webkit` as well, `tabs.browser.ts` and `early.browser.ts` run in that engine.
 - `bun run test:popups` drives dialogs, menus, selects, comboboxes and toasts. `--browser firefox` or
   `webkit` picks another engine, and `--only <case>` one case.
 - `bun run screenshots:update <Part>` saves new pictures for the parts named. **Look at them** before
@@ -96,6 +96,9 @@ Know these before you change the files named.
   waits in `useAfterAround` until the dialog has opened, because React runs what is inside first.
 - **`aria-modal`** (`src/controls/overDialog.ts`): it is set by hand and goes while something outside the
   dialog can be reached. Anything new that is drawn over a dialog calls `reachOverDialogs()`.
+- **Early input** (`src/lib/hydrating.ts`): a field can be used before the script has come, and React tells
+  nobody. A part with an `<input>` or a `<select>` calls `useEarly`. `tests/browser/early.browser.ts` has them
+  all on one page, and also runs with `PERGOLA_ENGINE`.
 - **Icons** (`src/lib/icons.tsx`): each call to `icon()` has `/* @__PURE__ */`, or Bun keeps icons that
   nothing draws.
 - **`pergola-css`** (`src/build/css.ts`): it finds class names by reading the source, so write each out whole. In an

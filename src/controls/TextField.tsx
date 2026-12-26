@@ -11,6 +11,7 @@ import {
   useState,
 } from "react";
 import { cx } from "../lib/cx";
+import { useEarly, useHydrating } from "../lib/hydrating";
 import type { ControlSize } from "../lib/types";
 import { useLabels } from "../provider/context";
 import { useText } from "../provider/text";
@@ -44,25 +45,37 @@ export interface TextFieldProps
 const AS_TYPED = { spellCheck: false, autoCapitalize: "none", autoCorrect: "off" } as const;
 
 /**
- * React writes the `value` it is given into the page's HTML too, where a style sheet, an extension or a saved page
- * can read it. So a password is set by hand, and React never gets it.
+ * Keeps the field at the app's text. React would do so by itself with a `value`, but writes that into the
+ * page's HTML too, where a style sheet, an extension or a saved page can read a password. Nor may a field
+ * begin or stop to have one, as it would when it turns into a password. So the text is set by hand in all.
  */
-function useSecret(isSecret: boolean, input: RefObject<HTMLInputElement | null>, value: string) {
-  const written = useRef("");
+function useValue(
+  input: RefObject<HTMLInputElement | null>,
+  value: string,
+  /** What the page's HTML holds. */
+  drawn: string,
+  onValueChange: (value: string) => void,
+) {
+  const latest = useRef(value);
   const write = () => {
     const { current: node } = input;
-    if (node && node.value !== written.current) node.value = written.current;
+    if (node && node.value !== latest.current) node.value = latest.current;
   };
-  useLayoutEffect(() => {
-    // Nothing to write at first, when a reader may have typed before the script came.
-    if (!isSecret || written.current === value) return;
-    written.current = value;
-    write();
+  const hydrating = useHydrating();
+  useEarly(() => {
+    const { current: node } = input;
+    if (!node) return;
+    const { value: typed } = node;
+    // The text of a server is only an attribute. Set once, it is the field's own, and stays when that goes.
+    node.value = typed;
+    if (typed !== drawn) onValueChange(typed);
   });
-  // Text that the app does not take goes again, as it does in any other field.
-  return () => {
-    if (isSecret) queueMicrotask(write);
-  };
+  useLayoutEffect(() => {
+    latest.current = value;
+    if (!hydrating) write();
+  });
+  // Text that the app does not take goes again.
+  return () => queueMicrotask(write);
 }
 
 /** One line of text. Every native attribute passes through, `autoComplete` included. */
@@ -96,9 +109,11 @@ export function TextField({
   const input = useRef<HTMLInputElement>(null);
   const setInput = useBothRefs(input, ref);
   const [shown, setShown] = useState(false);
-  // An app with a Show button of its own changes the type.
-  const [isSecret] = useState(type === "password");
-  const changed = useSecret(isSecret, input, value);
+  // An app with a Show button of its own changes the type. Its text is a password then too.
+  const [wasSecret, setSecret] = useState(type === "password");
+  const isSecret = wasSecret || type === "password";
+  if (isSecret && !wasSecret) setSecret(true);
+  const changed = useValue(input, value, isSecret ? "" : value, onValueChange);
   const locked = isGiven(lockedReason);
   const blocked = disabled || locked;
 
@@ -129,7 +144,7 @@ export function TextField({
           ref={setInput}
           className="pg-text-field-input"
           type={type === "password" && reveal && shown ? "text" : type}
-          {...(isSecret ? {} : { value })}
+          defaultValue={isSecret ? undefined : value}
           onChange={(event) => {
             onValueChange(event.currentTarget.value);
             changed();

@@ -1,4 +1,5 @@
 import { useCallback, useContext, useSyncExternalStore } from "react";
+import { useHydrating } from "../lib/hydrating";
 import { TICK } from "./clock";
 import { PergolaContext } from "./context";
 
@@ -34,11 +35,7 @@ export function useClock<Value extends string | number>(
  */
 export function useNow(every = TICK): number {
   const { clock } = useContext(PergolaContext);
-  const hydrating = useSyncExternalStore(
-    never,
-    () => false,
-    () => true,
-  );
+  const hydrating = useHydrating();
   const pace = Math.max(every, TICK);
   const step = (now: number) => Math.floor(now / pace);
   useClock(step, (now) => (step(now) + 1) * pace, pace);

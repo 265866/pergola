@@ -11,6 +11,7 @@ import {
 } from "react";
 import { TOUCH_QUERY, useMediaQuery } from "../hooks/useMediaQuery";
 import { cx } from "../lib/cx";
+import { useEarly } from "../lib/hydrating";
 import { IconCheck, IconChevronDown } from "../lib/icons";
 import type { ControlSize } from "../lib/types";
 import { useLabels } from "../provider/context";
@@ -134,6 +135,12 @@ export function Select<Value extends string = string>({
     if (!option || disabled || isGiven(option.disabledReason) || option.value === value) return;
     onChange(option.value);
   };
+
+  useEarly(() => {
+    const list = box.current?.querySelector("select");
+    const drawn = [...(list?.options ?? [])].find((option) => option.defaultSelected);
+    if (list && list.value !== drawn?.value) pick(list.value);
+  });
 
   const common = {
     id: field?.control.id,

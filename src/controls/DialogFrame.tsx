@@ -10,6 +10,7 @@ import {
   useState,
 } from "react";
 import { cx } from "../lib/cx";
+import { useHydrating } from "../lib/hydrating";
 import { IconX } from "../lib/icons";
 import { useLabels } from "../provider/context";
 import { useText } from "../provider/text";
@@ -17,7 +18,7 @@ import type { DialogProps } from "./Dialog";
 import { FieldContext, isGiven } from "./field";
 import { useReturnFocus } from "./focus";
 import { IconButton } from "./IconButton";
-import { AroundContext, holdTab, Portal, useAfterAround, useInBrowser, useModal } from "./popup";
+import { AroundContext, holdTab, Portal, useAfterAround, useModal } from "./popup";
 import { useBothRefs } from "./refs";
 
 export interface DialogFrameProps extends DialogProps {
@@ -122,7 +123,7 @@ function Frame({
   const titleId = useId();
   const descriptionId = useId();
   useGone(open, popup, onGone);
-  const isShown = useInBrowser() && open;
+  const isShown = !useHydrating() && open;
   const { isTop } = useModal(isShown, popup, initialFocus, () => {
     if (!busy && closeOnEscape) onClose("escape");
   });

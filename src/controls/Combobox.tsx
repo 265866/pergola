@@ -16,6 +16,7 @@ import {
 import { flushSync } from "react-dom";
 import { Spinner } from "../content/Spinner";
 import { cx } from "../lib/cx";
+import { useEarly } from "../lib/hydrating";
 import { IconCheck, IconChevronDown, IconPlus, IconSearch } from "../lib/icons";
 import type { ControlSize } from "../lib/types";
 import { useLabels } from "../provider/context";
@@ -175,6 +176,19 @@ function useChoices(props: ComboboxBase, filter = matches) {
   };
 }
 
+/** Text typed into a field before the page's script came, and whether somebody is still in it. */
+function useEarlyText(
+  control: RefObject<HTMLElement | null>,
+  drawn: string,
+  take: (text: string, isInside: boolean) => void,
+): void {
+  useEarly(() => {
+    const { current: field } = control;
+    if (!(field instanceof HTMLInputElement) || field.value === drawn) return;
+    take(field.value, field === document.activeElement);
+  });
+}
+
 function Pick(props: ComboboxPickProps): ReactElement {
   const { value, onChange, trigger = "button", display, missingLabel, searchFrom = 8 } = props;
   const { ref, options, placeholder, filter, disabled = false, onCreate } = props;
@@ -222,10 +236,13 @@ function Pick(props: ComboboxPickProps): ReactElement {
   };
   const byFinger = useRef(false);
   const { press, held } = usePress(open, setOpen);
-  const type = (event: ChangeEvent<HTMLInputElement>) => {
+  const search = (query: string) => {
     setOpen(true);
-    setTyped(event.currentTarget.value);
+    setTyped(query);
   };
+  const type = (event: ChangeEvent<HTMLInputElement>) => search(event.currentTarget.value);
+  const label = text(chosen?.label ?? "");
+  useEarlyText(control, label, (query, isInside) => isInside && search(query));
 
   const list = (
     <List
@@ -275,7 +292,7 @@ function Pick(props: ComboboxPickProps): ReactElement {
             placeholder={text(placeholder)}
             aria-expanded={open}
             aria-controls={open ? choices.listId : undefined}
-            value={typed ?? text(chosen?.label ?? "")}
+            value={typed ?? label}
             readOnly={disabled}
             onChange={type}
             onClick={() => setOpen(true)}
@@ -325,6 +342,13 @@ function Free(props: ComboboxFreeProps): ReactElement {
   const setControl = useBothRefs<HTMLElement>(control, ref);
   const choices = useChoices(props, filter);
   const { open, setOpen, typed, setTyped, groups } = choices;
+  const type = (next: string, isInside = true) => {
+    onChange(next);
+    if (!isInside) return;
+    setOpen(true);
+    setTyped(next);
+  };
+  useEarlyText(control, value, type);
   return (
     <span className="pg-combobox" data-trigger="input" aria-owns={choices.owns}>
       <span className="pg-combobox-box" data-size={props.size ?? "md"}>
@@ -343,11 +367,7 @@ function Free(props: ComboboxFreeProps): ReactElement {
           autoCorrect={undefined}
           autoCapitalize={props.mono ? "none" : undefined}
           readOnly={disabled}
-          onChange={(event) => {
-            setOpen(true);
-            onChange(event.currentTarget.value);
-            setTyped(event.currentTarget.value);
-          }}
+          onChange={(event) => type(event.currentTarget.value)}
           onClick={() => setOpen(true)}
           onKeyDown={(event) => keys(event, choices, true)}
           onBlur={() => setOpen(false)}

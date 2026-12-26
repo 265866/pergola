@@ -1,5 +1,6 @@
-import { type ReactElement, useId } from "react";
+import { type ReactElement, useId, useRef } from "react";
 import { IconButton } from "../controls/IconButton";
+import { useEarly } from "../lib/hydrating";
 import { type IconComponent, IconMonitor, IconMoon, IconSun } from "../lib/icons";
 import { useLabels } from "../provider/context";
 import type { ThemeChoice } from "../theme/script";
@@ -28,6 +29,12 @@ export function ThemeSwitch({ look = "button", choices = ALL }: ThemeSwitchProps
   const labels = useLabels();
   const { choice, setChoice } = useTheme();
   const name = useId();
+  const box = useRef<HTMLFieldSetElement>(null);
+  useEarly(() => {
+    const picked = box.current?.querySelector<HTMLInputElement>(":checked")?.value;
+    const next = choices.find((option) => option === picked);
+    if (next && next !== choice) setChoice(next);
+  });
   const words: Record<ThemeChoice, string> = {
     dark: labels.themeDark,
     light: labels.themeLight,
@@ -48,7 +55,7 @@ export function ThemeSwitch({ look = "button", choices = ALL }: ThemeSwitchProps
   }
   const iconOnly = look === "icons";
   return (
-    <fieldset className="pg-theme-switch" data-look={look}>
+    <fieldset ref={box} className="pg-theme-switch" data-look={look}>
       <legend className="pg-sr-only">{labels.theme}</legend>
       {choices.map((option) => {
         const Icon = ICONS[option];

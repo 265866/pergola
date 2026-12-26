@@ -1,4 +1,5 @@
-import { useContext, useMemo, useSyncExternalStore } from "react";
+import { useContext, useMemo } from "react";
+import { useHydrating } from "../lib/hydrating";
 import type { Moment } from "../lib/types";
 import { PergolaContext } from "../provider/context";
 import {
@@ -28,15 +29,9 @@ export interface Format {
   date: (time: Moment | null | undefined, style: DateStyle) => string;
 }
 
-const never = () => () => {};
-
 export function useFormat(): Format {
   const { clock, format: settings } = useContext(PergolaContext);
-  const hydrating = useSyncExternalStore(
-    never,
-    () => false,
-    () => true,
-  );
+  const hydrating = useHydrating();
   return useMemo(() => {
     const now = () => (hydrating ? clock.getServer() : clock.get());
     return {

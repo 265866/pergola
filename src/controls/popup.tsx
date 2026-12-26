@@ -11,24 +11,14 @@ import {
   useLayoutEffect,
   useRef,
   useState,
-  useSyncExternalStore,
 } from "react";
 import { createPortal } from "react-dom";
+import { useHydrating } from "../lib/hydrating";
 import { type OpenPopup, openPopup, openPopups, topPopup } from "../provider/layers";
 import { hold, placeOf, returnTo } from "./focus";
 import { markModal, reachOverDialogs } from "./overDialog";
 
 /** What dialogs, menus and lists share: where they are drawn, what closes them, and their keys. */
-
-const never = () => () => {};
-
-/** False on a server and while hydrating, where there is no page to draw a popup in. */
-export const useInBrowser = (): boolean =>
-  useSyncExternalStore(
-    never,
-    () => true,
-    () => false,
-  );
 
 /** Whether the dialog around has opened: its layer is known and it has taken focus. */
 export const AroundContext = createContext<RefObject<boolean> | null>(null);
@@ -55,7 +45,7 @@ export function Portal({
   children: ReactNode;
 }): ReactElement | null {
   const isAfter = useAfterAround();
-  return useInBrowser() && isAfter
+  return !useHydrating() && isAfter
     ? createPortal(<div className={className}>{children}</div>, document.body)
     : null;
 }

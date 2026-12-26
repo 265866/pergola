@@ -11,6 +11,7 @@ import { IconButton } from "../controls/IconButton";
 import { useBothRefs } from "../controls/refs";
 import { Keys } from "../controls/ShortcutSheet";
 import { useShortcuts } from "../hooks/useShortcuts";
+import { useEarly } from "../lib/hydrating";
 import { IconSearch, IconX } from "../lib/icons";
 import type { ControlSize } from "../lib/types";
 import { useLabels } from "../provider/context";
@@ -125,6 +126,10 @@ export function SearchField({
     if (settle > 0) setDraft({ ...draft, text: next });
     else send(next);
   };
+  useEarly(() => {
+    const typed = input.current?.value ?? shown;
+    if (typed !== shown) type(typed);
+  });
   const keyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     // While a character is being composed, Enter and Escape belong to that.
     // Safari ends composing before the key that ended it, and marks that key 229.

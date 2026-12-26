@@ -8,11 +8,13 @@ import {
   useState,
 } from "react";
 import { cx } from "../lib/cx";
+import { useHydrating } from "../lib/hydrating";
 import type { ControlSize } from "../lib/types";
 import { useLabels } from "../provider/context";
 import { useText } from "../provider/text";
 import { isGiven, useField } from "./field";
 import { readNumber, stepNumber } from "./number";
+import { useBothRefs } from "./refs";
 import { TextField } from "./TextField";
 
 export interface NumberFieldProps {
@@ -81,6 +83,9 @@ export function NumberField({
   const field = useField();
   const errorId = useId();
   const readingId = useId();
+  const hydrating = useHydrating();
+  const input = useRef<HTMLInputElement>(null);
+  const setInput = useBothRefs(input, ref);
   const read = (typed: string) => readNumber(typed, { min, max, integer });
 
   // What is being typed. It wins over `value` until it is committed, so a refresh cannot take it.
@@ -105,11 +110,12 @@ export function NumberField({
 
   // What was typed stays as it is until the app lets it be changed again.
   const blocked = disabled || isGiven(lockedReason);
-  const commit = (again: boolean) => {
+  const commit = (again: boolean, typed = draft) => {
     if (blocked) return;
     setSettled(true);
-    if (draft === null && !again) return;
-    if (onCommit && draft !== null && draft !== value) onValueChange(draft, number);
+    if (typed === null && !again) return;
+    const { number } = read(typed ?? value);
+    if (onCommit && typed !== null && typed !== value) onValueChange(typed, number);
     setDraft(null);
     if (number === null) return;
     const changed =
@@ -158,9 +164,13 @@ export function NumberField({
   return (
     <div className="pg-number-field">
       <TextField
-        ref={ref}
+        ref={setInput}
         value={shown}
-        onValueChange={write}
+        onValueChange={(typed) => {
+          write(typed);
+          // Typed before the page's script came, and left before that too.
+          if (hydrating && document.activeElement !== input.current) commit(false, typed);
+        }}
         role="spinbutton"
         aria-valuenow={number ?? undefined}
         aria-valuemin={min}
