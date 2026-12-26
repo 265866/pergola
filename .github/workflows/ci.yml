@@ -36,7 +36,7 @@ jobs:
           include-hidden-files: true
 
   older-bun:
-    # What an app runs with its own Bun: the commands, drawing pages, and the server's side of a poll. The other tests
+    # What an app runs with its own Bun: the commands, drawing pages, and the server's side of a poll. Many other tests
     # need a pretend clock, which 1.3 does not move forward after a test has set its date.
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -53,4 +53,4 @@ jobs:
         with:
           bun-version: 1.3.14
       - run: test "$(bun --version)" = 1.3.14
-      - run: bun test tests/unit/build tests/unit/theme tests/unit/poll tests/unit/contract.test.ts tests/unit/engine.test.ts
+      - run: bun test tests/unit/build tests/unit/theme tests/unit/poll/answer.test.ts tests/unit/poll/patch.test.ts tests/unit/contract.test.ts tests/unit/engine.test.ts
