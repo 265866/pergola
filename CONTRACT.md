@@ -547,7 +547,9 @@ Shades are worked out on the root, so setting `--pg-page` on an element lower do
 - **States:** empty with the key hint, with text and a clear button, busy.
 - `type="search"`, one clear button. Escape clears, a second Escape leaves. Enter sends a waiting value
   and calls `onEnter`. Ignores keys while a character is being composed. A value the app sets shows at
-  once and cancels a waiting one. An app that answers late never takes back what was typed since.
+  once and cancels a waiting one. An app that answers late never takes back what was typed since,
+  wherever the caret goes. An app that brings an older text back with a key, such as an arrow, keeps that key
+  for itself: `preventDefault()` in `onKeyDown`.
 - The shortcut works through `useShortcuts`, so it is listed and stays quiet in fields and under dialogs.
 - **Phone:** full width, 16px text, no hint.
 - **Classes:** `pg-search`, `-icon`, `-input`, `-hint`, `-clear`.
@@ -576,13 +578,14 @@ Shades are worked out on the root, so setting `--pg-page` on an element lower do
 ### IconButton (built)
 
 - Named by `label`, which is also the tooltip. `spin` turns its own icon while busy, for Refresh.
-- Drawn at 28 or 32px with a 44px area on touch. With `href` it is a link.
+- Drawn at 28 or 32px with a 44px area on touch. With `href` it is a link, and
+  a button in the same place while it is busy or disabled. So the ref may get either element.
 - **Classes:** `pg-icon-button`, `-icon`, `-badge`, with `pg-button`.
 
 ### LinkButton (built)
 
 - An anchor in the looks of `Button`. `external` adds an icon and says that a new tab opens. Blocked, it
-  becomes a button in the same place.
+  becomes a button in the same place, and that is what the ref gets.
 - **Classes:** those of `Button`.
 
 ### Menu (built)
@@ -592,9 +595,12 @@ Shades are worked out on the root, so setting `--pg-page` on an element lower do
   under the label. Focus returns to the trigger before an action runs, so an action can open a dialog.
   A link item is a real anchor.
 - One press of a mouse opens it, moves to an item and chooses it, if the pointer really moved. A slow click
-  only opens it. In a sheet, letting go never chooses. A press chooses only in the menu it opened.
-- When the item with focus goes, or is drawn anew, focus stays in its place. The same holds for a Select.
-- A dialog that opens closes a menu or a list, and gives focus back to its control.
+  only opens it. In a sheet, letting go never chooses. A press chooses only in the menu it opened, and only
+  the item that the pointer last moved onto. If a refresh has changed that item since, it chooses nothing.
+- When the item with focus is drawn anew, in another place too, focus stays on it. When it goes, focus moves
+  to what is in its place. The same holds for a Select.
+- A dialog that opens closes a menu or a list, and gives focus back to its control. That holds as well when
+  both open in the same moment.
 - **Phone:** a sheet from the bottom with 48px rows and a scrim. `data-sheet` marks it.
 - **Classes:** `pg-menu`, `-group`, `-heading`, `-separator`, `-note`, `-backdrop`, and `pg-menu-item`,
   `-icon`, `-words`, `-label`, `-reason`, `-end`.
@@ -608,7 +614,10 @@ Shades are worked out on the root, so setting `--pg-page` on an element lower do
 - It has `aria-modal`, except while a menu, a list or a toast is open over it. Those are drawn outside it,
   and a screen reader that honors `aria-modal` could not reach them. The page behind has `aria-hidden` all
   the time.
-- Focus starts on the dialog, or on `initialFocus`, never on a footer button. It goes back as soon as the
+- The dialog that opened last is on top, and of two in the same moment the later one in the page. It has the
+  focus, Escape is for it, and it hides the ones under it from screen readers.
+- Focus starts on the dialog, or on `initialFocus`, never on a footer button. It moves in once, when the
+  dialog opens, whatever is drawn again later. It goes back as soon as the
   dialog starts to close, unless the app has moved it: to what had it, to the same control rebuilt (by id,
   or by name when no other on the page has that name), to the layer below, or to the content. A disabled
   control counts as gone. It follows that control for five more seconds, in case a refresh removes or
@@ -678,11 +687,11 @@ Shades are worked out on the root, so setting `--pg-page` on an element lower do
 
 ### NumberField (built)
 
-- **States:** empty, valid, unreadable, not whole, out of range, too large to be exact, locked.
+- **States:** empty, valid, unreadable, not whole, out of range, more digits than can be kept, locked.
 - `type="text"` with `inputmode`. The text stays as typed. The number is null unless it is valid. Enter
   and leaving commit a valid change, Escape returns to `savedValue`. No arrows, no wheel, no separators.
 - Disabled or locked, it commits nothing and keeps what was typed. A number with more digits than a
-  JavaScript number holds is refused as too large.
+  JavaScript number holds is refused, however small it is.
 - Its own message waits until the field is left or Enter is pressed. The first Escape is for the number,
   and the next for the dialog around it. Enter commits again while `savedValue` differs, to retry.
 - A new value from outside does not replace what is being typed. It shows once that is done.
@@ -713,8 +722,8 @@ Shades are worked out on the root, so setting `--pg-page` on an element lower do
   says nothing of a region that arrives with its words.
 - Enter takes the first match, except with `mode="free"`, where it keeps the text as typed. A suggestion
   there puts its `value` in the field. A picker that was emptied shows its choice again when it is left.
-- When other options come for the same text, the lit one stays lit if it is still there, or else the first
-  is. A disabled one closes its list.
+- When other options come for the same text, the lit one stays lit if its value is still there, also in
+  another group, or else the first is. A disabled one closes its list.
 - A popup over clipped tables and dialogs. A `detail` line is never cut.
 - **Phone:** 44px options, the full width.
 - **Classes:** `pg-combobox`, `-trigger`, `-box`, `-input`, `-popup`, `-search`, `-list`, `-heading`,
@@ -797,7 +806,8 @@ Shades are worked out on the root, so setting `--pg-page` on an element lower do
   screen, whatever the others read meanwhile, until it reads again or the cache is cleared. Data that the app
   gives it still shows. `reload()` does nothing then.
 - What an answer repeats stays the same object, down to each row, so nothing that got it draws again. It
-  looks into arrays and plain objects, ten levels deep. So the app never changes `data` in place.
+  looks into arrays, plain objects and dates, ten levels deep. Anything else is taken as it came, such as an
+  instance of a class, or an object with a getter. So the app never changes `data` in place.
 - `loading` is also true while trying again after a first read that failed. `error` stays until it works.
 - After a failure the wait is at least a second, whatever `every` says.
 - `reload()` and `invalidate()` always read at once, also in a hidden tab or under an open dialog.

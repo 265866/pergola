@@ -55,6 +55,8 @@ when two apps need it.
 - `check:package`: installs from the archive GitHub would make, and builds with Bun and with Vite.
 - `check:starters`: two brand new apps, from `bun init --react` and `create-vite`, follow the README with their own
   compiler settings. Both build without a warning and open in a browser, also from Bun's development server.
+- `check:docs`: each block of README.md and LOADING.md does what it says, exactly as it is printed. A new block
+  needs a step in `tools/check-docs.ts`.
 - `check:source` also fails when two files import each other. Bun's development server then draws nothing.
 
 Never loosen a check to get past it. If a rule is wrong, change the rule on purpose, in its own commit.
@@ -73,6 +75,9 @@ Know these before you change the files named.
 - **Which answer wins** (`src/hooks/pollEntry.ts`): the rule is at the top of `PollEntry`. Whatever brings data in
   goes through `take`, and whatever makes old answers wrong through `outdate`. What is newer is told by
   `clock.exact()`, because `clock.get()` may be a second behind.
+- **Open layers** (`src/provider/layers.ts`): one list holds the order of everything open. Escape, focus and
+  what a dialog hides all read it, and none of them keeps an order of its own. What a dialog does when it
+  opens happens in one effect, which depends on nothing that a redraw changes.
 - **Same objects** (`src/lib/keep.ts`): a poll's answer is made of the objects of the last one wherever they
   read the same. So `===` means "says the same", and nobody may change an answer or a row in place.
 - **Row elements** (`src/table/DataTable.tsx`): a row, its state and `columns` stand for one React element,
