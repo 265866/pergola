@@ -490,8 +490,10 @@ export class PollEntry {
     const returns = [...this.readers].some(
       (reader) => reader.pauseWhenHidden && this.polls(reader) && this.wait(reader) !== null,
     );
-    // While it was hidden, another tab may have read for this one too.
-    const isFresh = this.followed && [...this.readers].every((one) => this.due(one) > elapsed());
+    // Read just now, or while it was hidden, by another tab for this one too.
+    const isRecent = this.endedAt !== null && elapsed() - this.endedAt < FRESH;
+    const isFresh =
+      (this.followed || isRecent) && [...this.readers].every((one) => this.due(one) > elapsed());
     if (!returns || (isFresh && !run)) this.schedule();
     else if (!run) this.start([]);
     // A read from before the tab was hidden may have been frozen half way.

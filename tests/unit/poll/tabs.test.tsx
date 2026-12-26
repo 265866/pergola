@@ -64,6 +64,7 @@ test("a tab that was hidden reads on return only if no other tab has read for it
     });
   const channel = new BroadcastChannel("pergola.poll.hidden");
   const one = tab("hidden", 60_000, () => "read here");
+  let clock: { mockRestore: () => void } | undefined;
   try {
     await wait(40);
     await setHidden(true);
@@ -77,11 +78,15 @@ test("a tab that was hidden reads on return only if no other tab has read for it
     expect(one.reads()).toBe(1);
     expect(one.now().data).toBe("read there");
     await act(() => one.now().reload());
+    // Eleven seconds go by, which is too long for a read of its own.
+    const later = performance.now() + 11_000;
+    clock = spyOn(performance, "now").mockImplementation(() => later);
     await setHidden(true);
     await setHidden(false);
     await wait(20);
     expect(one.reads()).toBe(3);
   } finally {
+    clock?.mockRestore();
     one.close();
     channel.close();
     Reflect.deleteProperty(document, "hidden");

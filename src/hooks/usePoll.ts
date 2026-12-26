@@ -68,8 +68,8 @@ export interface PollOptions<T> {
   /** Gives up on a read after this long, in milliseconds. Defaults to 20000. */
   timeout?: number | undefined;
   /**
-   * Stops while the tab is hidden, and reads at once when it returns. The first read does not wait
-   * for that. Defaults to true.
+   * Stops while the tab is hidden, and reads at once when it returns, unless the last read was less than ten
+   * seconds ago. The first read does not wait for the tab. Defaults to true.
    */
   pauseWhenHidden?: boolean | undefined;
   /** Stops while a dialog or menu is open. Defaults to false. */

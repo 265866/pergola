@@ -338,6 +338,13 @@ describe("pausing", () => {
     await setHidden(false);
     expect(reads).toHaveLength(2);
     await last().answer("two");
+    // Somebody who goes through the tabs does not start a read each time.
+    for (let turn = 0; turn < 3; turn += 1) {
+      await setHidden(true);
+      await setHidden(false);
+    }
+    expect(reads).toHaveLength(2);
+    await pass(10_000);
     await setHidden(true);
     await setHidden(false);
     expect(reads).toHaveLength(3);
