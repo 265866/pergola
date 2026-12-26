@@ -43,6 +43,15 @@ describe("NeedsYouList", () => {
     expect(region.querySelector(".pg-needs-count")?.getAttribute("data-tone")).toBe("danger");
   });
 
+  test("an item without a severity has no tag and a neutral tone", () => {
+    const items = [item("one", { severity: undefined, category: "Alerts" })];
+    show(<NeedsYouList items={items} />);
+    expect(document.querySelector(".pg-severity")).toBeNull();
+    expect(screen.getByText("Alerts")).toBeTruthy();
+    expect(document.querySelector<HTMLElement>(".pg-needs-item")?.dataset.tone).toBe("neutral");
+    expect(document.querySelector<HTMLElement>(".pg-needs-count")?.dataset.tone).toBe("neutral");
+  });
+
   test("a link and a note, and codes in full", () => {
     show(
       <NeedsYouList

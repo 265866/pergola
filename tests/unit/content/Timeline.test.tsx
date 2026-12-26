@@ -64,4 +64,16 @@ describe("Timeline", () => {
       new Date(NOW).toISOString(),
     );
   });
+
+  test("writes the date beside the age when asked to", () => {
+    const items = [item("a", { at: NOW - 30 * HOUR })];
+    const { rerender } = show(<Timeline label="Activity" items={items} time="both" />, {
+      timeZone: "UTC",
+      locale: "en-US",
+    });
+    const words = () => document.querySelector(".pg-timeline-time")?.textContent;
+    expect(words()).toBe("1 d ago, 7:46 AM");
+    rerender(<Timeline label="Activity" items={items} time="both" exact="short" />);
+    expect(words()).toBe("1 d ago, Jan 11, 7:46 AM");
+  });
 });

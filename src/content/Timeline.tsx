@@ -1,5 +1,5 @@
 import { type ReactElement, type ReactNode, useContext, useId, useState } from "react";
-import { dayKey, toTime } from "../hooks/format";
+import { type DateStyle, dayKey, toTime } from "../hooks/format";
 import { RelativeTime } from "../hooks/RelativeTime";
 import { useFormat } from "../hooks/useFormat";
 import { IconChevronDown } from "../lib/icons";
@@ -37,6 +37,8 @@ export interface TimelineProps {
   days?: boolean | undefined;
   /** What the time column shows. Defaults to "age", and to "time" under day headings. */
   time?: "age" | "time" | "both" | undefined;
+  /** How "both" writes the exact time. "short" has the date too. Defaults to "time". */
+  exact?: DateStyle | undefined;
 }
 
 /** What happened, in order. New items appear without moving focus. */
@@ -45,23 +47,27 @@ export function Timeline({
   label,
   days = false,
   time = days ? "time" : "age",
+  exact = "time",
 }: TimelineProps): ReactElement {
   const text = useText();
   return (
     <ol className="pg-timeline" aria-label={text(label)}>
       {days ? (
-        <Days items={items} time={time} />
+        <Days items={items} time={time} exact={exact} />
       ) : (
-        items.map((item) => <Item key={item.id} item={item} time={time} />)
+        items.map((item) => <Item key={item.id} item={item} time={time} exact={exact} />)
       )}
     </ol>
   );
 }
 
-type TimeLook = NonNullable<TimelineProps["time"]>;
+interface TimeLook {
+  time: NonNullable<TimelineProps["time"]>;
+  exact: DateStyle;
+}
 
 /** Items of one day next to each other. The order is the app's, so a day may come back later. */
-function Days({ items, time }: { items: readonly TimelineItem[]; time: TimeLook }): ReactElement {
+function Days({ items, ...look }: { items: readonly TimelineItem[] } & TimeLook): ReactElement {
   const { format } = useContext(PergolaContext);
   const { date } = useFormat();
   const groups: { day: string; items: TimelineItem[] }[] = [];
@@ -81,7 +87,7 @@ function Days({ items, time }: { items: readonly TimelineItem[]; time: TimeLook 
           </h3>
           <ol className="pg-timeline-items">
             {inside.map((item) => (
-              <Item key={item.id} item={item} time={time} />
+              <Item key={item.id} item={item} {...look} />
             ))}
           </ol>
         </li>
@@ -104,7 +110,7 @@ function Clock({ at }: { at: Moment }): ReactElement {
   );
 }
 
-function Item({ item, time }: { item: TimelineItem; time: TimeLook }): ReactElement {
+function Item({ item, time, exact }: { item: TimelineItem } & TimeLook): ReactElement {
   const text = useText();
   const moreId = useId();
   const [open, setOpen] = useState(false);
@@ -125,7 +131,7 @@ function Item({ item, time }: { item: TimelineItem; time: TimeLook }): ReactElem
         {time === "time" ? (
           <Clock at={at} />
         ) : (
-          <RelativeTime at={at} exact={time === "both" ? "time" : undefined} />
+          <RelativeTime at={at} exact={time === "both" ? exact : undefined} />
         )}
       </div>
       <span className="pg-timeline-mark" data-tone={tone}>

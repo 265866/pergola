@@ -54,6 +54,10 @@ export default {
   part: "NeedsYouList",
   states: [
     { name: "Two items", Demo: () => <NeedsYouList items={NEEDS} /> },
+    {
+      name: "Without a severity",
+      Demo: () => <NeedsYouList items={NEEDS.map((item) => ({ ...item, severity: undefined }))} />,
+    },
     { name: "First load", Demo: () => <NeedsYouList items={[]} loading /> },
     {
       name: "In a rail",

@@ -46,7 +46,8 @@ export type NeedsYouAction =
 export interface NeedsYouItem {
   /** Stays the same across refreshes, so focus and results stay with it. */
   id: string;
-  severity: Severity;
+  /** Leave it out where nothing is more urgent than the rest. There is no tag then. */
+  severity?: Severity | undefined;
   /** Where it comes from: "Backups". */
   category?: string | undefined;
   /** Since when. */
@@ -79,6 +80,9 @@ export interface NeedsYouRun {
   text: string;
   at: number;
 }
+
+const toneOf = (severity: Severity | undefined): Tone =>
+  severity === undefined ? "neutral" : SEVERITY_TONE[severity];
 
 const LASTS = 10 * 60 * 1000;
 
@@ -224,9 +228,7 @@ export function NeedsYouList({
 
   const shown = limit === undefined || all ? items : items.slice(0, limit);
   const rest = limit === undefined ? 0 : items.length - limit;
-  const worst = WORST_FIRST.find((tone) =>
-    items.some((item) => SEVERITY_TONE[item.severity] === tone),
-  );
+  const worst = WORST_FIRST.find((tone) => items.some((item) => toneOf(item.severity) === tone));
   const filled = items.length > 0 || gone.length > 0 || (quiet && empty !== null);
 
   return (
@@ -357,7 +359,7 @@ function Item({ item, run, onStart, open, onToggle, onLeaveFocused }: ItemProps)
   const detailId = useId();
   const row = useRef<HTMLLIElement>(null);
   const { id, severity, category, since, title, detail, code, icon, action } = item;
-  const tone = SEVERITY_TONE[severity];
+  const tone = toneOf(severity);
   const dated = since !== null && since !== undefined;
 
   // This runs before the row leaves the page, while the browser still says what has focus.
@@ -373,7 +375,7 @@ function Item({ item, run, onStart, open, onToggle, onLeaveFocused }: ItemProps)
       <span className="pg-needs-icon">{icon ?? TONE_ICON[tone]}</span>
       <div className="pg-needs-head pg-cover-host">
         <p className="pg-needs-meta">
-          <SeverityTag severity={severity} />
+          {severity === undefined ? null : <SeverityTag severity={severity} />}
           {category || dated ? (
             <span className="pg-needs-from">
               {category ? <span className="pg-needs-category">{text(category)}</span> : null}

@@ -77,16 +77,27 @@ export function Collapsible({
 export interface LineClampProps {
   /** How many lines show before "Show all". */
   lines: number;
+  /** Keep it above a row that is drawn anew, so that an opened text stays open. */
+  open?: boolean | undefined;
+  defaultOpen?: boolean | undefined;
+  onOpenChange?: ((open: boolean) => void) | undefined;
   children: ReactNode;
 }
 
 /** Long text cut to a few lines. The button appears only when something is hidden. */
-export function LineClamp({ lines, children }: LineClampProps): ReactElement {
+export function LineClamp({
+  lines,
+  open: given,
+  defaultOpen = false,
+  onOpenChange,
+  children,
+}: LineClampProps): ReactElement {
   const labels = useLabels();
   const text = useText();
   const textId = useId();
   const box = useRef<HTMLDivElement>(null);
-  const [open, setOpen] = useState(false);
+  const [own, setOwn] = useState(defaultOpen);
+  const open = given ?? own;
   const [cut, setCut] = useState(false);
 
   // Open text has nothing hidden to measure, so the button stays until it is closed again.
@@ -124,13 +135,16 @@ export function LineClamp({ lines, children }: LineClampProps): ReactElement {
       >
         {text(children)}
       </div>
-      {cut ? (
+      {cut || open ? (
         <Button
           variant="link"
           className="pg-clamp-more"
           aria-expanded={open}
           aria-controls={textId}
-          onClick={() => setOpen(!open)}
+          onClick={() => {
+            setOwn(!open);
+            onOpenChange?.(!open);
+          }}
         >
           {open ? labels.showLess : labels.showAll}
         </Button>

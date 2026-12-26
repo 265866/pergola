@@ -19,6 +19,11 @@ describe("signing in", () => {
     expect(document.title).toBe("Sign in · Lookout");
   });
 
+  test("names the window as the app says", () => {
+    show(<SignInScreen brand="Lookout" title="Sign in" documentTitle="Lookout" fields={field} />);
+    expect(document.title).toBe("Lookout");
+  });
+
   test("Enter submits once, and the button is busy until it settles", async () => {
     let finish = () => {};
     const onSubmit = mock(

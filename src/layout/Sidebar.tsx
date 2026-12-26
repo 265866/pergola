@@ -12,6 +12,7 @@ import { IconChevronLeft, IconChevronRight, IconX } from "../lib/icons";
 import { useLabels } from "../provider/context";
 import { Link } from "../provider/link";
 import { useText } from "../provider/text";
+import type { ThemeChoice } from "../theme/script";
 import { hasBadge, NavBadge } from "./NavBadge";
 import { findCurrent, type Nav, type NavItem, toGroups } from "./nav";
 import { ThemeSwitch } from "./ThemeSwitch";
@@ -42,8 +43,11 @@ export interface SidebarProps {
   sidebarFooter?: SidebarSlot | undefined;
   /** Shown at the bottom, such as "v0.3.0". */
   version?: string | undefined;
-  /** Shows the theme button at the bottom. Turn it off for an app with one theme. Default true. */
-  themeSwitch?: boolean | undefined;
+  /**
+   * Shows the theme button at the bottom. Turn it off for an app with one theme, or list the choices it
+   * steps through. Default true, which is all three.
+   */
+  themeSwitch?: boolean | readonly ThemeChoice[] | undefined;
 }
 
 interface SidebarInternals extends SidebarProps {
@@ -191,7 +195,9 @@ export function Sidebar({
           {version || themeSwitch ? (
             <div className="pg-sidebar-foot-line">
               {version ? <span className="pg-sidebar-version">{version}</span> : null}
-              {themeSwitch ? <ThemeSwitch /> : null}
+              {themeSwitch ? (
+                <ThemeSwitch choices={themeSwitch === true ? undefined : themeSwitch} />
+              ) : null}
             </div>
           ) : null}
         </div>

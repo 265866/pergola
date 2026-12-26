@@ -18,6 +18,8 @@ export interface SignInScreenProps {
   brand: string | Brand;
   /** The page's main heading: "Sign in", "Waiting for approval". */
   title: string;
+  /** The window's title. Defaults to the title and the brand. */
+  documentTitle?: string | undefined;
   /** A sentence under it. */
   children?: ReactNode | undefined;
   /** The app's fields. Without them it is a message, such as "This device is not allowed". */
@@ -50,6 +52,7 @@ const FIRST_FIELD =
 export function SignInScreen({
   brand,
   title,
+  documentTitle,
   children,
   fields,
   onSubmit,
@@ -67,7 +70,7 @@ export function SignInScreen({
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<{ message: string; attempt: number } | null>(null);
   const { name, mark } = toBrand(brand);
-  const windowTitle = text(title === name ? name : `${title} · ${name}`);
+  const windowTitle = text(documentTitle ?? (title === name ? name : `${title} · ${name}`));
 
   useEffect(() => {
     document.title = windowTitle;

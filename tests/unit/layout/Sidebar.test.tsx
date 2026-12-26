@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { within } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { AppShell, type Nav } from "../../../index";
 import { countAttention, findCurrent, isUnder, toGroups } from "../../../src/layout/nav";
 import { show } from "../../render";
@@ -108,5 +109,17 @@ describe("in the page", () => {
   test("the brand is a link with a mark", () => {
     show(<AppShell brand={{ name: "Lookout", href: "#top" }} nav={nav} currentPath="/" />);
     expect(sidebar().getByRole("link", { name: "Lookout" }).getAttribute("href")).toBe("#top");
+  });
+
+  test("the theme button steps through the choices it is given", async () => {
+    show(<AppShell brand="Lookout" currentPath="/" nav={[]} themeSwitch={["dark", "light"]} />);
+    const theme = () => screen.getByRole("button", { name: /^Theme/ });
+    const seen = [];
+    for (let press = 0; press < 3; press += 1) {
+      await userEvent.click(theme());
+      seen.push(theme().getAttribute("aria-label"));
+    }
+    expect(new Set(seen).size).toBe(2);
+    expect(seen.join()).not.toMatch(/system/i);
   });
 });
