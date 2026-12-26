@@ -28,7 +28,7 @@ const BYTES = {
   everything: { bun: 113_474, vite: 111_388, trimmed: 19_106 },
 } as const;
 /**
- * `styles.css`, which is the same for every page. In 0.1.1, 240 bytes more, and as many in the trimmed styles of a page
+ * `styles.css`, which is the same for every page. In 0.1.2, 240 bytes more, and as many in the trimmed styles of a page
  * with a table: cards beside each other, and what stands before and under a cell.
  */
 const STYLES = { bun: 19_163, vite: 18_337 } as const;
