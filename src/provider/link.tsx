@@ -37,12 +37,13 @@ export interface AdaptedLinkProps extends LinkProps {
  */
 export function Link({ external, ...props }: AdaptedLinkProps): ReactElement {
   const { link: AppLink } = useContext(PergolaContext);
+  // A plain anchor is called, not drawn as a part of its own: a table has one in every row.
   if (external) {
-    return <PlainLink target="_blank" rel="noopener noreferrer" {...props} />;
+    return PlainLink({ target: "_blank", rel: "noopener noreferrer", ...props });
   }
   const leaves = /^(?:[a-z][a-z0-9+.-]*:|\/\/)/i.test(props.href);
   if (leaves || props.download !== undefined || props.target !== undefined) {
-    return <PlainLink {...props} />;
+    return PlainLink(props);
   }
-  return <AppLink {...props} />;
+  return AppLink === PlainLink ? PlainLink(props) : <AppLink {...props} />;
 }

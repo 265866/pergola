@@ -1,9 +1,11 @@
 import {
   type CSSProperties,
+  type FocusEvent,
   memo,
   type ReactElement,
   type ReactNode,
   type RefObject,
+  useCallback,
   useEffect,
   useId,
   useLayoutEffect,
@@ -17,6 +19,7 @@ import { Skeleton } from "../content/Skeleton";
 import { Button } from "../controls/Button";
 import { Select } from "../controls/Select";
 import { IconArrowDown, IconArrowUp, IconChevronRight, IconChevronsUpDown } from "../lib/icons";
+import { keep } from "../lib/keep";
 import { useLabels } from "../provider/context";
 import { Link } from "../provider/link";
 import { useText } from "../provider/text";
@@ -141,7 +144,7 @@ export interface DataTableProps<Row> {
   label: string;
   /**
    * Keep the same list between renders: outside the component, or in `useMemo` with what its cells
-   * read. A row is drawn again only when it, its state or this list is a new object.
+   * read. A row is drawn again only when what it holds, its state or this list has changed.
    */
   columns: readonly TableColumn<Row>[];
   /** Give `rows` or `groups`. Replace a row that changed. Never change one in place. */
@@ -184,22 +187,39 @@ export interface DataTableProps<Row> {
   footer?: ReactNode | undefined;
 }
 
-/** Whether the table offers a sort on this column, and how. */
-type Sorting = Pick<DataTableProps<never>, "sort" | "onSortChange" | "sortHref">;
-
 const nameOf = ({ name, header, id }: Pick<TableColumn<never>, "name" | "header" | "id">) =>
   name ?? (typeof header === "string" && header !== "" ? header : id);
 
-function HeadCell({
+/** What a header needs to know of its column. It takes any row's column, because it reads no row. */
+type HeadColumn = Omit<TableColumn<never>, "cell" | "sortValue">;
+
+/** What a press on the header asks for next. */
+const nextSort = (
+  { id, sort = "asc" }: HeadColumn,
+  now: TableSort | null | undefined,
+): TableSort => ({
+  column: id,
+  direction: now?.column === id ? (now.direction === "asc" ? "desc" : "asc") : sort,
+});
+
+interface HeadCellProps {
+  column: HeadColumn;
+  /** How the table is sorted by this column now. */
+  direction: TableSort["direction"] | undefined;
+  /** The address of the next sort. */
+  href: string | undefined;
+  onSort: ((column: HeadColumn) => void) | undefined;
+}
+
+const HeadCell = memo(function HeadCell({
   column,
-  sort,
-  onSortChange,
-  sortHref,
-}: Sorting & { column: Omit<TableColumn<never>, "cell" | "sortValue"> }): ReactElement {
+  direction,
+  href,
+  onSort,
+}: HeadCellProps): ReactElement {
   const text = useText();
   const wordsId = useId();
-  const { id, header, kind = "text", priority } = column;
-  const active = sort?.column === id ? sort : null;
+  const { header, kind = "text", priority } = column;
   const blank = header === null || header === undefined || header === "";
   const words = blank ? (
     <span id={wordsId} className="pg-sr-only">
@@ -212,13 +232,9 @@ function HeadCell({
   );
   // Beside the words, not around them: cards hide it, and the words still name each cell.
   let control: ReactNode = null;
-  if (column.sort && (onSortChange || sortHref)) {
-    const next: TableSort = {
-      column: id,
-      direction: active ? (active.direction === "asc" ? "desc" : "asc") : column.sort,
-    };
-    const Icon = active
-      ? active.direction === "asc"
+  if (column.sort && (onSort || href !== undefined)) {
+    const Icon = direction
+      ? direction === "asc"
         ? IconArrowUp
         : IconArrowDown
       : IconChevronsUpDown;
@@ -227,11 +243,12 @@ function HeadCell({
       "aria-labelledby": wordsId,
       children: <Icon size={12} />,
     };
-    control = sortHref ? (
-      <Link {...shared} href={sortHref(next)} scroll="keep" />
-    ) : (
-      <button {...shared} type="button" onClick={() => onSortChange?.(next)} />
-    );
+    control =
+      href === undefined ? (
+        <button {...shared} type="button" onClick={() => onSort?.(column)} />
+      ) : (
+        <Link {...shared} href={href} scroll="keep" />
+      );
   }
   return (
     <th
@@ -241,21 +258,21 @@ function HeadCell({
       data-kind={kind}
       data-priority={priority}
       aria-label={text(nameOf(column))}
-      aria-sort={active ? (active.direction === "asc" ? "ascending" : "descending") : undefined}
+      aria-sort={direction ? (direction === "asc" ? "ascending" : "descending") : undefined}
     >
       {words}
       {control}
     </th>
   );
-}
+});
 
 /** Sorting for cards, which have no header to press. It presses the hidden header's own control. */
-function SortMenu({
+const SortMenu = memo(function SortMenu({
   columns,
   sort,
   head,
 }: {
-  columns: readonly Omit<TableColumn<never>, "cell" | "sortValue">[];
+  columns: readonly HeadColumn[];
   sort: TableSort | null | undefined;
   head: RefObject<HTMLTableRowElement | null>;
 }): ReactElement {
@@ -292,24 +309,23 @@ function SortMenu({
       ) : null}
     </div>
   );
-}
-
-type RowMode = "cells" | "editor" | "removed";
+});
 
 /**
  * When a row swaps its cells for an editor or for Undo, or back, the control that had focus is
- * gone. Focus moves to the row's first control, unless something else took it.
+ * gone. Focus moves to the row's first control, unless something else took it. One watcher serves
+ * every row, because only one of them can have focus.
  */
-function useRowFocus(mode: RowMode) {
-  const ref = useRef<HTMLTableRowElement>(null);
-  const inside = useRef(false);
-  const last = useRef(mode);
+function useRowFocus() {
+  const held = useRef<{ row: HTMLElement; mode: string | undefined } | null>(null);
   useLayoutEffect(() => {
-    const changed = last.current !== mode;
-    last.current = mode;
-    const row = ref.current;
-    if (!inside.current || !row || row.contains(document.activeElement)) return;
-    inside.current = false;
+    const { current: last } = held;
+    if (!last) return;
+    const { row } = last;
+    const changed = last.mode !== row.dataset.mode;
+    last.mode = row.dataset.mode;
+    if (row.contains(document.activeElement)) return;
+    held.current = null;
     if (!changed || document.activeElement !== document.body) return;
     for (const control of row.querySelectorAll<HTMLElement>(CONTROLS)) {
       // A control in a column that is hidden now does not take it.
@@ -317,15 +333,42 @@ function useRowFocus(mode: RowMode) {
       if (document.activeElement === control) return;
     }
   });
-  return {
-    ref,
-    onFocus: () => {
-      inside.current = true;
-    },
-    onBlur: () => {
-      inside.current = false;
-    },
-  };
+  const onFocus = useCallback((event: FocusEvent<HTMLElement>) => {
+    let row: Element | null = event.target;
+    while (row && row.parentElement !== event.currentTarget) row = row.parentElement;
+    held.current =
+      row instanceof HTMLElement && row.classList.contains("pg-table-row")
+        ? { row, mode: row.dataset.mode }
+        : null;
+  }, []);
+  const onBlur = useCallback(() => {
+    held.current = null;
+  }, []);
+  return { onFocus, onBlur };
+}
+
+function Removed({ text: words, onUndo }: NonNullable<TableRowState["removed"]>): ReactElement {
+  const text = useText();
+  const labels = useLabels();
+  const wordsId = useId();
+  return (
+    <span className="pg-table-removed">
+      <span id={wordsId} className="pg-table-removed-text" tabIndex={onUndo ? undefined : -1}>
+        {text(words)}
+      </span>
+      {onUndo ? (
+        <Button
+          size="sm"
+          variant="link"
+          className="pg-table-undo"
+          aria-describedby={wordsId}
+          onClick={onUndo}
+        >
+          {labels.undo}
+        </Button>
+      ) : null}
+    </span>
+  );
 }
 
 interface RowProps<Row> {
@@ -337,14 +380,12 @@ interface RowProps<Row> {
   cuts: boolean;
 }
 
-function PlainRow<Row>({ row, state, columns, places, cuts }: RowProps<Row>): ReactElement {
+function TableRow<Row>({ row, state, columns, places, cuts }: RowProps<Row>): ReactElement {
   const text = useText();
   const labels = useLabels();
-  const removedId = useId();
   const { href, external, selected, muted, fresh, editor, below, removed } = state;
   const isEdited = editor !== undefined && editor !== null && editor !== false;
-  const mode: RowMode = removed ? "removed" : isEdited ? "editor" : "cells";
-  const focus = useRowFocus(mode);
+  const mode = removed ? "removed" : isEdited ? "editor" : "cells";
   const current = selected ? "true" : undefined;
   const linked = mode === "cells" && href !== undefined;
 
@@ -352,26 +393,7 @@ function PlainRow<Row>({ row, state, columns, places, cuts }: RowProps<Row>): Re
   if (removed) {
     content = (
       <td {...ROLE.cell} key="removed" className="pg-table-wide" colSpan={columns.length}>
-        <span className="pg-table-removed">
-          <span
-            id={removedId}
-            className="pg-table-removed-text"
-            tabIndex={removed.onUndo ? undefined : -1}
-          >
-            {text(removed.text)}
-          </span>
-          {removed.onUndo ? (
-            <Button
-              size="sm"
-              variant="link"
-              className="pg-table-undo"
-              aria-describedby={removedId}
-              onClick={removed.onUndo}
-            >
-              {labels.undo}
-            </Button>
-          ) : null}
-        </span>
+        <Removed {...removed} />
       </td>
     );
   } else if (isEdited) {
@@ -427,7 +449,6 @@ function PlainRow<Row>({ row, state, columns, places, cuts }: RowProps<Row>): Re
     <>
       <tr
         {...ROLE.row}
-        {...focus}
         {...looks}
         className="pg-table-row"
         data-mode={mode}
@@ -447,21 +468,38 @@ function PlainRow<Row>({ row, state, columns, places, cuts }: RowProps<Row>): Re
   );
 }
 
-const alike = (a: object, b: object): boolean => {
-  const [before, after] = [new Map(Object.entries(a)), new Map(Object.entries(b))];
-  return (
-    before.size === after.size && [...before].every(([key, value]) => after.get(key) === value)
-  );
-};
+/** Every field of a row's state. The type makes sure that a new one is not forgotten here. */
+const STATE = {
+  href: true,
+  external: true,
+  selected: true,
+  muted: true,
+  fresh: true,
+  editor: true,
+  below: true,
+  removed: true,
+} satisfies Record<keyof TableRowState, true>;
+const STATES = Object.keys(STATE) as (keyof TableRowState)[];
 
-/**
- * Drawn again only when its row, its state or the columns are other ones. In a list of hundreds,
- * that is most of what a sort or a key typed in a search box would cost.
- */
-const TableRow = memo(
-  PlainRow,
-  ({ state: before, ...was }, { state: after, ...is }) => alike(was, is) && alike(before, after),
-) as typeof PlainRow;
+const alike = (a: TableRowState, b: TableRowState) => STATES.every((name) => a[name] === b[name]);
+
+/** What the table drew last. React skips an element that it is given again. */
+interface Drawn<Row> {
+  columns: readonly TableColumn<Row>[] | null;
+  sideways: boolean;
+  rows: Map<string, { row: Row; state: TableRowState; element: ReactElement }>;
+  /** All that was in the body, and the body around it. */
+  list: readonly ReactNode[];
+  body: ReactElement | null;
+}
+
+const nothingDrawn = <Row,>(): Drawn<Row> => ({
+  columns: null,
+  sideways: false,
+  rows: new Map(),
+  list: [],
+  body: null,
+});
 
 function GroupRow<Row>({
   group,
@@ -654,20 +692,39 @@ export function DataTable<Row>({
   const head = useRef<HTMLTableRowElement>(null);
   const sideways = cardsBelow === false;
   const places = useMemo(() => placeOnCard(columns), [columns]);
+  const tracks = useMemo(() => columnTracks(columns, sideways), [columns, sideways]);
+  const focus = useRowFocus();
   const name = text(label);
 
+  // Written while drawing, which is safe: whatever is in it stands for exactly what it was made of.
+  const [drawn] = useState<Drawn<Row>>(nothingDrawn);
+  if (drawn.columns !== columns || drawn.sideways !== sideways) {
+    Object.assign(drawn, nothingDrawn<Row>(), { columns, sideways });
+  }
+  const before = drawn.rows;
+  drawn.rows = new Map();
   const arrange = (list: readonly Row[]) => (presorted ? list : sortRows(list, columns, sort));
   const draw = (list: readonly Row[]) =>
-    arrange(list).map((row) => (
-      <TableRow
-        key={`row:${rowKey(row)}`}
-        row={row}
-        state={rowState?.(row) ?? NO_STATE}
-        columns={columns}
-        places={places}
-        cuts={!sideways}
-      />
-    ));
+    arrange(list).map((row) => {
+      const key = `row:${rowKey(row)}`;
+      const state = rowState?.(row) ?? NO_STATE;
+      const last = before.get(key);
+      const isSame = last && alike(last.state, state) && keep(last.row, row) === last.row;
+      const element = isSame ? (
+        last.element
+      ) : (
+        <TableRow
+          key={key}
+          row={row}
+          state={state}
+          columns={columns}
+          places={places}
+          cuts={!sideways}
+        />
+      );
+      drawn.rows.set(key, { row, state, element });
+      return element;
+    });
 
   const total = (groups ?? [{ rows: rows ?? [] }]).reduce((sum, part) => sum + part.rows.length, 0);
   const failed = error !== null && error !== undefined;
@@ -675,11 +732,11 @@ export function DataTable<Row>({
   const showsGroups = total > 0 || (!failed && !waiting && !filtered && (groups?.length ?? 0) > 0);
 
   // One flat list in one body: a row that moves to another group keeps its element, and so its text.
-  let body: ReactNode = null;
+  let list: readonly ReactNode[] = [];
   if (waiting) {
-    body = <PlaceholderRows count={loadingRows} columns={columns} places={places} />;
+    list = [<PlaceholderRows key="wait" count={loadingRows} columns={columns} places={places} />];
   } else if (groups && showsGroups) {
-    body = groups.flatMap((group) => [
+    list = groups.flatMap((group) => [
       <GroupRow key={`group:${group.id}`} group={group} columns={columns} places={places} />,
       ...(group.open === false ? [] : draw(group.rows)),
       group.open !== false && group.rows.length === 0 && group.empty ? (
@@ -694,7 +751,16 @@ export function DataTable<Row>({
       ) : null,
     ]);
   } else if (rows) {
-    body = draw(rows);
+    list = draw(rows);
+  }
+  const { list: old } = drawn;
+  drawn.list = list;
+  if (!drawn.body || old.length !== list.length || list.some((one, index) => one !== old[index])) {
+    drawn.body = (
+      <tbody {...ROLE.rowgroup} {...focus} className="pg-table-body">
+        {list}
+      </tbody>
+    );
   }
 
   let note: ReactNode = null;
@@ -720,30 +786,34 @@ export function DataTable<Row>({
     note = <p className="pg-table-stale">{labels.stale}</p>;
   }
 
-  const canSort = columns.some((column) => column.sort) && Boolean(onSortChange || sortHref);
+  const sorts = Boolean(onSortChange || sortHref);
+  const canSort = sorts && columns.some((column) => column.sort);
+  // The app often writes this function anew, and that alone must not draw the header again.
+  const latest = useRef({ sort, onSortChange });
+  useLayoutEffect(() => {
+    latest.current = { sort, onSortChange };
+  });
+  const onSort = useCallback((column: HeadColumn) => {
+    const { sort: now, onSortChange: change } = latest.current;
+    change?.(nextSort(column, now));
+  }, []);
   const table = (
-    <table
-      {...ROLE.table}
-      className="pg-table"
-      style={columnTracks(columns, sideways) as CSSProperties}
-    >
+    <table {...ROLE.table} className="pg-table" style={tracks as CSSProperties}>
       <caption className="pg-sr-only">{name}</caption>
       <thead {...ROLE.rowgroup} className="pg-table-head" data-sticky={stickyHeader || undefined}>
         <tr {...ROLE.row} ref={head} className="pg-table-head-row">
-          {columns.map(({ cell: _cell, sortValue: _sortValue, ...column }) => (
+          {columns.map((column) => (
             <HeadCell
               key={column.id}
               column={column}
-              sort={sort}
-              onSortChange={onSortChange}
-              sortHref={sortHref}
+              direction={sort?.column === column.id ? sort.direction : undefined}
+              href={column.sort && sortHref ? sortHref(nextSort(column, sort)) : undefined}
+              onSort={onSortChange ? onSort : undefined}
             />
           ))}
         </tr>
       </thead>
-      <tbody {...ROLE.rowgroup} className="pg-table-body">
-        {body}
-      </tbody>
+      {drawn.body}
     </table>
   );
 

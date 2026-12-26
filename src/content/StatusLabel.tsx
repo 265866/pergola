@@ -55,7 +55,8 @@ export function StatusLabel({
         <span className="pg-status-icon">{icon}</span>
       ) : (
         <span className="pg-status-dot">
-          <StatusDot tone={tone} color={color} />
+          {/* Called, not drawn as a part of its own: a table has one in every row. */}
+          {StatusDot({ tone, color })}
         </span>
       )}
       <span className="pg-status-text">{text(children)}</span>

@@ -515,8 +515,8 @@ Shades are worked out on the root, so setting `--pg-page` on an element lower do
 - **Keys and focus:** Tab goes through controls in reading order. Focus and selected text survive a
   refresh. When a row swaps its cells for an editor or for Undo, or back, focus moves to the row's link
   or first control, unless the app put it elsewhere.
-- **Many rows:** a row is drawn again only when it, its state or `columns` is a new object. So keep
-  `columns` the same between renders, and never change a row in place.
+- **Many rows:** a row is drawn again only when what it holds, its state or `columns` has changed. So
+  keep `columns` the same between renders, and never change a row in place.
 - **Classes:** `pg-table`, `pg-table-box`, `-head`, `-sort`, `-group`, `-row`, `-cell`, `-link`, `-below`,
   `-sort-menu`, `-state`. `data-kind`, `data-priority`, `data-line`, `data-side`.
 - **Settled:** no virtual rows, because the browser's find must reach every one. No copy of a row for

@@ -193,6 +193,9 @@ describe("DataTable", () => {
     drawn.length = 0;
     view.rerender(at([...ITEMS], "beta"));
     expect(drawn).toEqual([]);
+    // Rows that were read again and say the same.
+    view.rerender(at(structuredClone(ITEMS), "beta"));
+    expect(drawn).toEqual([]);
     view.rerender(at(ITEMS, "gamma"));
     expect(drawn).toEqual(["beta", "gamma"]);
     drawn.length = 0;
