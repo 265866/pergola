@@ -190,7 +190,8 @@ Shades are worked out on the root, so setting `--pg-page` on an element lower do
 ### PageHeader (built)
 
 - **Page:** strip, then one main heading, tabs, rail and content. With a `headline`, the headline is the
-  h1. Without one, `PageHeader` is. It sets the window's title.
+  h1. Without one, `PageHeader` is. It sets the window's title. `notice` is under the title and above the
+  tabs, for a callout that belongs to all of them.
 - **Strip:** crumbs or the page's name, then `stripEnd`, the updated time and Refresh. Refresh stays
   focused while busy, and a rejected promise is announced. Newer data ends that failure, whoever read it.
   Until something has loaded, it says "Loading" while a read runs. It sticks under the banner.
@@ -308,7 +309,8 @@ Shades are worked out on the root, so setting `--pg-page` on an element lower do
 
 - **States:** content; first load; first load failed; refresh failed over old data; stale; not loaded;
   empty.
-- An error is an alert. Content is never replaced by a failure. A `null`, `false` or empty list is no
+- An error is an alert. Content is never replaced by a failure, which then says "Could not refresh" and marks it
+  as stale, also in a section without a title. A `null`, `false` or empty list is no
   content.
 - **Phone:** the action wraps under the title.
 - **Classes:** `pg-section` and `pg-section-*`. `data-frame` is on the body.
@@ -333,7 +335,7 @@ Shades are worked out on the root, so setting `--pg-page` on an element lower do
   and a detail line. An error keeps the last title and marks it stale. With no last title, the state is
   `unknown`.
 - Parts are separated by a dot that never starts a line. A part with `onToggle` is a button with
-  `aria-pressed`, inside the heading, underlined in its own state's color.
+  `aria-pressed`, inside the heading, underlined in its own state's color, or in a `color` of the app's own.
 - The h1 has `tabIndex={-1}`, so `RouteFocus` can focus it.
 - **Phone:** a tinted card in the state's color, 18px title, the action under the text. Good and idle
   have no tint.
@@ -387,7 +389,7 @@ Shades are worked out on the root, so setting `--pg-page` on an element lower do
 
 ### Callout
 
-- **States:** five tones, `block` and `line`, solid, with an action, dismissible.
+- **States:** five tones, a `color` of the app's own, `block` and `line`, solid, with an action, dismissible.
 - `announce="now"` is `role="alert"`, `soon` is `role="status"`, `off` has no role. Drawing it again with
   the same text must not announce it again. The role is on the callout itself, with `aria-atomic="false"`,
   so a button in it that turns busy does not repeat the message. It can take focus from script.

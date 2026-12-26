@@ -1,4 +1,4 @@
-import { Button, Callout, LinkButton, type Tone } from "../../index";
+import { Button, Callout, IconBox, LinkButton, type Tone } from "../../index";
 import type { GalleryPage } from "../types";
 
 const noop = () => {};
@@ -15,6 +15,14 @@ export default {
         </Callout>
       ),
     })),
+    {
+      name: "A color of the app's own",
+      Demo: () => (
+        <Callout color="var(--pg-series-5)" title="Moved to another owner" icon={<IconBox />}>
+          The copy from this morning stays.
+        </Callout>
+      ),
+    },
     {
       name: "Only a title, and only text",
       Demo: () => (

@@ -1,4 +1,4 @@
-import type { ReactElement, ReactNode, Ref } from "react";
+import type { CSSProperties, ReactElement, ReactNode, Ref } from "react";
 import { IconButton } from "../controls/IconButton";
 import { IconAlert, IconCheckCircle, IconCircleAlert, IconInfo, IconX } from "../lib/icons";
 import type { Tone } from "../lib/types";
@@ -10,6 +10,8 @@ export interface CalloutProps {
   ref?: Ref<HTMLDivElement> | undefined;
   /** Defaults to "info". */
   tone?: Tone | undefined;
+  /** A color of the app's own, for a meaning that no tone has. It tints the box and the icon, not the words. */
+  color?: string | undefined;
   title?: ReactNode | undefined;
   /** Replaces the icon that goes with the tone. Null leaves it out. */
   icon?: ReactNode | undefined;
@@ -41,6 +43,7 @@ const ICON: Readonly<Record<Tone, ReactNode>> = {
 export function Callout({
   ref,
   tone = "info",
+  color,
   title,
   icon,
   action,
@@ -60,6 +63,8 @@ export function Callout({
       data-tone={tone}
       data-look={look}
       data-solid={solid || undefined}
+      data-colored={color !== undefined || undefined}
+      style={color === undefined ? undefined : ({ "--pg-tone": color } as CSSProperties)}
       tabIndex={-1}
       role={announce === "now" ? "alert" : announce === "soon" ? "status" : undefined}
       // Reads only what is new, so a button in it that turns busy does not repeat the message.

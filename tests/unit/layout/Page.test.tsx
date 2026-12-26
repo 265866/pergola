@@ -27,6 +27,16 @@ test("the rail comes between the headline and the content, once", () => {
   expect(screen.getByRole("complementary", { name: "Needs you" })).toBeTruthy();
 });
 
+test("a notice is between the title and the tabs", () => {
+  show(
+    <Page title="Item" notice={<p>archived</p>} tabs={<p>tabs</p>}>
+      content
+    </Page>,
+  );
+  const words = document.querySelector(".pg-page-body")?.textContent;
+  expect(words).toBe("Itemarchivedtabscontent");
+});
+
 describe("Refresh", () => {
   test("is busy until the promise settles, and keeps focus", async () => {
     let finish = () => {};

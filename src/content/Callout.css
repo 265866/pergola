@@ -46,6 +46,13 @@
     --pg-callout-border: var(--pg-neutral-border);
   }
 
+  .pg-callout[data-colored] {
+    --pg-callout-ink: var(--pg-tone);
+    --pg-callout-text: var(--pg-text);
+    --pg-callout-soft: color-mix(in srgb, var(--pg-tone) 10%, var(--pg-page));
+    --pg-callout-border: color-mix(in srgb, var(--pg-tone) 45%, var(--pg-page));
+  }
+
   /* The empty letter gives the icon a baseline, so it stays on the first line of the text. */
   .pg-callout-icon,
   .pg-callout-close {

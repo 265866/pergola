@@ -23,6 +23,8 @@ export interface PageProps extends PageStripProps {
   actions?: readonly PageAction[] | undefined;
   /** At the end of the title's line, such as a search field. */
   headerEnd?: ReactNode | undefined;
+  /** Under the title and above the tabs, so it stays on each of them: a `Callout` about the thing itself. */
+  notice?: ReactNode | undefined;
   /** Under the title and above everything else: `Tabs`. */
   tabs?: ReactNode | undefined;
   /** A `RightRail`. In narrow windows it sits right under the headline or title. */
@@ -51,6 +53,7 @@ export function Page({
   meta,
   actions,
   headerEnd,
+  notice,
   tabs,
   rail,
   width = "normal",
@@ -99,6 +102,7 @@ export function Page({
               end={headerEnd}
             />
           )}
+          {notice}
         </div>
         {tabs ? <div className="pg-page-tabs">{tabs}</div> : null}
         {rail ? <div className="pg-page-rail">{rail}</div> : null}

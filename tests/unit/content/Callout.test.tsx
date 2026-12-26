@@ -58,4 +58,15 @@ describe("Callout", () => {
     await userEvent.click(screen.getByRole("button", { name: "Dismiss" }));
     expect(onDismiss).toHaveBeenCalledTimes(1);
   });
+
+  test("takes a color of the app's own", () => {
+    show(
+      <Callout color="purple" announce="off">
+        Moved
+      </Callout>,
+    );
+    const box = screen.getByText("Moved").closest<HTMLElement>(".pg-callout");
+    expect(box?.style.getPropertyValue("--pg-tone")).toBe("purple");
+    expect(box?.dataset.colored).toBe("true");
+  });
 });

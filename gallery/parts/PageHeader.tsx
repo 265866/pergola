@@ -1,5 +1,6 @@
 import {
   Badge,
+  Callout,
   IconBox,
   IconPlus,
   MetaRow,
@@ -125,6 +126,11 @@ export default {
               { id: "check", label: "Check now", primary: true, onSelect: nothing },
               { id: "open", label: "Open", href: "https://example.com", external: true },
             ]}
+            notice={
+              <Callout tone="warning" look="line">
+                The owner has archived this.
+              </Callout>
+            }
             tabs={
               <Tabs
                 label="Item pages"
