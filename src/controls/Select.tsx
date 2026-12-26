@@ -18,6 +18,7 @@ import { useText } from "../provider/text";
 import { FieldContext, isGiven, useField } from "./field";
 import { type OptionGroup, toGroups } from "./options";
 import {
+  type Held,
   type OpenedBy,
   Portal,
   useFirstFocus,
@@ -26,6 +27,7 @@ import {
   usePlace,
   usePopupLayer,
   usePress,
+  useRelease,
   useTypeahead,
 } from "./popup";
 
@@ -97,7 +99,7 @@ export function Select<Value extends string = string>({
   const trigger = useRef<HTMLButtonElement>(null);
   const listId = useId();
   const typeahead = useTypeahead();
-  const press = usePress(open, (next, how) => {
+  const { press, held } = usePress(open, (next, how) => {
     setBy(how);
     setOpen(next);
   });
@@ -111,6 +113,7 @@ export function Select<Value extends string = string>({
     setDrawn(isNative);
     setOpen(false);
   }
+  if (open && disabled) setOpen(false);
   // A mouse plugged into a tablet changes the element. Whoever was in it stays in it.
   useLayoutEffect(() => {
     if (!hadFocus.current) return;
@@ -144,6 +147,12 @@ export function Select<Value extends string = string>({
   const lead =
     prefix === undefined ? null : <span className="pg-select-prefix">{text(prefix)} </span>;
 
+  // The same for both ways it is drawn: a form sends the choice, also one that is blocked by now.
+  const sent =
+    name !== undefined && value !== null ? (
+      <input type="hidden" className="pg-select-sent" name={name} value={value} />
+    ) : null;
+
   if (isNative) {
     return (
       <span className="pg-select" data-width={wide} data-native="" ref={box}>
@@ -155,7 +164,6 @@ export function Select<Value extends string = string>({
         <select
           {...common}
           className="pg-select-trigger"
-          name={name}
           aria-label={field ? undefined : text(label)}
           value={value ?? NOTHING}
           onChange={(event) => pick(event.currentTarget.value)}
@@ -198,6 +206,7 @@ export function Select<Value extends string = string>({
           })}
         </select>
         <IconChevronDown className="pg-select-arrow" size={14} />
+        {sent}
       </span>
     );
   }
@@ -246,15 +255,7 @@ export function Select<Value extends string = string>({
         </span>
         <IconChevronDown className="pg-select-arrow" size={14} />
       </button>
-      {name !== undefined && value !== null ? (
-        <input
-          type="hidden"
-          className="pg-select-sent"
-          name={name}
-          value={value}
-          disabled={disabled}
-        />
-      ) : null}
+      {sent}
       {open ? (
         <Portal className="pg-select-portal">
           <List
@@ -263,6 +264,7 @@ export function Select<Value extends string = string>({
             groups={groups}
             value={value}
             by={by}
+            held={held}
             opener={trigger}
             close={() => setOpen(false)}
             pick={(next) => {
@@ -285,18 +287,20 @@ interface ListProps {
   groups: readonly OptionGroup<SelectOption>[];
   value: string | null;
   by: OpenedBy;
+  held: Held;
   opener: RefObject<HTMLButtonElement | null>;
   close: () => void;
   pick: (value: string) => void;
 }
 
 /** The open list. */
-function List({ id, name, groups, value, by, opener, close, pick }: ListProps): ReactElement {
+function List({ id, name, groups, value, by, held, opener, close, pick }: ListProps): ReactElement {
   const text = useText();
   const positioner = useRef<HTMLDivElement>(null);
   const popup = useRef<HTMLDivElement>(null);
   usePopupLayer(true, close);
   usePlace(opener, positioner, { align: "start", modal: true });
+  useRelease(popup, held);
   useFirstFocus(popup, by);
   useFocusBack(popup, opener);
   const names = groups.flatMap((group) => group.items.map(nameToFind(text)));

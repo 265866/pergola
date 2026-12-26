@@ -91,7 +91,10 @@ export function NumberField({
     committed.current = null;
   }
 
+  // What was typed stays as it is until the app lets it be changed again.
+  const blocked = disabled || isGiven(lockedReason);
   const commit = (again: boolean) => {
+    if (blocked) return;
     setSettled(true);
     if (draft === null && !again) return;
     if (draft !== null && draft !== value) onValueChange(draft, number);
@@ -106,7 +109,7 @@ export function NumberField({
   };
 
   const keyDown = (event: KeyboardEvent<HTMLInputElement>) => {
-    if (event.nativeEvent.isComposing) return;
+    if (event.nativeEvent.isComposing || blocked) return;
     if (event.key === "Enter" && !event.repeat) commit(true);
     if (event.key === "Escape" && savedValue !== undefined && shown !== savedValue) {
       // The first Escape is for the number. A dialog around it closes on the next.

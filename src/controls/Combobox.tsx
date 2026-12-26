@@ -24,6 +24,7 @@ import { FieldContext, isGiven, useField } from "./field";
 import { markPlace, returnTo } from "./focus";
 import { type OptionGroup, toGroups } from "./options";
 import {
+  type Held,
   itemAt,
   itemsIn,
   moveTo,
@@ -32,6 +33,7 @@ import {
   usePlace,
   usePopupLayer,
   usePress,
+  useRelease,
 } from "./popup";
 import { useBothRefs } from "./refs";
 
@@ -127,6 +129,7 @@ function useChoices(props: ComboboxBase, filter = matches) {
   const [open, setOpen] = useState(props.defaultOpen ?? false);
   // Null until someone types. A closed field always shows what is chosen.
   const [typed, setTyped] = useState<string | null>(null);
+  if (open && props.disabled) setOpen(false);
   const popup = useRef<HTMLDivElement>(null);
   const listId = useId();
   const { options, disabled, invalid, label } = props;
@@ -216,7 +219,7 @@ function Pick(props: ComboboxPickProps): ReactElement {
     }
   };
   const byFinger = useRef(false);
-  const press = usePress(open, setOpen);
+  const { press, held } = usePress(open, setOpen);
   const type = (event: ChangeEvent<HTMLInputElement>) => {
     setOpen(true);
     setTyped(event.currentTarget.value);
@@ -232,6 +235,7 @@ function Pick(props: ComboboxPickProps): ReactElement {
       choose={choose}
       typed={typed}
       byFinger={byFinger}
+      held={held}
       head={
         trigger === "input"
           ? null
@@ -460,6 +464,7 @@ interface ListProps extends ComboboxBase {
   free?: boolean | undefined;
   /** A finger opened it. The search field then waits, or the phone's keyboard would cover the list. */
   byFinger?: RefObject<boolean> | undefined;
+  held?: Held | undefined;
   /** Draws a search field. With one, the popup is a dialog and needs the control's name. */
   head: ((input: object) => ReactNode) | null;
 }
@@ -481,6 +486,7 @@ function OpenList({
   typed,
   free,
   byFinger,
+  held,
   head,
   loading,
   empty,
@@ -493,6 +499,7 @@ function OpenList({
   const { popup, setOpen, listId, name } = choices;
   const close = () => setOpen(false);
   usePopupLayer(true, close);
+  useRelease(popup, held);
   usePlace(opener, positioner, { align: "start", modal: false });
   useFocusBack(popup, opener);
 
@@ -501,14 +508,23 @@ function OpenList({
     target?.focus({ preventScroll: true });
   }, [popup, byFinger]);
 
-  // After focus has come, and again whenever other options are drawn.
+  // After focus has come, and again whenever other options are drawn. A new query starts at the first
+  // match. The same query stays where it was, if that is still there.
   const count = countOf(groups);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: a new query starts at the first match.
+  const asked = useRef<string | null | undefined>(undefined);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `groups` stands for the options drawn.
   useLayoutEffect(() => {
     const items = itemsIn(popup.current);
     const current = items.find((item) => item.getAttribute("aria-selected") === "true");
-    lightUp(popup.current, (typed?.trim() ? !free && items[0] : current) || null);
-  }, [popup, typed, count, free]);
+    const start = (typed?.trim() ? !free && items[0] : current) || null;
+    const lit = asked.current === typed ? litIn(popup.current) : null;
+    asked.current = typed;
+    lightUp(popup.current, lit ?? start, lit === null);
+  }, [popup, typed, groups, free]);
+  useLayoutEffect(() => {
+    const { current: control } = opener;
+    return () => control?.removeAttribute("aria-activedescendant");
+  }, [opener]);
 
   const latest = useRef(close);
   useLayoutEffect(() => {
@@ -570,17 +586,19 @@ function OpenList({
             onPointerLeave={() => lightUp(popup.current, null)}
           >
             {groups.map((group, index) => {
-              const rows = group.items.map((option) => (
+              // By place, because a value may be anything, spaces included.
+              const first = countOf(groups.slice(0, index));
+              const rows = group.items.map((option, place) => (
                 <Option
                   key={option.value}
-                  id={`${listId}${option.value}`}
+                  id={`${listId}option${first + place}`}
                   option={option}
                   selected={option.value === chosen}
                   choose={choose}
                 />
               ));
               if (group.name === null) return rows;
-              const headingId = `${listId}${index}`;
+              const headingId = `${listId}group${index}`;
               return (
                 // biome-ignore lint/a11y/useSemanticElements: a fieldset inside a list is not a group of options.
                 <div

@@ -10,6 +10,7 @@ import "./layers";
 import "./pointer";
 import "./accessibility";
 import "./lifecycle";
+import "./changes";
 
 const {
   checkout = ".",

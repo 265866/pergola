@@ -1,18 +1,21 @@
 import {
+  createContext,
   type FocusEvent,
   type KeyboardEvent,
   type PointerEvent,
   type ReactElement,
   type ReactNode,
   type RefObject,
+  useContext,
   useEffect,
   useLayoutEffect,
   useRef,
+  useState,
   useSyncExternalStore,
 } from "react";
 import { createPortal } from "react-dom";
 import { useLayer } from "../provider/layers";
-import { placeOf, returnTo } from "./focus";
+import { hold, placeOf, returnTo } from "./focus";
 import { markModal, reachOverDialogs } from "./overDialog";
 
 /** What dialogs, menus and lists share: where they are drawn, what closes them, and their keys. */
@@ -27,6 +30,20 @@ export const useInBrowser = (): boolean =>
     () => false,
   );
 
+/** Whether the dialog around has opened: its layer is known and it has taken focus. */
+export const AroundContext = createContext<RefObject<boolean> | null>(null);
+
+/**
+ * False until the dialog around it has opened. React runs what is inside first, so a popup that is open
+ * from the start would count as the older one, and the dialog would cover it.
+ */
+export function useAfterAround(): boolean {
+  const around = useContext(AroundContext);
+  const [isAfter, setAfter] = useState(() => around?.current ?? true);
+  useLayoutEffect(() => setAfter(true), []);
+  return isAfter;
+}
+
 /** Draws at the end of the page, over anything that clips. A server draws nothing. */
 export function Portal({
   className,
@@ -35,7 +52,8 @@ export function Portal({
   className: string;
   children: ReactNode;
 }): ReactElement | null {
-  return useInBrowser()
+  const isAfter = useAfterAround();
+  return useInBrowser() && isAfter
     ? createPortal(<div className={className}>{children}</div>, document.body)
     : null;
 }
@@ -43,6 +61,7 @@ export function Portal({
 interface Closable {
   isTop: () => boolean;
   close: () => void;
+  isList: boolean;
 }
 
 const closables = new Set<Closable>();
@@ -58,8 +77,15 @@ function closeTop(event: globalThis.KeyboardEvent): void {
   }
 }
 
-/** Registers an open popup, and calls `onEscape` for the key when nothing is above it. */
-export function usePopupLayer(open: boolean, onEscape: () => void): { isTop: () => boolean } {
+/**
+ * Registers an open popup, and calls `onEscape` for the key when nothing is above it. A menu or a list also
+ * closes when a dialog opens, which it would otherwise lie over.
+ */
+export function usePopupLayer(
+  open: boolean,
+  onEscape: () => void,
+  isList = true,
+): { isTop: () => boolean } {
   const layer = useLayer(open);
   const { isTop } = layer;
   const latest = useRef(onEscape);
@@ -68,14 +94,14 @@ export function usePopupLayer(open: boolean, onEscape: () => void): { isTop: () 
   });
   useEffect(() => {
     if (!open) return;
-    const closable = { isTop, close: () => latest.current() };
+    const closable = { isTop, close: () => latest.current(), isList };
     if (closables.size === 0) document.addEventListener("keydown", closeTop);
     closables.add(closable);
     return () => {
       closables.delete(closable);
       if (closables.size === 0) document.removeEventListener("keydown", closeTop);
     };
-  }, [open, isTop]);
+  }, [open, isTop, isList]);
   return layer;
 }
 
@@ -183,6 +209,7 @@ export function useModal(
     (initialFocus?.current ?? dialog).focus({ preventScroll: true });
     const portal = [...document.body.children].find((child) => child.contains(dialog));
     const undo = [cover(portal ?? dialog), markModal(dialog)];
+    for (const layer of closables) if (layer.isList) layer.close();
     const comeBack = ({ target }: globalThis.FocusEvent) => {
       if (target instanceof Element && isCovered(target) && !isCovered(dialog)) {
         dialog.focus({ preventScroll: true });
@@ -353,9 +380,12 @@ export function useFocusBack(
   useLayoutEffect(() => {
     const { current: box } = popup;
     const place = opener.current && placeOf(opener.current);
+    // A dialog that takes over from here gives focus back to the control.
+    const held = box && hold(box, place);
     const leave = reachOverDialogs();
     return () => {
       leave();
+      if (held) held.open = false;
       if (!box?.contains(document.activeElement)) return;
       queueMicrotask(() => {
         const { activeElement } = document;
@@ -443,29 +473,29 @@ interface PressProps {
   onKeyDown: (event: KeyboardEvent<HTMLElement>) => void;
 }
 
+/** The press that opened a list and is not over yet. */
+export type Held = RefObject<{ at: number; x: number; y: number } | null>;
+
 /**
  * Opens a list as the mouse goes down, so that one press can open it, move and choose. A click
- * without a press is the keyboard, or a screen reader.
+ * without a press is the keyboard, or a screen reader. The open list ends the press with `useRelease`.
  */
-export function usePress(open: boolean, toggle: (open: boolean, by: OpenedBy) => void): PressProps {
+export function usePress(
+  open: boolean,
+  toggle: (open: boolean, by: OpenedBy) => void,
+): { press: PressProps; held: Held } {
   const pressed = useRef(false);
-  return {
+  const held: Held = useRef(null);
+  useEffect(() => {
+    if (!open) held.current = null;
+  }, [open]);
+  const press: PressProps = {
     onMouseDown(event) {
       if (event.button !== 0 || event.ctrlKey || isBlocked(event.currentTarget)) return;
       // The browser would move focus back to the button after the list has taken it.
       event.preventDefault();
       pressed.current = true;
-      if (!open) {
-        const { timeStamp: began, clientX, clientY } = event;
-        const letGo = ({ timeStamp, target, clientX: x, clientY: y }: globalThis.MouseEvent) => {
-          const item = itemAt(target);
-          // A sheet comes up over the very button that opened it, and may end with Delete.
-          if (!item || item.closest("[data-sheet]")) return;
-          const far = Math.hypot(x - clientX, y - clientY) >= DRAG_FAR;
-          if (far && timeStamp - began > DRAG) item.click();
-        };
-        document.addEventListener("mouseup", letGo, { once: true });
-      }
+      if (!open) held.current = { at: event.timeStamp, x: event.clientX, y: event.clientY };
       toggle(!open, "pointer");
     },
     onClick(event) {
@@ -480,6 +510,35 @@ export function usePress(open: boolean, toggle: (open: boolean, by: OpenedBy) =>
       toggle(true, event.key === "ArrowUp" ? "ArrowUp" : "key");
     },
   };
+  return { press, held };
+}
+
+/** Chooses the item of this list that the press which opened it is let go on. */
+export function useRelease(popup: RefObject<HTMLElement | null>, held: Held | undefined): void {
+  useEffect(() => {
+    if (!held?.current) return;
+    const cancel = () => {
+      held.current = null;
+    };
+    const release = ({ button, timeStamp, target, clientX, clientY }: globalThis.MouseEvent) => {
+      const { current: from } = held;
+      if (!from || button !== 0) return;
+      cancel();
+      const item = itemAt(target);
+      // A sheet comes up over the very button that opened it, and may end with Delete.
+      if (!item || !popup.current?.contains(item) || item.closest("[data-sheet]")) return;
+      const isFar = Math.hypot(clientX - from.x, clientY - from.y) >= DRAG_FAR;
+      if (isFar && timeStamp - from.at > DRAG) item.click();
+    };
+    document.addEventListener("mouseup", release);
+    document.addEventListener("pointercancel", cancel);
+    window.addEventListener("blur", cancel);
+    return () => {
+      document.removeEventListener("mouseup", release);
+      document.removeEventListener("pointercancel", cancel);
+      window.removeEventListener("blur", cancel);
+    };
+  }, [popup, held]);
 }
 
 /** Focuses the item a list should start on, or the list when a mouse opened it. */
@@ -518,8 +577,23 @@ export function useItems({
   close: () => void;
 }) {
   const typeahead = useTypeahead();
+  const last = useRef(-1);
+  // New items may leave out the one that had focus, or draw it as another element. The keys still
+  // belong to the list then, and go on from what is now in its place.
+  useLayoutEffect(() => {
+    const { activeElement } = document;
+    if (activeElement !== null && activeElement !== document.body) return;
+    const items = itemsIn(popup.current);
+    const next = items[Math.min(last.current, items.length - 1)];
+    if (next) focusItem(next);
+    else popup.current?.focus({ preventScroll: true });
+  });
   return {
-    onFocus: (event: FocusEvent) => light(event, true),
+    onFocus(event: FocusEvent) {
+      light(event, true);
+      const item = itemAt(event.target);
+      last.current = item ? itemsIn(popup.current).indexOf(item) : -1;
+    },
     onBlur: (event: FocusEvent) => light(event, false),
     onPointerMove(event: PointerEvent) {
       const item = itemAt(event.target);

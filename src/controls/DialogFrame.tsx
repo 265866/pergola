@@ -5,6 +5,7 @@ import {
   useCallback,
   useEffect,
   useId,
+  useLayoutEffect,
   useRef,
   useState,
 } from "react";
@@ -16,7 +17,15 @@ import type { DialogProps } from "./Dialog";
 import { FieldContext, isGiven } from "./field";
 import { useReturnFocus } from "./focus";
 import { IconButton } from "./IconButton";
-import { holdTab, Portal, useInBrowser, useModal, usePopupLayer } from "./popup";
+import {
+  AroundContext,
+  holdTab,
+  Portal,
+  useAfterAround,
+  useInBrowser,
+  useModal,
+  usePopupLayer,
+} from "./popup";
 import { useBothRefs } from "./refs";
 
 export interface DialogFrameProps extends DialogProps {
@@ -76,9 +85,10 @@ function useGone(open: boolean, box: RefObject<HTMLElement | null>, onGone: () =
  */
 export function DialogFrame(props: DialogFrameProps): ReactElement | null {
   const { open, onClosed } = props;
+  const isAfter = useAfterAround();
   const [isThere, setThere] = useState(open);
   if (open && !isThere) setThere(true);
-  if (!open && !isThere) return null;
+  if (!isAfter || (!open && !isThere)) return null;
   return (
     <Frame
       {...props}
@@ -120,10 +130,19 @@ function Frame({
   const titleId = useId();
   const descriptionId = useId();
   useGone(open, popup, onGone);
-  const { isTop } = usePopupLayer(open, () => {
-    if (!busy && closeOnEscape) onClose("escape");
-  });
-  useModal(useInBrowser() && open, popup, initialFocus);
+  const { isTop } = usePopupLayer(
+    open,
+    () => {
+      if (!busy && closeOnEscape) onClose("escape");
+    },
+    false,
+  );
+  const isShown = useInBrowser() && open;
+  useModal(isShown, popup, initialFocus);
+  const isOpen = useRef(false);
+  useLayoutEffect(() => {
+    isOpen.current = isShown;
+  }, [isShown]);
   // A press that closes a list over the dialog is not a press outside the dialog.
   const pressed = useRef(false);
 
@@ -172,37 +191,39 @@ function Frame({
           data-closed={closed}
           data-ending-style={closed}
         >
-          <FieldContext value={null}>
-            <div className="pg-dialog-head">
-              {isGiven(icon) ? <span className="pg-dialog-icon">{icon}</span> : null}
-              <div className="pg-dialog-words">
-                <h2 className="pg-dialog-title" id={titleId}>
-                  {text(title)}
-                </h2>
-                {isGiven(description) ? (
-                  <div className="pg-dialog-description" id={descriptionId}>
-                    {text(description)}
-                  </div>
-                ) : null}
+          <AroundContext value={isOpen}>
+            <FieldContext value={null}>
+              <div className="pg-dialog-head">
+                {isGiven(icon) ? <span className="pg-dialog-icon">{icon}</span> : null}
+                <div className="pg-dialog-words">
+                  <h2 className="pg-dialog-title" id={titleId}>
+                    {text(title)}
+                  </h2>
+                  {isGiven(description) ? (
+                    <div className="pg-dialog-description" id={descriptionId}>
+                      {text(description)}
+                    </div>
+                  ) : null}
+                </div>
+                {alert ? null : (
+                  <IconButton
+                    className="pg-dialog-close"
+                    label={labels.close}
+                    icon={<IconX size={16} />}
+                    disabled={busy}
+                    onClick={() => onClose("close-button")}
+                  />
+                )}
               </div>
-              {alert ? null : (
-                <IconButton
-                  className="pg-dialog-close"
-                  label={labels.close}
-                  icon={<IconX size={16} />}
-                  disabled={busy}
-                  onClick={() => onClose("close-button")}
-                />
-              )}
-            </div>
-            {isGiven(children) ? (
-              <div className="pg-dialog-body" ref={setBody} tabIndex={scrolls ? 0 : undefined}>
-                {children}
-              </div>
-            ) : null}
-            {isGiven(status) ? <div className="pg-dialog-status">{status}</div> : null}
-            {isGiven(footer) ? <div className="pg-dialog-footer">{footer}</div> : null}
-          </FieldContext>
+              {isGiven(children) ? (
+                <div className="pg-dialog-body" ref={setBody} tabIndex={scrolls ? 0 : undefined}>
+                  {children}
+                </div>
+              ) : null}
+              {isGiven(status) ? <div className="pg-dialog-status">{status}</div> : null}
+              {isGiven(footer) ? <div className="pg-dialog-footer">{footer}</div> : null}
+            </FieldContext>
+          </AroundContext>
         </div>
       </div>
     </Portal>

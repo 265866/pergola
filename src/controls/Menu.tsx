@@ -23,6 +23,7 @@ import { FieldContext, isGiven } from "./field";
 import { markPlace, returnTo } from "./focus";
 import { IconButton } from "./IconButton";
 import {
+  type Held,
   type OpenedBy,
   Portal,
   useFirstFocus,
@@ -31,6 +32,7 @@ import {
   usePlace,
   usePopupLayer,
   usePress,
+  useRelease,
 } from "./popup";
 import { useBothRefs } from "./refs";
 
@@ -132,7 +134,7 @@ export function Menu({
     setOwn(next);
     onOpenChange?.(next);
   };
-  const press = usePress(open, (next, how) => {
+  const { press, held } = usePress(open, (next, how) => {
     setBy(how);
     setOpen(next);
   });
@@ -178,6 +180,7 @@ export function Menu({
             label={label}
             align={align}
             by={by}
+            held={held}
             opener={opener}
             setOpen={setOpen}
           />
@@ -195,12 +198,13 @@ interface PopupProps extends Required<Pick<MenuProps, "items" | "label">> {
   id: string;
   align: "start" | "end";
   by: OpenedBy;
+  held: Held;
   opener: RefObject<HTMLButtonElement | null>;
   setOpen: (open: boolean) => void;
 }
 
 /** The open menu. */
-function Popup({ id, items, label, align, by, opener, setOpen }: PopupProps): ReactElement {
+function Popup({ id, items, label, align, by, held, opener, setOpen }: PopupProps): ReactElement {
   const text = useText();
   const phone = useMediaQuery(PHONE_QUERY);
   const positioner = useRef<HTMLDivElement>(null);
@@ -209,6 +213,7 @@ function Popup({ id, items, label, align, by, opener, setOpen }: PopupProps): Re
   const close = () => setOpen(false);
   usePopupLayer(true, close);
   usePlace(opener, positioner, { align, beside: !phone, modal: true });
+  useRelease(popup, held);
   useFirstFocus(popup, by);
   useFocusBack(popup, opener);
   const names = sections.flatMap(({ entries }) =>
