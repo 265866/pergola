@@ -878,6 +878,13 @@
       flex-basis: 100%;
     }
   }
+
+  @media (pointer: coarse) {
+    /* The room that the button keeps for a finger is the callout's padding. */
+    .pg-callout-close {
+      margin-inline-end: -12px;
+    }
+  }
 }
 
 /* src/content/CodeText.css */
@@ -992,6 +999,14 @@
     width: max-content;
     min-width: 100%;
     white-space: pre;
+  }
+
+  @media (pointer: coarse) {
+    /* The button's own room is the padding. */
+    .pg-code-head {
+      padding-block: 0;
+      padding-inline-end: 0;
+    }
   }
 }
 

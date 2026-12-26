@@ -220,10 +220,18 @@
       opacity: 1;
     }
 
+    /* The room that the button keeps for a finger is the head's own. */
+    .pg-sidebar-close {
+      margin-block: -6px;
+      margin-inline-end: -6px;
+    }
+
+    /* Mostly over the page's edge, where nothing is, and short of the app's name beside it. */
     .pg-sidebar-handle::before {
       content: "";
       position: absolute;
-      inset: -12px;
+      inset-block: -13px;
+      inset-inline: -2px -19px;
     }
   }
 

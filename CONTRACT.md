@@ -87,8 +87,9 @@ inside it, and nothing that has a class. `styles.css` does not have it: a page o
 10. **Optional props end in `| undefined`.** Apps with `exactOptionalPropertyTypes` need it.
 11. **Blocked is not gone.** Busy and disabled controls use `aria-disabled` and keep focus. A reason is
     written on the page. A tooltip is never the only place for a fact.
-12. **Fingers.** Anything pressed answers to 44px where the pointer is coarse. Inputs use
-    `--pg-fs-input`, which is 16px there. Nothing makes the page scroll sideways at 320px.
+12. **Fingers.** Anything pressed answers to 44px where the pointer is coarse, and shares none of that room with
+    anything else: a margin or the part around it keeps it free. Only the sidebar's handle is 41px wide, between the
+    app's name and the page. Inputs use `--pg-fs-input`, which is 16px there. Nothing makes the page scroll sideways at 320px.
 13. **Popups** are built on `src/controls/popup.tsx`, use the `--pg-z-*` tokens and carry `pg-` classes.
     A key pressed in a popup closes only the top layer.
 14. **Text is never cut unless a prop asks for it.** Addresses, hashes and keys are never shortened,
@@ -401,7 +402,8 @@ Shades are worked out on the root, so setting `--pg-page` on an element lower do
 ### Badge
 
 - **States:** neutral, toned, colored, outline, mono; link; toggle.
-- A toggle is a button with `aria-pressed`. A link and a toggle answer to 44px, and are drawn at 18px.
+- A toggle is a button with `aria-pressed`. A link and a toggle answer to 44px, and are drawn at 18px. On touch a line
+  of them is 44px tall, and each at least as wide.
 - **Classes:** `pg-badge`.
 
 ### Callout
@@ -607,7 +609,7 @@ Shades are worked out on the root, so setting `--pg-page` on an element lower do
 ### IconButton (built)
 
 - Named by `label`, which is also the tooltip unless there is a `title`. `spin` turns its own icon while busy, for Refresh.
-- Drawn at 28 or 32px with a 44px area on touch. With `href` it is a link, and
+- Drawn at 28 or 32px with a 44px area on touch, which its margin keeps free. With `href` it is a link, and
   a button in the same place while it is busy or disabled. So the ref may get either element.
 - **Classes:** `pg-icon-button`, `-icon`, `-badge`, with `pg-button`.
 

@@ -36,6 +36,11 @@ and says so here.
   loads later, because it would run now.
 - `drawPage()` holds a form until React has taken it over, and no longer only until the scripts have loaded. A form that
   React does not draw, such as one inside `dangerouslySetInnerHTML`, stays held.
+- On a touch screen, small buttons take more room. Each keeps the 44px that a finger needs free around it, with a margin of
+  6 or 8px on every side of an IconButton or CopyButton, so two of them stand 12 to 16px further apart. Links and
+  toggles in a Badge, "Show more" under a LineClamp, and the parts of a Headline that filter keep it above and under
+  them. Rows, cards, fields and the bars of the library use their own padding for it, so most stay as they were. With a
+  mouse nothing changes. Check places where several icon buttons fill a narrow line.
 - An `onClick` or another handler on an IconButton with `href` is typed for the element that is drawn, an anchor or a
   button. One that uses what only a button has no longer compiles there, and would have thrown. Ask first, with
   `event.currentTarget instanceof HTMLButtonElement`. A handler that says itself that it is for a button still compiles.
@@ -43,6 +48,9 @@ and says so here.
 
 ### Fixed
 
+- On a touch screen, a tap on the edge of a small button could press the one beside it, because both reached out over
+  the gap. No two targets share any room now, and what is drawn is always its own.
+- FormField includes the word "optional" in the description of its control.
 - Combobox, Select and Menu answer PageUp and PageDown, by eight items. In a Combobox without a search field, a space
   chooses.
 - A NumberField in a `FormField` or `SettingRow` that shows an `error` sends its number again when it is left. While

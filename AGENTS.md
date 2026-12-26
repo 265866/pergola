@@ -114,6 +114,9 @@ Know these before you change the files named.
   app's file, every mention of an exported name counts. Too much is fine, too little is not.
 - **Fonts** (`fonts.css`): another version of Inter or JetBrains Mono needs `tools/build-fonts.py` again, for
   the files and for the measures of the fonts drawn until they come.
+- **Fingers** (`tests/browser/touch.browser.ts`): whatever answers to more than it draws keeps that room free, by a
+  margin or by the padding of the part around it. The test looks at every state of every part, on a phone and on a
+  wide touch screen, for two targets that share any.
 - **One clipboard** (`src/hooks/useClipboard.ts`): `newest` counts every copy on the page. Whatever waits asks
   after each wait whether it still is the newest, before it writes, says or calls anything.
 - **`drawPage`** (`src/build/page.tsx`): it turns `style` attributes into `data-pg-style`. Its script's hash is

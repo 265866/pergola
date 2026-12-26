@@ -642,14 +642,24 @@
       display: block;
     }
 
+    /* The room that icon buttons keep for a finger is the row's, up to its edges. */
+    .pg-table-cell[data-kind="actions"] {
+      padding-block: 0;
+    }
+
+    .pg-table-cell[data-kind="actions"]:has(> .pg-icon-button:last-child) {
+      margin-inline-end: -8px;
+    }
+
     .pg-table-undo {
       position: relative;
+      margin-block: calc((var(--pg-touch) - 1lh) / 2);
     }
 
     .pg-table-undo::before {
       content: "";
       position: absolute;
-      inset: -13px -10px;
+      inset: calc(50% - var(--pg-touch) / 2) -10px;
     }
   }
 
