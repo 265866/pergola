@@ -1,6 +1,13 @@
 import { describe, expect, test } from "bun:test";
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import type { Page } from "playwright-core";
-import { galleryPages } from "./harness";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { PARTS } from "../../contract/parts";
+import { SignInScreen } from "../../src/layout/SignInScreen";
+import { galleryPages, launch } from "./harness";
 
 const open = galleryPages();
 
@@ -72,13 +79,24 @@ describe("the frame on a phone", () => {
   });
 
   test("fits a very narrow phone", async () => {
-    for (const part of ["AppShell", "PhoneNav", "RightRail"]) {
-      const { default: gallery } = await import(`../../gallery/parts/${part}.tsx`);
-      for (const { name } of gallery.states) {
-        const { page } = await open({ part, state: name, width: 320, height: 568 });
-        expect({ part, name, sideways: await sideways(page) }).toEqual({ part, name, sideways: 0 });
-      }
-    }
+    const parts = PARTS.filter(({ group }) => group === "A").map(({ slug }) => slug);
+    await Promise.all(
+      parts.map(async (part) => {
+        const { default: gallery } = await import(`../../gallery/parts/${part}.tsx`);
+        const states: { name: string; solo?: boolean }[] = gallery.states;
+        const views = states.filter(({ solo }) => solo).map(({ name }) => ({ state: name }));
+        const all = states.some(({ solo }) => !solo) ? [{}] : [];
+        for (const view of [...all, ...views]) {
+          const { page } = await open({ part, ...view, width: 320, height: 568 });
+          expect({ part, view, sideways: await sideways(page) }).toEqual({
+            part,
+            view,
+            sideways: 0,
+          });
+          await page.close();
+        }
+      }),
+    );
   });
 });
 
@@ -162,4 +180,404 @@ test("a held Enter key presses a button once", async () => {
   for (let repeat = 0; repeat < 5; repeat += 1) await page.keyboard.down("Enter");
   await page.keyboard.up("Enter");
   expect(await button.getAttribute("data-clicks")).toBe("1");
+});
+
+const activeText = (page: Page) =>
+  page.evaluate(() => {
+    const active = document.activeElement;
+    return `${active?.tagName.toLowerCase()} ${active === document.body ? "" : active?.textContent}`.trim();
+  });
+const announced = (page: Page) => page.locator(".pg-shell > [role=status]").textContent();
+const pause = (page: Page, ms: number) => page.waitForTimeout(ms);
+
+describe.concurrent("focus after moving to another page", () => {
+  const start = async (width = 1280) => {
+    const { page } = await open({ part: "SkipLink", state: "Moving between pages", width });
+    return page;
+  };
+  const go = (page: Page, name: string) =>
+    page.locator(".pg-sidebar").getByRole("link", { name, exact: true }).click();
+
+  test("nothing moves on first load", async () => {
+    const page = await start();
+    await pause(page, 200);
+    expect(await activeText(page)).toBe("body");
+    expect(await announced(page)).toBe("");
+  });
+
+  test("goes to a heading that arrives after a read, at the top, and says the title", async () => {
+    const page = await start();
+    await page.evaluate(() => window.scrollTo(0, 500));
+    await go(page, "Late");
+    await pause(page, 150);
+    expect(await activeText(page)).toBe("a Late");
+    await page.locator("h1:focus").waitFor();
+    expect(await activeText(page)).toBe("h1 Late");
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
+    await pause(page, 150);
+    expect(await announced(page)).toBe("Late · Lookout");
+  });
+
+  test("does not mistake the old page's heading for the new one", async () => {
+    const page = await start();
+    await go(page, "Kept");
+    await pause(page, 200);
+    expect(await page.locator("h1").textContent()).toBe("Start");
+    expect(await activeText(page)).toBe("a Kept");
+    expect(await announced(page)).toBe("");
+    await page.locator("h1:focus").waitFor();
+    expect(await activeText(page)).toBe("h1 Kept");
+    await pause(page, 150);
+    expect(await announced(page)).toBe("Kept · Lookout");
+  });
+
+  test("leaves a reader alone who has moved on while the page was loading", async () => {
+    const page = await start();
+    await go(page, "Late");
+    await page.locator(".pg-sidebar a[aria-current]", { hasText: "Late" }).waitFor();
+    await page.keyboard.press("Tab");
+    expect(await activeText(page)).toBe("a Kept");
+    await page.getByRole("heading", { name: "Late" }).waitFor();
+    await pause(page, 900);
+    expect(await activeText(page)).toBe("a Kept");
+  });
+
+  test("leaves focus in a field that the new page put it in", async () => {
+    const page = await start();
+    await go(page, "Field");
+    await pause(page, 1200);
+    expect(await page.evaluate(() => document.activeElement?.getAttribute("aria-label"))).toBe(
+      "Name",
+    );
+    expect(await announced(page)).toBe("Field · Lookout");
+  });
+
+  test("goes to the content after a second when no heading comes", async () => {
+    const page = await start();
+    await go(page, "Empty");
+    await pause(page, 500);
+    expect(await activeText(page)).toBe("a Empty");
+    await page.locator("#pg-main:focus").waitFor();
+  });
+
+  test("Back moves focus too", async () => {
+    const page = await start();
+    await go(page, "Field");
+    await page.getByLabel("Name").waitFor();
+    await page.goBack();
+    await page.locator("h1:focus").waitFor();
+    expect(await activeText(page)).toBe("h1 Start");
+  });
+
+  test("a reader stepping through tabs stays on the tab and in place", async () => {
+    const page = await start();
+    await go(page, "Tabs");
+    await page.locator("h1:focus").waitFor();
+    await page.evaluate(() => window.scrollTo(0, 30));
+    await page.getByRole("link", { name: "Tab two" }).click();
+    await pause(page, 1200);
+    expect(await activeText(page)).toBe("a Tab two");
+    expect(await page.evaluate(() => window.scrollY)).toBe(30);
+  });
+
+  test("goes to the heading from a phone's menu, not back to its button", async () => {
+    const page = await start(390);
+    await page.getByRole("button", { name: "Open menu" }).tap();
+    await page.getByRole("dialog").getByRole("link", { name: "Late", exact: true }).tap();
+    await page.locator("h1:focus").waitFor();
+    expect(await activeText(page)).toBe("h1 Late");
+  });
+});
+
+describe.concurrent("what sticks at the top", () => {
+  const edges = (page: Page) =>
+    page.evaluate(() => {
+      const edge = (selector: string) => {
+        const box = document.querySelector(selector)?.getBoundingClientRect();
+        return box ? { top: Math.round(box.top), bottom: Math.round(box.bottom) } : null;
+      };
+      return {
+        banner: edge(".pg-shell-banner"),
+        strip: edge(".pg-strip"),
+        tabs: edge(".pg-tabs"),
+        content: edge("[data-sticks]"),
+        rail: edge(".pg-rail-inside"),
+      };
+    });
+
+  test.each([
+    ["Stuck under a banner and the strip", 1280],
+    ["Stuck under a banner and the strip", 900],
+    ["Stuck under a banner and the strip", 390],
+    ["Stuck, on more than one line", 390],
+  ])("%s, at %dpx: no gap and no overlap", async (state, width) => {
+    const { page } = await open({ part: "Tabs", state, width, height: 700 });
+    await page.locator(".pg-tabs[data-stuck]").waitFor();
+    const { banner, strip, tabs, content, rail } = await edges(page);
+    expect(banner?.top).toBe(0);
+    expect(strip?.top).toBe(banner?.bottom as number);
+    expect(tabs?.top).toBe(strip?.bottom as number);
+    expect(content?.top).toBe(tabs?.bottom as number);
+    if (width >= 1192) expect(rail?.top).toBe(strip?.bottom as number);
+    if (state.includes("line")) expect((tabs?.bottom ?? 0) - (tabs?.top ?? 0)).toBeGreaterThan(100);
+
+    // A jump to a line, or focus from the keyboard, must not land under any of them.
+    const clear = await page.evaluate(() =>
+      Number.parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop),
+    );
+    expect(clear).toBeGreaterThanOrEqual(tabs?.bottom as number);
+  });
+
+  test("nothing shows through the banner, the strip or the tabs", async () => {
+    const { page } = await open({ part: "Tabs", state: "Stuck under a banner and the strip" });
+    const colors = await page.evaluate(() =>
+      [".pg-shell-banner", ".pg-strip", ".pg-tabs"].map((selector) => {
+        const element = document.querySelector(selector);
+        return element ? getComputedStyle(element).backgroundColor : null;
+      }),
+    );
+    expect(colors).toEqual(["rgb(0, 0, 0)", "rgb(0, 0, 0)", "rgb(0, 0, 0)"]);
+  });
+
+  test("the tabs say so only while they are stuck", async () => {
+    const { page } = await open({ part: "Tabs", state: "Stuck under a banner and the strip" });
+    await page.locator(".pg-tabs-lead").waitFor();
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await page.locator(".pg-tabs-lead").waitFor({ state: "detached" });
+    expect(await page.locator(".pg-tabs[data-stuck]").count()).toBe(0);
+  });
+
+  test("under a top bar, tabs stick to it and the strip scrolls away", async () => {
+    const { page } = await open({ part: "Tabs", state: "Stuck under a banner and the strip" });
+    await page.locator(".pg-shell").evaluate((shell) => {
+      shell.dataset.layout = "topbar";
+    });
+    await page.evaluate(() => window.scrollTo(0, 500));
+    const { banner, strip, tabs, content } = await edges(page);
+    expect(strip?.bottom).toBeLessThan(0);
+    expect(tabs?.top).toBe((banner?.bottom as number) + 52);
+    expect(content?.top).toBe(tabs?.bottom as number);
+  });
+});
+
+describe.concurrent("tabs that do not fit", () => {
+  const inView = (page: Page, name: string) =>
+    page
+      .getByRole("link", { name, exact: true })
+      .first()
+      .evaluate((tab) => {
+        const list = tab.closest(".pg-tabs-list")?.getBoundingClientRect();
+        const box = tab.getBoundingClientRect();
+        return list !== undefined && box.left >= list.left - 1 && box.right <= list.right + 1;
+      });
+  const more = (page: Page) =>
+    page.getByRole("navigation", { name: "Many pages" }).getAttribute("data-more");
+
+  test("start at the current one, and still do after a resize", async () => {
+    const { page } = await open({ part: "Tabs", width: 390 });
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
+    expect(await inView(page, "Releases")).toBe(true);
+    expect(await more(page)).toBe("both");
+    await page.setViewportSize({ width: 320, height: 800 });
+    await pause(page, 100);
+    expect(await inView(page, "Releases")).toBe(true);
+  });
+
+  test("can all be reached with the keyboard and with a wheel", async () => {
+    const { page } = await open({ part: "Tabs" });
+    const bar = page.getByRole("navigation", { name: "Many pages" });
+    await bar.getByRole("link", { name: "History" }).focus();
+    await page.locator('.pg-tabs[data-more="start"]').waitFor();
+    expect(await inView(page, "History")).toBe(true);
+    await bar.hover();
+    await page.mouse.wheel(0, -2000);
+    await page.locator('.pg-tabs[data-more="end"]').waitFor();
+    expect(await inView(page, "Overview")).toBe(true);
+  });
+
+  test("a blocked one says why where a finger can read it", async () => {
+    const { page } = await open({ part: "Tabs", width: 320 });
+    await page.getByRole("button", { name: /^Compare/ }).tap({ force: true });
+    const reason = page.locator(".pg-tabs-reason");
+    expect(await reason.textContent()).toBe("There is only one copy so far.");
+    const found = await box(page, ".pg-tabs-reason");
+    expect(found.x).toBeGreaterThanOrEqual(0);
+    expect(found.x + found.width).toBeLessThanOrEqual(320);
+  });
+});
+
+describe.concurrent("the title and what is around it", () => {
+  test.each([
+    "AppShell",
+    "PageHeader",
+    "PhoneNav",
+    "RightRail",
+    "SettingsLayout",
+    "SignInScreen",
+    "SkipLink",
+    "Tabs",
+  ])("every page of %s has exactly one main heading and one main landmark", async (part) => {
+    const { default: gallery } = await import(`../../gallery/parts/${part}.tsx`);
+    const states: { name: string; solo?: boolean }[] = gallery.states;
+    for (const { name } of states.filter(({ solo }) => solo)) {
+      const { page } = await open({ part, state: name });
+      const count = async (selector: string) => page.locator(selector).count();
+      expect({ name, h1: await count("h1"), main: await count("main") }).toEqual({
+        name,
+        h1: 1,
+        main: 1,
+      });
+      await page.close();
+    }
+  });
+
+  test("a phone keeps the main action and the kept one, and moves the rest", async () => {
+    const shownNames = async (width: number) => {
+      const { page } = await open({ part: "PageHeader", width });
+      const state = page.locator('[data-state="Five actions, so some are in a menu"]');
+      const names: string[] = [];
+      for (const button of await state.locator(".pg-button").all()) {
+        if (await button.isVisible()) names.push((await button.textContent()) ?? "");
+      }
+      return names;
+    };
+    expect(await shownNames(1280)).toEqual(["Check now", "Pause", "Add item"]);
+    expect(await shownNames(390)).toEqual(["Check now", "Add item"]);
+  });
+
+  test("the last crumb gives way first, and a path is never cut", async () => {
+    const { page } = await open({ part: "Breadcrumbs", width: 390 });
+    const cut = await page
+      .locator(".pg-crumb")
+      .evaluateAll((crumbs) =>
+        crumbs
+          .filter((crumb) => crumb.scrollWidth > crumb.clientWidth)
+          .map((crumb) => crumb.textContent?.slice(0, 11)),
+      );
+    expect(cut).toEqual(["A page with"]);
+  });
+
+  test("tabs, crumbs and settings pages answer to 44px under a finger", async () => {
+    for (const part of ["Tabs", "Breadcrumbs", "SettingsLayout"]) {
+      const { page } = await open({ part, width: 390 });
+      const small = await page
+        .locator(".pg-tab, .pg-crumb[href], .pg-settings-link")
+        .evaluateAll(
+          (elements) =>
+            elements
+              .map((element) => element.getBoundingClientRect())
+              .filter(({ width, height }) => width < 43.5 || height < 43.5).length,
+        );
+      expect({ part, small }).toEqual({ part, small: 0 });
+    }
+  });
+});
+
+test("settings pages are beside the content when wide, and all shown above it when not", async () => {
+  const wide = await open({ part: "SettingsLayout", state: "In a page" });
+  const side = await box(wide.page, ".pg-settings-nav");
+  const rows = await box(wide.page, ".pg-settings-content");
+  expect(rows.x).toBeGreaterThan(side.x + side.width);
+  expect(rows.width).toBe(720);
+
+  const { page } = await open({ part: "SettingsLayout", state: "In a page", width: 390 });
+  const nav = await box(page, ".pg-settings-nav");
+  expect((await box(page, ".pg-settings-content")).y).toBeGreaterThan(nav.y + nav.height);
+  for (const link of await page.locator(".pg-settings-link").all()) {
+    const found = await link.boundingBox();
+    expect(found && found.x >= 0 && found.x + found.width <= 390).toBe(true);
+  }
+});
+
+describe.concurrent("a sign-in page that a server writes", () => {
+  const css = readFileSync(join(import.meta.dir, "../../static.css"), "utf8");
+  const hash = createHash("sha256").update(css).digest("base64");
+  /** No scripts, no files, and no style but the one with this hash. */
+  const policy = `default-src 'none'; style-src 'sha256-${hash}'; form-action 'self'; base-uri 'none'`;
+  const markup = renderToStaticMarkup(
+    createElement(
+      SignInScreen,
+      {
+        brand: "Lookout",
+        title: "Sign in",
+        fields: createElement("input", { name: "token", "aria-label": "Token" }),
+        footer: "Ask an administrator for a token.",
+      },
+      "With the token from the server.",
+    ),
+  );
+  const html = (attributes: string) =>
+    `<!doctype html><html lang="en"${attributes}><head><meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Sign in</title><style>${css}</style></head>
+<body>${markup.replace("<form", '<form method="post" action="/sign-in"')}</body></html>`;
+
+  test("works without JavaScript under a policy with one inlined stylesheet", async () => {
+    let sent = "";
+    const server = Bun.serve({
+      hostname: "127.0.0.1",
+      port: 0,
+      async fetch(request) {
+        if (request.method === "POST") {
+          sent = await request.text();
+          return new Response("Signed in");
+        }
+        const dark = new URL(request.url).pathname === "/dark" ? ' data-theme="dark"' : "";
+        return new Response(html(dark), {
+          headers: { "content-type": "text/html", "content-security-policy": policy },
+        });
+      },
+    });
+    const browser = await launch();
+    try {
+      for (const phone of [false, true]) {
+        const context = await browser.newContext({
+          javaScriptEnabled: false,
+          colorScheme: "light",
+          viewport: phone ? { width: 320, height: 568 } : { width: 1280, height: 800 },
+          hasTouch: phone,
+          isMobile: phone,
+        });
+        const page = await context.newPage();
+        const problems: string[] = [];
+        page.on("console", (message) => problems.push(message.text()));
+        page.on("request", (request) => {
+          if (request.resourceType() !== "document") problems.push(request.url());
+        });
+        await page.goto(server.url.href);
+        const width = phone ? 320 : 1280;
+        const card = await box(page, ".pg-sign-in-card");
+        expect(card.width).toBe(phone ? 292 : 380);
+        expect(Math.abs(card.x * 2 + card.width - width)).toBeLessThanOrEqual(1);
+        const button = await box(page, ".pg-button");
+        expect(button.height).toBeGreaterThanOrEqual(phone ? 44 : 32);
+        expect(button.width).toBe(phone ? 292 : 330);
+        const color = (selector: string) =>
+          page.locator(selector).evaluate((element) => getComputedStyle(element).backgroundColor);
+        expect(await color("body")).toBe("rgb(255, 255, 255)");
+        expect(await color(".pg-button")).toBe("rgb(28, 27, 25)");
+        await page.goto(`${server.url.href}dark`);
+        expect(await color("body")).toBe("rgb(0, 0, 0)");
+        expect(problems).toEqual([]);
+
+        await page.getByLabel("Token").fill("abc");
+        await page.getByRole("button", { name: "Sign in" }).click();
+        await page.getByText("Signed in").waitFor();
+        expect(sent).toBe("token=abc");
+        await context.close();
+      }
+    } finally {
+      await browser.close();
+      await server.stop(true);
+    }
+  });
+
+  test("on a phone it starts at the top, clear of the keyboard", async () => {
+    const { page } = await open({ part: "SignInScreen", state: "Try again", width: 390 });
+    expect((await box(page, ".pg-sign-in-card")).y).toBeLessThan(40);
+    const wide = await open({ part: "SignInScreen", state: "Try again" });
+    const card = await box(wide.page, ".pg-sign-in-card");
+    const footer = await box(wide.page, ".pg-sign-in-footer");
+    expect(footer.y - (card.y + card.height)).toBe(16);
+  });
 });
