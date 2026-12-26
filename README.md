@@ -193,8 +193,15 @@ return new Response(body, { status, headers });
 With a server in another language, an `ETag` and a 304 are enough. Leave out what changes by itself, such
 as the time of the answer, or no two answers are ever the same.
 
-**Read once for all tabs.** `shareTabs(cache, user.id)` after `createPollCache()`. One tab reads and the
-others follow. Call what it returns when the person signs out.
+**Read once for all tabs.** One tab reads and the others follow. Pass the shared cache to each `usePoll`, and
+call what `shareTabs()` returns when the person signs out.
+
+```ts
+const cache = createPollCache();
+const stopSharing = shareTabs(cache, user.id); // Two people never share a name.
+// In each part
+const poll = usePoll({ key: "overview", read, every: 15_000, cache });
+```
 
 **Slow down when nobody looks.** `every: useWatched() ? 15_000 : 120_000`. It reads at once when somebody
 comes back.

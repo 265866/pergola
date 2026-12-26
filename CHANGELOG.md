@@ -23,7 +23,8 @@ The first release.
 - `useShortcuts()` and `useShortcutList()`.
 - `useClipboard()` and `copyText()`, which also work on plain HTTP and inside dialogs.
 - `useUnsavedGuard()`, `confirmLeave()`, `allowLeave()` and `hasUnsaved()`.
-- `usePoll()` and `createPollCache()`.
+- `usePoll()` and `createPollCache()`. The answer whose read began last wins, wherever it comes from, and
+  nothing from before a write or a sign-out shows after it. A paused part keeps its own screen.
 - Parts: Card, Headline, NeedsYouList with `useNeedsYouRuns`, StatusLabel, StatusDot, SeverityTag, Badge,
   Callout, EmptyState, ErrorState, ErrorBoundary, StatTiles, KeyValue, MetaRow, Timeline, ListRow, CodeText,
   CodeBlock, CodeSpans, Collapsible, LineClamp, Progress and Meter.
@@ -44,6 +45,7 @@ The first release.
   `bun run test:popups`.
 - `pergola/poll` with `readChanges()`, `shareTabs()` and `useWatched()`, and `pergola/poll-server` with
   `answerPolls()`, for polls that fetch only what changed. A `read` also gets `previous`, the last good data.
+  Tabs that share wait for a read that another one has begun.
 - What an answer to a poll repeats stays the same object, and a table draws a row again only when what it
   holds has changed. So never change either in place.
 - A table of more than 150 rows has `data-settling` for up to a second after it was sorted.

@@ -68,6 +68,9 @@ Know these before you change the files named.
 - **Clock** (`src/provider/clock.ts`): one timer, for the next moment at which a text changes. A part that
   shows time gives `useClock` a `next` that is never later than its text's next change, and an `id` with
   all that `next` uses. A `next` that is late leaves an old text on the page.
+- **Which answer wins** (`src/hooks/pollEntry.ts`): the rule is at the top of `PollEntry`. Whatever brings data in
+  goes through `take`, and whatever makes old answers wrong through `outdate`. What is newer is told by
+  `clock.exact()`, because `clock.get()` may be a second behind.
 - **Same objects** (`src/lib/keep.ts`): a poll's answer is made of the objects of the last one wherever they
   read the same. So `===` means "says the same", and nobody may change an answer or a row in place.
 - **Row elements** (`src/table/DataTable.tsx`): a row, its state and `columns` stand for one React element,
