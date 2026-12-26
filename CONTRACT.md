@@ -565,148 +565,181 @@ Shades are worked out on the root, so setting `--pg-page` on an element lower do
   becomes a button in the same place.
 - **Classes:** those of `Button`.
 
-### Menu
+### Menu (built)
 
 - **States:** closed, open; actions, links, downloads, choices, headings, notes; danger, busy, blocked.
 - Base UI Menu. Arrows, Home, End, typing ahead, Escape. Blocked items take focus and show their reason
   under the label. Focus returns to the trigger before an action runs, so an action can open a dialog.
   A link item is a real anchor.
-- **Phone:** a sheet from the bottom with 48px rows and a scrim.
-- **Classes:** `pg-menu`, `pg-menu-item`, `-label`, `-reason`, `-heading`, `-separator`, `-note`.
+- **Phone:** a sheet from the bottom with 48px rows and a scrim. `data-sheet` marks it.
+- **Classes:** `pg-menu`, `-group`, `-heading`, `-separator`, `-note`, `-backdrop`, and `pg-menu-item`,
+  `-icon`, `-words`, `-label`, `-reason`, `-end`.
 
-### Dialog
+### Dialog (built)
 
 - **States:** open, busy, scrolling, with status; four sizes.
 - Base UI Dialog, always controlled. Escape, the close button and, if allowed, an outside press call
   `onClose` with the reason, and nothing closes until `open` is false. A press on a toast is not outside.
   `busy` blocks all three.
-- Focus starts on the dialog, or on `initialFocus`, never on a footer button. It returns to what had it,
-  and falls back to the content when that has gone.
-- Header, status and footer stay while the body scrolls, at 85dvh at most.
+- Focus starts on the dialog, or on `initialFocus`, never on a footer button. It goes back as soon as the
+  dialog starts to close, unless the app has moved it: to what had it, to the same control rebuilt (by id,
+  or by name when no other on the page has that name), to the layer below, or to the content. It follows
+  that control for five more seconds, in case a refresh removes it.
+- Header, status and footer stay while the body scrolls, at 85dvh at most. A body that scrolls is a Tab
+  stop. The dialog makes room for toasts, so they never cover its buttons.
+- A server draws nothing for it.
 - **Phone:** a sheet from the bottom, full width, buttons stacked with the main one on top.
-- **Classes:** `pg-dialog`, `-backdrop`, `-head`, `-title`, `-description`, `-body`, `-status`, `-footer`.
+- **Classes:** `pg-dialog`, `-backdrop`, `-viewport`, `-head`, `-icon`, `-words`, `-title`,
+  `-description`, `-close`, `-body`, `-status`, `-footer`.
 - **Settled:** long forms belong on a page. The library never wraps one in a dialog by itself.
 
-### ConfirmDialog
+### ConfirmDialog (built)
 
 - **States:** normal, danger, busy, failed, tell only, type to confirm; facts, changes, a warning.
 - Base UI AlertDialog. Focus starts on Cancel. Escape and an outside press cancel, except while busy.
   With `onConfirm` it stays open and busy, shows what was thrown, and allows another try.
 - `confirm()` works outside React and resolves once. A second call cancels the first. The text stays
-  while it closes. `cancelConfirm()` is for a forced sign-out.
-- **Classes:** those of `Dialog`, with `pg-confirm`.
+  while it closes. `cancelConfirm()` is for a forced sign-out. Without a `ConfirmHost`, `confirm()`
+  rejects.
+- **Classes:** those of `Dialog`, with `pg-confirm`, `-content`, `-text`, `-change`, `-from`, `-to`.
 - **Settled:** it never replaces a control whose words carry the amount or the risk, such as placing an
   order or signing.
 
-### Toast
+### Toast (built)
 
 - **States:** four tones, detail, one action, up to `max` at once.
 - `ok` and `info` leave after 4 seconds, or 8 with an action. `warning` and `danger` stay. Time stops
   under the pointer, with focus inside, and in a hidden tab. When there are too many, quiet ones leave
   first. A problem waits and comes back, and is never dropped.
-- `danger` is an alert, the rest a status. F6 moves to the toasts. After one closes, focus goes to the
-  next, then back to where it was.
+- `danger` is an alert, the rest a status. F6 moves to the toasts and back. Escape there closes that
+  toast only. After one closes, focus goes to the next, then back to where it was. While a dialog is
+  open, Tab past the last button goes back into it.
 - Text passes through `useText()` when drawn, so hiding addresses changes toasts already open.
 - Above dialogs, and usable while one is open. Publishes `--pg-toast-height` for pages that need it.
-- **Phone:** under the strip.
-- **Classes:** `pg-toasts`, `pg-toast`, `-title`, `-detail`, `-action`, `-close`.
+- **Phone:** under the strip, or at the very top while a dialog is open.
+- **Classes:** `pg-toasts`, `pg-toast`, `-icon`, `-words`, `-title`, `-detail`, `-action`, `-close`.
 - **Settled:** a store of the library's own, because Base UI's limit makes the oldest inert, errors
   included.
 
-### FormField
+### FormField (built)
 
 - **States:** hint, error, warning, optional, required, tag, action; a hidden label; a reserved line.
 - Wires `id`, `aria-describedby`, `aria-invalid` and `aria-required` through context for the library's
   controls and through a function for others. `aria-describedby` names only what is drawn. An error
   replaces the hint. It is not an alert: the app moves focus with `focusFirstInvalid`.
+- One control per field, because its label names one. A dialog or popup inside starts afresh.
 - `FieldGroup` is a real `<fieldset>` and never sets `disabled` on it, which would drop focus.
 - **Phone:** fields in a row stack.
-- **Classes:** `pg-field`, `-label`, `-tag`, `-action`, `-hint`, `-error`, `-warning`, `pg-fieldset`,
-  `-legend`.
+- **Classes:** `pg-field`, `-head`, `-label`, `-required`, `-optional`, `-tag`, `-action`, `-notes`,
+  `-hint`, `-error`, `-warning`, `pg-fieldset`, `-legend`, `-fields`.
+- **Without JavaScript:** these classes and those of `TextField` need only `static.css`. The markup is a
+  `pg-field` that holds `pg-field-head` with the `pg-field-label`, `pg-text-field` with the
+  `pg-text-field-input`, and `pg-field-notes` with a `pg-field-hint` or `pg-field-error`.
+  `data-invalid` on `pg-text-field` draws it as wrong.
 
-### TextField
+### TextField (built)
 
 - **States:** empty, filled, invalid, locked, disabled, code, password with Show.
 - One native `<input>`. All its attributes pass through, and the ref is the input. It never trims,
   recases or corrects. It keeps nothing and writes no value into an attribute beyond the input's own.
+- `disabled` and `lockedReason` make it read-only with `aria-disabled`. It keeps focus, its text can be
+  copied, and a form still sends it. In a field, the field's id replaces `id`.
 - **Phone:** 16px text, 44px tall.
-- **Classes:** `pg-text-field`, `-input`, `-prefix`, `-suffix`, `-reveal`.
+- **Classes:** `pg-text-field`, `-input`, `-prefix`, `-suffix`, `-reveal`, `-reason`, and
+  `pg-text-field-group` around them. `reveal` needs JavaScript, so leave it out of a static page.
 
-### NumberField
+### NumberField (built)
 
-- **States:** empty, valid, unreadable, not whole, out of range, locked.
+- **States:** empty, valid, unreadable, not whole, out of range, too large to be exact, locked.
 - `type="text"` with `inputmode`. The text stays as typed. The number is null unless it is valid. Enter
   and leaving commit a valid change, Escape returns to `savedValue`. No arrows, no wheel, no separators.
-- A new value from outside does not replace what is being typed.
-- **Classes:** `pg-number-field`, `-unit`, `-reading`, with those of `TextField`.
+- Its own message waits until the field is left or Enter is pressed. The first Escape is for the number,
+  and the next for the dialog around it. Enter commits again while `savedValue` differs, to retry.
+- A new value from outside does not replace what is being typed. It shows once that is done.
+- **Classes:** `pg-number-field`, `-unit`, `-reading`, `-error`, with those of `TextField`.
 - **Settled:** money is this field with a `prefix`, and the app parses with `parseMoney`. Amounts beyond
   a JavaScript number use `TextField`.
 
-### Select
+### Select (built)
 
 - **States:** chosen, placeholder, a value that is not listed, blocked options, invalid, disabled.
 - `native="touch"` draws the browser's `<select>` where the pointer is coarse and Base UI's elsewhere.
   On a server it is the native one. The change keeps focus and value.
 - The trigger shows a label, never the raw value. New options keep the value. The popup opens over
   dialogs, turns up when there is no room, and is as wide as its longest option.
-- **Classes:** `pg-select`, `-trigger`, `-popup`, `-option`, `-group`.
+- **Classes:** `pg-select`, `-prefix`, `-trigger`, `-value`, `-arrow`, `-popup`, `-heading`, `-group`,
+  `-option`, `-label`, `-reason`. `data-native` is on `pg-select`.
 
-### Combobox
+### Combobox (built)
 
 - **States:** closed, open, filtering, no match, loading, a value that is not listed, create, free text.
-- Base UI Combobox with the library's own match, so typing needs no `Intl`. Arrows, Home, End, Page Up and
-  Page Down, Enter, Escape. Keys are ignored while a character is being composed. "No match" is announced.
+- Base UI Combobox with the library's own match, so typing needs no `Intl`. Arrows, Enter, Escape. Home
+  and End move in the text, as in any field. Keys are ignored while a character is being composed. "No
+  match" is announced.
+- Enter takes the first match, except with `mode="free"`, where it keeps the text as typed. A suggestion
+  there puts its `value` in the field. A picker that was emptied shows its choice again when it is left.
 - A popup over clipped tables and dialogs. A `detail` line is never cut.
 - **Phone:** 44px options, the full width.
-- **Classes:** `pg-combobox`, `-trigger`, `-input`, `-popup`, `-option`, `-detail`, `-hint`, `-create`.
+- **Classes:** `pg-combobox`, `-trigger`, `-box`, `-input`, `-popup`, `-search`, `-list`, `-heading`,
+  `-option`, `-label`, `-detail`, `-reason`, `-hint`, `-create`, `-none`, `-loading`.
 - **Known limit:** Base UI's combobox builds an `Intl.Collator` when drawn, so it cannot be drawn in an
   engine without `Intl`. It loads there. `tests/unit/engine.test.ts` leaves only this part out.
 
-### Switch
+### Switch (built)
 
 - **States:** on, off, busy, failed, locked.
 - A `<button role="switch">`. Space and Enter ask for the change. It moves only when `checked` does.
   Locked still reads as on or off, with the reason in text.
 - **Phone:** 44px for the whole row, label included.
-- **Classes:** `pg-switch`, `-track`, `-thumb`, `-label`, `-description`, `-error`.
+- **Classes:** `pg-switch`, `-row`, `-track`, `-thumb`, `-label`, `-state`, `-description`, `-error`.
 
-### SegmentedControl
+### SegmentedControl (built)
 
 - **States:** chosen, none chosen, counts, icons only, blocked options, invalid, links.
 - A radio group with one Tab stop. Arrows skip blocked options and choose, or only move with
   `arrows="focus"`. With addresses it is a list of links with `aria-current`.
+- The reason for a blocked option is written under the group, after the option's name.
 - `hideEmpty` never hides the chosen option.
 - **Phone:** full width in equal parts, 44px, labels wrap. `overflow="scroll"` keeps one line.
-- **Classes:** `pg-segments`, `pg-segment`, `-icon`, `-count`.
+- **Classes:** `pg-segments`, `-group`, `-reasons`, `pg-segment`, `-icon`, `-label`, `-count`.
 
-### SettingRow
+### SettingRow (built)
 
 - **States:** idle, saving, saved, failed, tagged, with a reset, a fact.
 - Labels its control through the same context as `FormField`. "Saved" is polite and lasts 2.5 seconds.
-- **Phone:** the control goes under the words, at full width for a text field.
-- **Classes:** `pg-setting`, `-label`, `-description`, `-state`, `-control`, `-error`.
+  An error is an alert, because it comes after the person has moved on.
+- **Phone:** the control goes under the words, at full width for a text field. A lone `Switch` stays
+  beside them.
+- **Classes:** `pg-setting`, `-words`, `-label`, `-tag`, `-description`, `-state`, `-reset`, `-control`,
+  `-error`.
 
-### SaveBar
+### SaveBar (built)
 
 - **States:** closed, open, busy, blocked, failed with Retry; page and inline.
 - Sets `--pg-save-bar-height` on the root while open and clears it after. Its text does not change to
-  "0 changes" as it leaves. The bar is a named region. It takes no focus when it opens.
+  "0 changes" as it leaves. The bar is a named region. It takes no focus when it opens, and gives focus
+  back to the field when it leaves.
+- It sticks to the bottom of the window. As the last direct child of `Page` it also reaches the page's
+  edges, and the bottom of a short page.
 - **Phone:** above the phone bar, with 44px buttons.
-- **Classes:** `pg-save-bar`, `-status`, `-error`, `-actions`.
+- **Classes:** `pg-save-bar`, `-inside`, `-words`, `-status`, `-reason`, `-error`, `-actions`.
 
-### CopyButton
+### CopyButton (built)
 
 - **States:** idle, copied, failed with the value shown; icon only or with its label; quiet.
 - Copies exactly `value`. A tick for two seconds and a polite "Copied" each time. When blocked it never
-  says "Copied": it calls `onFailed`, or shows the whole value in a selected field.
-- `quiet` only hides it where there is hover, and never from the keyboard.
-- **Classes:** `pg-copy`, `pg-copy-value`.
+  says "Copied": it calls `onFailed`, or shows the whole value in a selected field. That field is in a
+  small dialog, because a table would clip it.
+- `quiet` only hides it where there is hover, and never from the keyboard. It shows with its parent, or
+  with the table row, list row, fact, card or breadcrumbs around it.
+- **Classes:** `pg-copy`, `-label`, `-value`. `data-state` is "idle", "copied" or "failed".
 
-### ShortcutSheet
+### ShortcutSheet (built)
 
 - A `Dialog` with groups of keys and what they do. `Keys` draws Command or Control by platform, read in an
-  effect so a server's page matches.
-- **Classes:** `pg-shortcuts`, `-group`, `-row`, `pg-keys`, `pg-key`.
+  effect so a server's page matches. The names of the keys are labels.
+- **Classes:** `pg-shortcuts`, `-group`, `-title`, `-row`, `-label`, `-keys`, `-note`, `pg-keys`,
+  `pg-key`.
 
 ## E. Hooks, formatting and time
 

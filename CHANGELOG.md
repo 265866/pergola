@@ -30,3 +30,8 @@ and says so here.
 - `Page` takes `icon` and `titleRef`.
 - `--pg-tabs-height`, the height of sticky tabs, which `--pg-sticky-top` includes.
 - In a folded sidebar, a link without an icon shows the first two letters of its label.
+- Parts: FormField with FieldGroup, TextField, NumberField, Select, Combobox, Switch, SegmentedControl,
+  SettingRow, SaveBar and CopyButton.
+- Parts: Dialog, ConfirmDialog with `confirm()`, Toast with `toast()`, Menu, and ShortcutSheet with Keys.
+- `static.css` also styles `pg-field*` and `pg-text-field*`.
+- Labels: `blockedOption`, `keyNames`, `keyNamesMac`, `numberTooLarge` and `unsavedChanges`.
