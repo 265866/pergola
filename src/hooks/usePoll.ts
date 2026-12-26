@@ -109,6 +109,7 @@ export interface Poll<T> {
   /**
    * Takes new data without a read, such as what a write answered with. It counts as read now, for every part
    * and tab with this key, and drops any read that started before. A paused part keeps its own screen.
+   * All three do nothing once the cache was cleared after the part got them, so a late one is harmless.
    */
   set: (data: T) => void;
 }
@@ -181,7 +182,7 @@ function offer(place: Place, given: Given): Place {
   const { shown, from } = view(place);
   const isOlder =
     given.startedAt <= shown.startedAt || given.updatedAt <= (shown.updatedAt ?? NEVER);
-  if (!entry.shows(given.startedAt) || (from === key && isOlder)) return place;
+  if (!entry.lets(given) || (from === key && isOlder)) return place;
   const { updatedAt: checkedAt, startedAt: triedAt } = given;
   return { ...place, held: { ...EMPTY, ...given, has: true, checkedAt, triedAt }, heldKey: key };
 }
@@ -212,6 +213,7 @@ export function usePoll<T>(options: PollOptions<T>): Poll<T> {
   }
   if (initial && !Object.is(initial.at, place.offered?.at)) {
     place = { ...place, offered: { key, at: initial.at } };
+    place.entry.home.note(initial.at);
   }
   const given = place.offered?.key === key ? initial : undefined;
   if (place !== kept) {
@@ -268,15 +270,19 @@ export function usePoll<T>(options: PollOptions<T>): Poll<T> {
     return undefined;
   }, [entry, reader, home, key]);
 
-  const actions = useMemo(
-    () => ({
-      reload: () => entry.reload(reader),
+  const { clearedAt } = home;
+  const actions = useMemo(() => {
+    // The app may call them late, such as after a request, when somebody else has signed in.
+    const isOver = () => home.clearedAt !== clearedAt;
+    return {
+      reload: () => (isOver() ? Promise.resolve() : entry.reload(reader)),
       // By the key, because the cache may have forgotten this entry.
-      invalidate: () => home.invalidate(key),
-      set: (data: T) => home.entry(key).write(data),
-    }),
-    [entry, reader, home, key],
-  );
+      invalidate: () => (isOver() ? Promise.resolve() : home.invalidate(key)),
+      set: (data: T) => {
+        if (!isOver()) home.entry(key).write(data);
+      },
+    };
+  }, [entry, reader, home, key, clearedAt]);
 
   const { shown, from, tried } = view(place);
   // Nothing of this key, and no failure: it is asked for, or will be in a moment.

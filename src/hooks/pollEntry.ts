@@ -95,6 +95,19 @@ export const TAB_BLUR = 0.005;
 /** Between moments that the clock cannot tell apart. Hundreds of them are still one for another tab. */
 const STEP = 0.00001;
 
+/** A write or a sign-out. Nothing from before it comes onto a screen any more. */
+interface Cut {
+  /** By this tab's clock, for what was read. */
+  at: number;
+  /**
+   * The latest time of all data that the app had given by then. The app's clock may be set, and a server's
+   * may be another, so for its data the moment alone proves nothing.
+   */
+  given: number;
+}
+const NO_CUT: Cut = { at: NEVER, given: NEVER };
+const later = (one: Cut, other: Cut): Cut => (other.at > one.at ? other : one);
+
 /** Data the app already has. */
 export interface Given {
   data: unknown;
@@ -138,21 +151,23 @@ export class PollEntry {
   private knownAt = NEVER;
   /** When a part first asked for the data. */
   private askedAt = 0;
+  /** The time of the app's data that was taken last. It is not taken twice. */
+  private seededAt = NEVER;
   /** The last write to this key. */
-  wroteAt: number;
+  wrote: Cut;
 
   readonly home: Cache;
   private readonly key: string;
 
-  constructor(home: Cache, key: string, wroteAt: number) {
+  constructor(home: Cache, key: string, wrote: Cut) {
     this.home = home;
     this.key = key;
-    this.wroteAt = wroteAt;
+    this.wrote = wrote;
   }
 
   /** Nothing that began before it comes onto a screen any more. */
   get cut(): number {
-    return Math.max(this.wroteAt, this.home.wroteAt);
+    return later(this.wrote, this.home.wrote).at;
   }
 
   /**
@@ -163,9 +178,15 @@ export class PollEntry {
     return startedAt > Math.max(cut, this.home.clearedAt);
   }
 
+  /** The same for the app's data, which must not have been here before either. */
+  lets({ startedAt, updatedAt }: Given): boolean {
+    const { given } = later(this.wrote, this.home.wrote);
+    return this.shows(startedAt) && updatedAt > Math.max(given, this.seededAt);
+  }
+
   /** Whether to keep it here in place of what is here, which may be from as late as `knownAt`. */
-  private takes(startedAt: number, knownAt = this.knownAt): boolean {
-    return this.shows(startedAt) && startedAt > knownAt;
+  private takes(startedAt: number): boolean {
+    return this.shows(startedAt) && startedAt > this.knownAt;
   }
 
   readonly get = (): PollState => this.state;
@@ -217,9 +238,13 @@ export class PollEntry {
   }
 
   /** Takes data the app already has, unless what is here is newer. */
-  seed({ data, updatedAt, startedAt }: Given): void {
-    const { state } = this;
-    if (!this.takes(startedAt, state.startedAt) || (state.updatedAt ?? NEVER) >= updatedAt) return;
+  seed(given: Given): void {
+    const { data, updatedAt, startedAt } = given;
+    // What no part may take up any more does not count.
+    const here = this.shows(this.state.startedAt) ? this.state : EMPTY;
+    const isNewer = startedAt > here.startedAt && updatedAt > (here.updatedAt ?? NEVER);
+    if (!isNewer || !this.lets(given)) return;
+    this.seededAt = updatedAt;
     this.seeded = true;
     this.followed = false;
     this.take(data, startedAt, 2 * APP_BLUR, startedAt + APP_BLUR, updatedAt);
@@ -256,13 +281,13 @@ export class PollEntry {
 
   /** After a write. What began before it does not count any more, and who waits for it gets what is read now. */
   invalidate(): Promise<void> {
-    this.wroteAt = this.home.moment();
+    this.wrote = this.home.cut();
     return promised((waiter) => this.restart(waiter));
   }
 
   /** Takes what a write answered with, which is newer than all that began before now. */
   write(data: unknown): void {
-    this.wroteAt = this.home.moment();
+    this.wrote = this.home.cut();
     const startedAt = this.home.moment();
     this.followed = false;
     this.home.peers?.ended(this.key, startedAt, { data });
@@ -287,8 +312,9 @@ export class PollEntry {
     }
   }
 
+  /** Nothing was tried since the last write. What failed since then waits like any other failure. */
   private get isStale(): boolean {
-    return this.stale || (this.state.has && !this.shows(this.state.startedAt));
+    return this.stale || (this.state.has && !this.shows(this.state.triedAt));
   }
 
   private set(change: Partial<PollState>): void {
@@ -522,9 +548,11 @@ export class Cache implements PollCache {
   /** The last sign-out. */
   clearedAt = NEVER;
   /** The last write to every key. */
-  wroteAt = NEVER;
+  wrote = NO_CUT;
   /** The last write to a key that was forgotten since. Any new entry may be the one. */
-  private forgotAt = NEVER;
+  private forgot = NO_CUT;
+  /** The latest time of the app's data so far. */
+  private given = NEVER;
   /** Set to share the reads with other tabs. */
   peers: Peers | null = null;
   private readonly entries = new Map<string, PollEntry>();
@@ -546,8 +574,17 @@ export class Cache implements PollCache {
     return this.last;
   }
 
+  cut(): Cut {
+    return { at: this.moment(), given: this.given };
+  }
+
+  /** Call it for all data that the app gives, whether it is taken or not. */
+  note(at: number): void {
+    if (at > this.given) this.given = at;
+  }
+
   entry(key: string): PollEntry {
-    const entry = this.entries.get(key) ?? new PollEntry(this, key, this.forgotAt);
+    const entry = this.entries.get(key) ?? new PollEntry(this, key, this.forgot);
     this.use(key, entry);
     return entry;
   }
@@ -572,14 +609,14 @@ export class Cache implements PollCache {
       this.trims = false;
       const idle = [...this.entries].filter(([, entry]) => entry.idle);
       for (const [key, entry] of idle.slice(0, -KEPT)) {
-        this.forgotAt = Math.max(this.forgotAt, entry.wroteAt);
+        this.forgot = later(this.forgot, entry.wrote);
         this.entries.delete(key);
       }
     });
   }
 
   invalidate(key: string | null): Promise<void> {
-    if (key === null) this.wroteAt = this.moment();
+    if (key === null) this.wrote = this.cut();
     // A key that nobody has used gets an entry too, which refuses what began before the write.
     const entries = key === null ? [...this.entries.values()] : [this.entry(key)];
     const reads = entries.map((entry) => entry.invalidate());
@@ -601,7 +638,8 @@ export class Cache implements PollCache {
   }
 
   clear(): void {
-    this.clearedAt = this.wroteAt = this.moment();
+    this.wrote = this.cut();
+    this.clearedAt = this.wrote.at;
     for (const [key, entry] of [...this.entries]) {
       entry.reset();
       if (entry.idle) this.entries.delete(key);
