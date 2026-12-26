@@ -21,7 +21,7 @@ export interface IconButtonProps
   spin?: boolean | undefined;
   /** A small mark on its corner, usually a `NavBadge`. Add its meaning to `label`. */
   badge?: ReactNode | undefined;
-  /** Makes it a link that looks the same. */
+  /** Makes it a link that looks the same, and a button while it cannot be followed. */
   href?: string | undefined;
   /** With `href`: opens in a new tab. */
   external?: boolean | undefined;
@@ -57,7 +57,7 @@ export function IconButton({
       {badge ? <span className="pg-icon-button-badge">{badge}</span> : null}
     </>
   );
-  if (href !== undefined && !disabled) {
+  if (href !== undefined && !disabled && !busy) {
     return (
       <Link
         ref={kept}

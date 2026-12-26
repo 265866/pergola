@@ -2,7 +2,7 @@ import { expect, mock, test } from "bun:test";
 import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { IconButton, IconRefresh } from "../../../index";
-import { show } from "../../render";
+import { expectFocus, show } from "../../render";
 
 test("is named by its label", () => {
   show(<IconButton label="Refresh" icon={<IconRefresh />} />);
@@ -33,4 +33,19 @@ test("with an address it is a link, and a button again when disabled", () => {
   view.rerender(<IconButton label="Open" icon={<IconRefresh />} href="/a" disabled />);
   expect(screen.queryByRole("link")).toBeNull();
   expect(screen.getByRole("button", { name: "Open" })).toBeTruthy();
+});
+
+test("a link that is busy cannot be followed, and keeps the focus", async () => {
+  const icon = <IconRefresh />;
+  const before = location.hash;
+  const view = show(<IconButton label="Open" icon={icon} href="#b" />);
+  screen.getByRole("link").focus();
+  view.rerender(<IconButton label="Open" icon={icon} href="#b" busy />);
+  expect(screen.queryByRole("link")).toBeNull();
+  const button = screen.getByRole("button", { name: "Open" });
+  expect(button.getAttribute("aria-disabled")).toBe("true");
+  expect(button.getAttribute("aria-busy")).toBe("true");
+  expectFocus(button);
+  await userEvent.click(button);
+  expect(location.hash).toBe(before);
 });
