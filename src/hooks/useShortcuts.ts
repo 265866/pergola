@@ -73,6 +73,8 @@ const PRESSABLE = 'a[href], button, summary, input, select, [role="button"], [ro
 /** Whether typing in this element writes something. A native select jumps to what is typed. */
 function takesText(target: Element): boolean {
   if (target.matches("textarea, select")) return true;
+  // The button of a Combobox, whose search field comes with its list. In that of a Select, letters choose.
+  if (target.matches('button[aria-haspopup="dialog"]')) return false;
   if (target instanceof HTMLInputElement) return !NOT_TEXT.has(target.type);
   if (target instanceof HTMLElement && target.isContentEditable) return true;
   return target.closest(`${TEXT_ROLES}, [contenteditable]:not([contenteditable="false"])`) !== null;

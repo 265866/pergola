@@ -1,8 +1,17 @@
 import { afterEach, describe, expect, mock, test } from "bun:test";
-import { act, render, renderHook } from "@testing-library/react";
+import { act, render, renderHook, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { type ReactNode, useEffect, useState } from "react";
 import { renderToString } from "react-dom/server";
-import { openLayer, type Shortcut, useLayer, useShortcutList, useShortcuts } from "../../../index";
+import {
+  Combobox,
+  openLayer,
+  Select,
+  type Shortcut,
+  useLayer,
+  useShortcutList,
+  useShortcuts,
+} from "../../../index";
 
 interface Press extends KeyboardEventInit {
   on?: Element | null;
@@ -282,6 +291,26 @@ describe("when it stays quiet", () => {
     expect(always).toHaveBeenCalledTimes(texts.length);
     for (const on of container.querySelectorAll("[data-other]")) press("j", { on });
     expect(run).toHaveBeenCalledTimes(2);
+  });
+
+  test("not after a choice in a Combobox, whose button takes no text, but on a Select, whose button does", async () => {
+    const run = mock();
+    const options = ["One", "Two"].map((label) => ({ value: label, label }));
+    render(
+      <>
+        <Keys shortcuts={[shortcut("j", run)]} />
+        <Combobox label="Fruit" value={null} onChange={() => {}} options={options} />
+        <Select label="Size" native="never" value={null} onChange={() => {}} options={options} />
+      </>,
+    );
+    const [fruit, size] = screen.getAllByRole("combobox");
+    await userEvent.click(fruit as HTMLElement);
+    await userEvent.click(screen.getByRole("option", { name: "Two" }));
+    expect(document.activeElement).toBe(fruit as HTMLElement);
+    press("j", { on: fruit ?? null });
+    expect(run).toHaveBeenCalledTimes(1);
+    press("j", { on: size ?? null });
+    expect(run).toHaveBeenCalledTimes(1);
   });
 
   test("while a character is being composed, or once something else took the key", () => {
