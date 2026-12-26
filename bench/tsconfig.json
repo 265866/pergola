@@ -1,0 +1,6 @@
+{
+  "extends": "../tsconfig.json",
+  "compilerOptions": { "paths": { "pergola": ["../index.ts"] } },
+  "include": ["."],
+  "exclude": []
+}

@@ -1,0 +1,6 @@
+@import "pergola/layers.css";
+@import "pergola/styles.css";
+:root {
+  --pg-accent: light-dark(#5b45d6, #8b7dff);
+  --pg-on-accent: light-dark(#ffffff, #000000);
+}
