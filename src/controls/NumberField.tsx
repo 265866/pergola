@@ -1,6 +1,19 @@
-import type { ReactElement, ReactNode, Ref } from "react";
-import { stub } from "../lib/stub";
+import {
+  type KeyboardEvent,
+  type ReactElement,
+  type ReactNode,
+  type Ref,
+  useId,
+  useRef,
+  useState,
+} from "react";
+import { cx } from "../lib/cx";
 import type { ControlSize } from "../lib/types";
+import { useLabels } from "../provider/context";
+import { useText } from "../provider/text";
+import { isGiven, useField } from "./field";
+import { readNumber } from "./number";
+import { TextField } from "./TextField";
 
 export interface NumberFieldProps {
   ref?: Ref<HTMLInputElement> | undefined;
@@ -37,6 +50,124 @@ export interface NumberFieldProps {
  * A number typed as text. It never clamps, rounds or rewrites what was typed, and says what is wrong
  * instead. Use a `TextField` for amounts too large for a JavaScript number.
  */
-export function NumberField(props: NumberFieldProps): ReactElement {
-  return stub("NumberField", props);
+export function NumberField({
+  ref,
+  value,
+  onValueChange,
+  onCommit,
+  savedValue,
+  min,
+  max,
+  integer,
+  unit,
+  prefix,
+  reading,
+  size,
+  label,
+  error,
+  disabled,
+  lockedReason,
+  name,
+  placeholder,
+}: NumberFieldProps): ReactElement {
+  const labels = useLabels();
+  const text = useText();
+  const field = useField();
+  const errorId = useId();
+  const readingId = useId();
+  const read = (typed: string) => readNumber(typed, { min, max, integer });
+
+  // What is being typed. It wins over `value` until it is committed, so a refresh cannot take it.
+  const [draft, setDraft] = useState<string | null>(null);
+  // Half a number is not a mistake yet. A message waits until the field is left.
+  const [settled, setSettled] = useState(true);
+  const shown = draft ?? value;
+  const { number, problem } = read(shown);
+
+  const committed = useRef<number | null>(null);
+  const base = useRef({ saved: savedValue, number: read(savedValue ?? value).number });
+  if (base.current.saved !== savedValue) {
+    base.current = { saved: savedValue, number: read(savedValue ?? value).number };
+    committed.current = null;
+  }
+
+  const commit = (again: boolean) => {
+    setSettled(true);
+    if (draft === null && !again) return;
+    if (draft !== null && draft !== value) onValueChange(draft, number);
+    setDraft(null);
+    if (number === null) return;
+    const changed =
+      number !== (committed.current ?? base.current.number) ||
+      (again && number !== base.current.number);
+    if (!changed) return;
+    committed.current = number;
+    onCommit?.(number);
+  };
+
+  const keyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (event.nativeEvent.isComposing) return;
+    if (event.key === "Enter" && !event.repeat) commit(true);
+    if (event.key === "Escape" && savedValue !== undefined && shown !== savedValue) {
+      // The first Escape is for the number. A dialog around it closes on the next.
+      event.preventDefault();
+      event.stopPropagation();
+      setDraft(null);
+      setSettled(true);
+      onValueChange(savedValue, read(savedValue).number);
+    }
+  };
+
+  const messages = {
+    unreadable: labels.numberUnreadable,
+    whole: labels.numberWhole,
+    range: labels.numberRange(min, max),
+    large: labels.numberTooLarge,
+  };
+  const wrong = settled && problem !== null;
+  const showError = wrong && !field?.hasError;
+  const showReading = isGiven(reading) && !wrong;
+
+  return (
+    <div className="pg-number-field">
+      <TextField
+        ref={ref}
+        value={shown}
+        onValueChange={(typed) => {
+          if (problem === null) setSettled(false);
+          setDraft(typed);
+          onValueChange(typed, read(typed).number);
+        }}
+        onFocus={() => {
+          if (savedValue !== undefined) return;
+          base.current = { saved: undefined, number };
+          committed.current = null;
+        }}
+        onBlur={() => commit(false)}
+        onKeyDown={keyDown}
+        size={size}
+        inputMode={min !== undefined && min >= 0 ? (integer ? "numeric" : "decimal") : "text"}
+        autoComplete="off"
+        name={name}
+        placeholder={placeholder}
+        prefix={prefix}
+        suffix={isGiven(unit) ? <span className="pg-number-field-unit">{text(unit)}</span> : null}
+        disabled={disabled}
+        lockedReason={lockedReason}
+        invalid={wrong}
+        aria-label={label}
+        aria-describedby={cx(showReading && readingId, showError && errorId) || undefined}
+      />
+      {showReading ? (
+        <p className="pg-number-field-reading" id={readingId}>
+          {text(reading)}
+        </p>
+      ) : null}
+      {showError ? (
+        <p className="pg-number-field-error" id={errorId}>
+          {isGiven(error) ? text(error) : messages[problem]}
+        </p>
+      ) : null}
+    </div>
+  );
 }

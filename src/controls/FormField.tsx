@@ -1,5 +1,8 @@
-import type { ReactElement, ReactNode } from "react";
-import { notBuilt, stub } from "../lib/stub";
+import { type ReactElement, type ReactNode, useId, useMemo } from "react";
+import { cx } from "../lib/cx";
+import { useLabels } from "../provider/context";
+import { useText } from "../provider/text";
+import { FieldContext, isGiven, useField } from "./field";
 
 /** What a control needs to belong to its field. Spread it on an input of the app's own. */
 export interface FieldControlProps {
@@ -40,13 +43,101 @@ export interface FormFieldProps {
 }
 
 /** A label, a control, and the hint or error that belongs to it. */
-export function FormField(props: FormFieldProps): ReactElement {
-  return stub("FormField", props);
+export function FormField({
+  label,
+  hideLabel = false,
+  hint,
+  error,
+  warning,
+  optional = false,
+  required = false,
+  tag,
+  action,
+  reserveError = false,
+  width = "full",
+  anchor,
+  children,
+}: FormFieldProps): ReactElement {
+  const labels = useLabels();
+  const text = useText();
+  const id = useId();
+  const labelId = `${id}label`;
+  const hintId = `${id}hint`;
+  const errorId = `${id}error`;
+  const warningId = `${id}warning`;
+  const hasError = isGiven(error);
+  const hasHint = !hasError && isGiven(hint);
+  const hasWarning = !hasError && isGiven(warning);
+  const describedBy =
+    cx(hasHint && hintId, hasWarning && warningId, hasError && errorId) || undefined;
+
+  const field = useMemo(
+    () => ({
+      control: {
+        id,
+        "aria-describedby": describedBy,
+        "aria-invalid": hasError || undefined,
+        "aria-required": required || undefined,
+      } satisfies FieldControlProps,
+      labelId,
+      hasError,
+    }),
+    [id, labelId, describedBy, hasError, required],
+  );
+
+  return (
+    <div className="pg-field" id={anchor} data-width={width}>
+      <div
+        className={cx(
+          "pg-field-head",
+          hideLabel && !isGiven(tag) && !isGiven(action) && "pg-sr-only",
+        )}
+      >
+        <label
+          className={cx("pg-field-label", hideLabel && "pg-sr-only")}
+          id={labelId}
+          htmlFor={id}
+        >
+          {text(label)}
+        </label>
+        {required ? (
+          <span className="pg-field-required" aria-hidden="true">
+            *
+          </span>
+        ) : null}
+        {optional ? <span className="pg-field-optional">{labels.optional}</span> : null}
+        {isGiven(tag) ? <span className="pg-field-tag">{text(tag)}</span> : null}
+        {isGiven(action) ? <span className="pg-field-action">{action}</span> : null}
+      </div>
+      <FieldContext value={field}>
+        {typeof children === "function" ? children(field.control) : children}
+      </FieldContext>
+      {reserveError || hasHint || hasWarning || hasError ? (
+        <div className="pg-field-notes" data-reserve={reserveError || undefined}>
+          {hasHint ? (
+            <p className="pg-field-hint" id={hintId}>
+              {text(hint)}
+            </p>
+          ) : null}
+          {hasWarning ? (
+            <p className="pg-field-warning" id={warningId}>
+              {text(warning)}
+            </p>
+          ) : null}
+          {hasError ? (
+            <p className="pg-field-error" id={errorId}>
+              {text(error)}
+            </p>
+          ) : null}
+        </div>
+      ) : null}
+    </div>
+  );
 }
 
 /** The props of the field around a control, or null outside one. */
 export function useFieldControl(): FieldControlProps | null {
-  return notBuilt("useFieldControl");
+  return useField()?.control ?? null;
 }
 
 export interface FieldGroupProps {
@@ -60,11 +151,45 @@ export interface FieldGroupProps {
 }
 
 /** Fields that answer one question together, in a real `<fieldset>`. */
-export function FieldGroup(props: FieldGroupProps): ReactElement {
-  return stub("FieldGroup", props);
+export function FieldGroup({
+  legend,
+  hideLegend = false,
+  hint,
+  error,
+  direction = "column",
+  children,
+}: FieldGroupProps): ReactElement {
+  const text = useText();
+  const id = useId();
+  const hasError = isGiven(error);
+  const hasNote = hasError || isGiven(hint);
+  return (
+    <fieldset
+      className="pg-fieldset"
+      data-direction={direction}
+      aria-describedby={hasNote ? id : undefined}
+    >
+      <legend className={cx("pg-fieldset-legend", hideLegend && "pg-sr-only")}>
+        {text(legend)}
+      </legend>
+      <div className="pg-fieldset-fields">{children}</div>
+      {hasNote ? (
+        <p className={hasError ? "pg-field-error" : "pg-field-hint"} id={id}>
+          {text(hasError ? error : hint)}
+        </p>
+      ) : null}
+    </fieldset>
+  );
 }
 
 /** Moves focus to the first invalid control in a form, after a submit was refused. */
 export function focusFirstInvalid(form: HTMLElement): boolean {
-  return notBuilt("focusFirstInvalid", form);
+  for (const invalid of form.querySelectorAll<HTMLElement>('[aria-invalid="true"]')) {
+    // A group is invalid as a whole. Its one Tab stop takes the focus.
+    const target =
+      invalid.tabIndex >= 0 ? invalid : invalid.querySelector<HTMLElement>('[tabindex="0"]');
+    target?.focus();
+    if (target && document.activeElement === target) return true;
+  }
+  return false;
 }
