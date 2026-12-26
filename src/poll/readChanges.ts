@@ -19,6 +19,9 @@ export class AnswerError extends Error {
 /** Something on the way may have marked the tag as weak, after compressing the answer. */
 const bare = (tag: string | null) => tag?.replace(/^W\//, "") ?? null;
 
+const isPatch = (type: string | null) =>
+  type?.split(";")[0]?.trim().toLowerCase() === "application/json-patch+json";
+
 /**
  * Makes a `read` for `usePoll` that fetches only what is new. It sends the tag of the data that is
  * there, and takes "not changed" (304) or a list of changes for an answer. With a server that knows
@@ -30,10 +33,10 @@ export function readChanges<T>(
   // By the data itself, so a cache that is cleared at sign-out leaves nothing behind here.
   const tags = new WeakMap<object, string>();
 
-  const read = async (context: PollContext): Promise<T> => {
-    const { signal, previous } = context;
-    const known =
-      typeof previous === "object" && previous !== null ? tags.get(previous) : undefined;
+  const request = async (
+    { signal, previous }: PollContext,
+    known: string | undefined,
+  ): Promise<T> => {
     const answer = await ask({
       signal,
       headers: {
@@ -45,7 +48,7 @@ export function readChanges<T>(
     if (!answer.ok) throw new AnswerError(answer.status);
 
     let data: unknown;
-    if (answer.headers.get("Content-Type")?.startsWith("application/json-patch+json")) {
+    if (isPatch(answer.headers.get("Content-Type"))) {
       try {
         if (!known || bare(answer.headers.get("Delta-Base")) !== bare(known))
           throw new Error("base");
@@ -53,13 +56,20 @@ export function readChanges<T>(
       } catch (error) {
         // Changes to something else than what is here. All of it, then.
         if (!known || signal.aborted) throw error;
-        return read({ signal, previous: undefined });
+        return request({ signal, previous }, undefined);
       }
-    } else data = keep(previous, await answer.json());
+    } else data = await answer.json();
+    // The poll puts what is the same back in place too. After this it finds nothing to do, and the
+    // object that it keeps is the one with the tag.
+    data = keep(previous, data);
 
     const tag = answer.headers.get("ETag");
     if (tag && typeof data === "object" && data !== null) tags.set(data, tag);
     return data as T;
   };
-  return read;
+  return (context) => {
+    const { previous } = context;
+    const isTagged = typeof previous === "object" && previous !== null;
+    return request(context, isTagged ? tags.get(previous) : undefined);
+  };
 }

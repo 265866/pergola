@@ -58,16 +58,28 @@ export function toPatch(before: unknown, after: unknown): PatchStep[] {
   return steps;
 }
 
-/** Follows the steps without changing `data`: what no step names stays the same object. */
+/**
+ * Follows the steps without changing `data`: what no step names stays the same object. The steps come
+ * from a server, so anything that is not exactly a step throws, and then all of the data is read.
+ */
 export function applyPatch(data: unknown, steps: readonly PatchStep[]): unknown {
-  return steps.reduce(
-    (now, step) => follow(now, step, step.path.split("/").slice(1).map(toName)),
-    data,
-  );
+  if (!Array.isArray(steps)) throw new Error("steps");
+  return steps.reduce((now, step) => follow(now, step, namesOf(step)), data);
+}
+
+/** The names on the way to what a step changes: none for the whole. */
+function namesOf(step: unknown): string[] {
+  if (!isObject(step)) throw new Error("step");
+  const { op, path } = step;
+  const isKnown = op === "remove" || ((op === "add" || op === "replace") && "value" in step);
+  // The empty path is the whole. Any other begins with a slash, and has a tilde only for "~" and "/".
+  if (!isKnown || typeof path !== "string" || !/^(?:\/(?:[^~]|~[01])*)?$/.test(path)) {
+    throw new Error("step");
+  }
+  return path.split("/").slice(1).map(toName);
 }
 
 function follow(data: unknown, step: PatchStep, [name, ...rest]: readonly string[]): unknown {
-  if (step.op !== "add" && step.op !== "replace" && step.op !== "remove") throw new Error("step");
   if (name === undefined) {
     if (step.op === "remove") throw new Error("step");
     return step.value;
@@ -76,7 +88,8 @@ function follow(data: unknown, step: PatchStep, [name, ...rest]: readonly string
   if (Array.isArray(data)) {
     const index = Number(name);
     const isNew = isLast && step.op === "add";
-    if (!Number.isInteger(index) || index < 0 || index >= data.length + (isNew ? 1 : 0)) {
+    // Only "0" and "12", and none of the other ways to write them.
+    if (!/^(?:0|[1-9]\d*)$/.test(name) || index >= data.length + (isNew ? 1 : 0)) {
       throw new Error("step");
     }
     const copy = [...data];
