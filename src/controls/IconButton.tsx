@@ -1,9 +1,10 @@
-import type { ReactElement, ReactNode } from "react";
+import type { ReactElement, ReactNode, Ref } from "react";
 import { Spinner } from "../content/Spinner";
 import { cx } from "../lib/cx";
 import { Link } from "../provider/link";
 import { useText } from "../provider/text";
 import { Button, type ButtonProps } from "./Button";
+import { useKeptFocus } from "./refs";
 
 export interface IconButtonProps
   extends Omit<
@@ -30,6 +31,7 @@ export interface IconButtonProps
 
 /** A square button with only an icon. It is drawn at 28 or 32px and answers to a 44px touch. */
 export function IconButton({
+  ref,
   label,
   icon,
   variant = "ghost",
@@ -45,6 +47,7 @@ export function IconButton({
   ...rest
 }: IconButtonProps): ReactElement {
   const name = useText()(label);
+  const kept = useKeptFocus<HTMLElement>(ref as Ref<HTMLElement> | undefined);
   const classes = cx("pg-icon-button", className);
   const content = (
     <>
@@ -57,6 +60,7 @@ export function IconButton({
   if (href !== undefined && !disabled) {
     return (
       <Link
+        ref={kept}
         href={href}
         external={external}
         {...(download === undefined ? {} : { download })}
@@ -73,6 +77,7 @@ export function IconButton({
   return (
     <Button
       {...rest}
+      ref={kept}
       variant={variant}
       size={size}
       disabled={disabled || busy}

@@ -1,4 +1,4 @@
-import type { ReactElement, ReactNode } from "react";
+import type { ReactElement, ReactNode, Ref } from "react";
 import { cx } from "../lib/cx";
 import { IconArrowRight, IconExternalLink } from "../lib/icons";
 import type { ControlSize } from "../lib/types";
@@ -6,6 +6,7 @@ import { useLabels } from "../provider/context";
 import { type AdaptedLinkProps, Link } from "../provider/link";
 import { useText } from "../provider/text";
 import { Button, type ButtonVariant } from "./Button";
+import { useKeptFocus } from "./refs";
 
 export interface LinkButtonProps extends Omit<AdaptedLinkProps, "children"> {
   /** The same looks as `Button`. "link" is underlined text. Defaults to "secondary". */
@@ -24,6 +25,7 @@ export interface LinkButtonProps extends Omit<AdaptedLinkProps, "children"> {
 
 /** A real link that looks like a button, so it opens in a new tab like any other. */
 export function LinkButton({
+  ref,
   variant = "secondary",
   size = "md",
   icon,
@@ -38,6 +40,7 @@ export function LinkButton({
 }: LinkButtonProps): ReactElement {
   const text = useText();
   const labels = useLabels();
+  const kept = useKeptFocus<HTMLElement>(ref as Ref<HTMLElement> | undefined);
   const end = external ? (
     <IconExternalLink size={13} />
   ) : arrow ? (
@@ -46,6 +49,7 @@ export function LinkButton({
   if (disabled || disabledReason !== undefined) {
     return (
       <Button
+        ref={kept}
         variant={variant}
         size={size}
         icon={icon}
@@ -62,6 +66,7 @@ export function LinkButton({
   return (
     <Link
       {...rest}
+      ref={kept}
       external={external}
       className={cx("pg-button", className)}
       data-variant={variant}

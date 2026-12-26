@@ -11,6 +11,7 @@ import { Spinner } from "../content/Spinner";
 import { cx } from "../lib/cx";
 import type { ControlSize } from "../lib/types";
 import { useText } from "../provider/text";
+import { useKeptFocus } from "./refs";
 
 /**
  * "primary" is the one main action of a view. "danger" is filled, for the last step of something
@@ -49,6 +50,7 @@ export interface ButtonProps
 
 /** A button that never loses focus: busy and disabled block the click, not the keyboard. */
 export function Button({
+  ref,
   variant = "secondary",
   size = "md",
   icon,
@@ -71,6 +73,8 @@ export function Button({
   const text = useText();
   const reasonId = useId();
   const blocked = busy || disabled || disabledReason !== undefined;
+  // A reason puts a box around the button, which makes it another element.
+  const kept = useKeptFocus(ref);
 
   const click = (event: MouseEvent<HTMLButtonElement>) => {
     if (blocked) {
@@ -89,6 +93,7 @@ export function Button({
   const button = (
     <button
       {...rest}
+      ref={kept}
       type={type}
       className={cx("pg-button", className)}
       data-variant={variant}
