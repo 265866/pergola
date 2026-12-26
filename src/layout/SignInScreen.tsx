@@ -1,6 +1,18 @@
-import type { ReactElement, ReactNode } from "react";
-import { stub } from "../lib/stub";
-import type { Brand } from "./Sidebar";
+import {
+  type FormEvent,
+  type ReactElement,
+  type ReactNode,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
+import { Callout } from "../content/Callout";
+import { Spinner } from "../content/Spinner";
+import { Button } from "../controls/Button";
+import { useLabels } from "../provider/context";
+import { useText } from "../provider/text";
+import { type Brand, toBrand } from "./Sidebar";
+import { MAIN_ID } from "./SkipLink";
 
 export interface SignInScreenProps {
   brand: string | Brand;
@@ -10,7 +22,10 @@ export interface SignInScreenProps {
   children?: ReactNode | undefined;
   /** The app's fields. Without them it is a message, such as "This device is not allowed". */
   fields?: ReactNode | undefined;
-  /** Runs on submit. The button is busy until it settles, and an error it throws is shown. */
+  /**
+   * Runs on submit. The button is busy until it settles, and an error it throws is shown. Without
+   * fields it is a button alone, such as "Try again".
+   */
   onSubmit?: (() => Promise<void>) | undefined;
   /** Defaults to the "signIn" label. */
   action?: string | undefined;
@@ -25,10 +40,122 @@ export interface SignInScreenProps {
   footer?: ReactNode | undefined;
 }
 
+const FIRST_FIELD =
+  ':is(input:not([type="hidden"], [readonly]), textarea:not([readonly]), select):not([disabled])';
+
 /**
  * A card in the middle of the screen, without the app's frame. It holds no idea of what a
  * credential is. The same class names work in static HTML with static.css.
  */
-export function SignInScreen(props: SignInScreenProps): ReactElement {
-  return stub("SignInScreen", props);
+export function SignInScreen({
+  brand,
+  title,
+  children,
+  fields,
+  onSubmit,
+  action,
+  busyLabel,
+  error,
+  notice,
+  waiting,
+  footer,
+}: SignInScreenProps): ReactElement {
+  const labels = useLabels();
+  const text = useText();
+  const form = useRef<HTMLFormElement>(null);
+  const running = useRef(false);
+  const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState<{ message: string; attempt: number } | null>(null);
+  const { name, mark } = toBrand(brand);
+  const windowTitle = text(title === name ? name : `${title} · ${name}`);
+
+  useEffect(() => {
+    document.title = windowTitle;
+  }, [windowTitle]);
+
+  const attempt = failure?.attempt ?? 0;
+  useEffect(() => {
+    if (attempt === 0) return;
+    const field = form.current?.querySelector<HTMLElement>(FIRST_FIELD);
+    field?.focus();
+    if (field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement) field.select();
+  }, [attempt]);
+
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    if (running.current || waiting !== undefined) return;
+    running.current = true;
+    setBusy(true);
+    try {
+      await onSubmit?.();
+      setFailure(null);
+    } catch (thrown) {
+      const message = thrown instanceof Error ? thrown.message : String(thrown ?? "");
+      setFailure((last) => ({
+        message: message.trim() ? message : labels.signInFailed,
+        attempt: (last?.attempt ?? 0) + 1,
+      }));
+    }
+    running.current = false;
+    setBusy(false);
+  };
+
+  const problem = failure?.message ?? error;
+  const alert = problem ? (
+    // A new element each time, so the same words are announced again.
+    <Callout key={attempt} tone="danger" announce="now">
+      {text(problem)}
+    </Callout>
+  ) : null;
+  const wait =
+    waiting === undefined ? null : (
+      <div className="pg-sign-in-waiting">
+        <Spinner label={waiting} />
+      </div>
+    );
+
+  return (
+    <main className="pg-sign-in" id={MAIN_ID} tabIndex={-1}>
+      <div className="pg-sign-in-card">
+        <div className="pg-sign-in-brand">
+          <span className="pg-sign-in-mark" aria-hidden="true">
+            {mark ?? name.charAt(0).toUpperCase()}
+          </span>
+          <span className="pg-sign-in-name">{text(name)}</span>
+        </div>
+        <h1 className="pg-sign-in-title" tabIndex={-1}>
+          {text(title)}
+        </h1>
+        {children ? <div className="pg-sign-in-body">{text(children)}</div> : null}
+        {notice ? (
+          <Callout tone="info" announce="off">
+            {text(notice)}
+          </Callout>
+        ) : null}
+        {fields || onSubmit ? (
+          <form className="pg-sign-in-form" onSubmit={submit} ref={form}>
+            {fields}
+            {alert}
+            {wait ?? (
+              <Button
+                type="submit"
+                variant="primary"
+                block
+                busy={busy}
+                busyLabel={busyLabel ?? (action === undefined ? labels.signingIn : undefined)}
+              >
+                {action ?? labels.signIn}
+              </Button>
+            )}
+          </form>
+        ) : (
+          <>
+            {alert}
+            {wait}
+          </>
+        )}
+      </div>
+      {footer ? <div className="pg-sign-in-footer">{text(footer)}</div> : null}
+    </main>
+  );
 }

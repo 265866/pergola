@@ -1,0 +1,142 @@
+import { describe, expect, mock, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { act, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { renderToStaticMarkup } from "react-dom/server";
+import { SignInScreen } from "../../../index";
+import { expectFocus, show } from "../../render";
+
+const field = <input aria-label="Token" name="token" />;
+
+describe("signing in", () => {
+  test("is a main landmark with one heading, and names the window", () => {
+    show(<SignInScreen brand="Lookout" title="Sign in" fields={field} />);
+    expect(screen.getByRole("main")).toBeTruthy();
+    expect(screen.getAllByRole("heading").map((heading) => heading.textContent)).toEqual([
+      "Sign in",
+    ]);
+    expect(document.title).toBe("Sign in · Lookout");
+  });
+
+  test("Enter submits once, and the button is busy until it settles", async () => {
+    let finish = () => {};
+    const onSubmit = mock(
+      () =>
+        new Promise<void>((resolve) => {
+          finish = resolve;
+        }),
+    );
+    show(<SignInScreen brand="Lookout" title="Sign in" fields={field} onSubmit={onSubmit} />);
+    await userEvent.type(screen.getByLabelText("Token"), "abc{Enter}{Enter}");
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("button", { name: "Signing in" }).getAttribute("aria-busy")).toBe(
+      "true",
+    );
+    await act(async () => finish());
+    expect(screen.getByRole("button", { name: "Sign in" })).toBeTruthy();
+  });
+
+  test("a failure is shown, and the first field is ready to be typed over", async () => {
+    const onSubmit = async () => {
+      throw new Error("That token is not valid.");
+    };
+    show(<SignInScreen brand="Lookout" title="Sign in" fields={field} onSubmit={onSubmit} />);
+    const input = screen.getByLabelText<HTMLInputElement>("Token");
+    await userEvent.type(input, "wrong");
+    await userEvent.click(screen.getByRole("button", { name: "Sign in" }));
+    expect(screen.getByText(/That token is not valid\./)).toBeTruthy();
+    expectFocus(input);
+    expect([input.selectionStart, input.selectionEnd]).toEqual([0, 5]);
+    expect(input.value).toBe("wrong");
+  });
+
+  test("the same failure twice is new to a screen reader each time", async () => {
+    const onSubmit = async () => {
+      throw new Error("No.");
+    };
+    show(<SignInScreen brand="Lookout" title="Sign in" fields={field} onSubmit={onSubmit} />);
+    const press = () => userEvent.click(screen.getByRole("button", { name: "Sign in" }));
+    await press();
+    const first = screen.getByText(/No\./);
+    await press();
+    expect(first.isConnected).toBe(false);
+    expect(screen.getByText(/No\./)).toBeTruthy();
+  });
+
+  test("a failure without words still says something", async () => {
+    const onSubmit = () => Promise.reject(new Error(""));
+    show(<SignInScreen brand="Lookout" title="Sign in" fields={field} onSubmit={onSubmit} />);
+    await userEvent.click(screen.getByRole("button", { name: "Sign in" }));
+    expect(screen.getByText(/Could not sign in/)).toBeTruthy();
+  });
+
+  test("the field skips what cannot be typed in", async () => {
+    show(
+      <SignInScreen
+        brand="Lookout"
+        title="Sign in"
+        onSubmit={() => Promise.reject(new Error("No."))}
+        fields={
+          <>
+            <input type="hidden" name="next" />
+            <input aria-label="User" readOnly value="ann" />
+            <input aria-label="Password" type="password" />
+          </>
+        }
+      />,
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Sign in" }));
+    expectFocus(screen.getByLabelText("Password"));
+  });
+});
+
+describe("without fields", () => {
+  test("is a message with no form", () => {
+    show(
+      <SignInScreen brand="Lookout" title="This device is not allowed" error="Asked at 15:42">
+        Ask an administrator.
+      </SignInScreen>,
+    );
+    expect(screen.queryByRole("button")).toBeNull();
+    expect(document.querySelector("form")).toBeNull();
+    expect(screen.getByText("Ask an administrator.")).toBeTruthy();
+    expect(screen.getByText(/Asked at 15:42/)).toBeTruthy();
+  });
+
+  test("can still be tried again", async () => {
+    const onSubmit = mock(async () => {});
+    show(<SignInScreen brand="Lookout" title="No answer" action="Try again" onSubmit={onSubmit} />);
+    await userEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+  });
+
+  test("says what it waits for instead of showing a button", () => {
+    show(<SignInScreen brand="Lookout" title="Lookout" waiting="Connecting" fields={field} />);
+    expect(screen.getByRole("status").textContent).toBe("Connecting");
+    expect(screen.queryByRole("button")).toBeNull();
+    expect(document.title).toBe("Lookout");
+  });
+});
+
+test("its markup needs no inline style, and static.css has every class in it", () => {
+  const css = readFileSync(join(import.meta.dir, "../../../static.css"), "utf8");
+  const html = renderToStaticMarkup(
+    <SignInScreen
+      brand="Lookout"
+      title="Sign in"
+      fields={field}
+      error="No."
+      notice="Read the code on the server."
+      footer="Docs"
+    >
+      With your token.
+    </SignInScreen>,
+  );
+  expect(html).not.toMatch(/ style=|<style|<script/);
+  const classes = [...html.matchAll(/class="([^"]+)"/g)].flatMap(([, names = ""]) =>
+    names.split(" "),
+  );
+  expect(classes).toContain("pg-sign-in-card");
+  expect(classes.filter((name) => !css.includes(`.${name}`))).toEqual([]);
+});

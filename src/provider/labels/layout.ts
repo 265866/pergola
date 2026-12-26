@@ -21,4 +21,5 @@ export const LAYOUT_LABELS = {
   settings: "Settings",
   signIn: "Sign in",
   signingIn: "Signing in",
+  signInFailed: "Could not sign in",
 };
