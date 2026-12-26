@@ -3,6 +3,13 @@
 Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a minor version may break things,
 and says so here.
 
+## 0.1.1 - 2026-12-26
+
+### Fixed
+
+- `pergola-theme-check` and `checkTheme()` work in Bun 1.3. That version leaves out calls to a function named
+  `declare`, so every color was reported as "not set".
+
 ## 0.1.0 - 2026-12-26
 
 The first release.
