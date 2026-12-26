@@ -21,7 +21,7 @@ const MODES = ["dark", "light"] as const;
 const ALLOWED = 40;
 /** How different a pixel must be. Low enough to see a hover fill on black, which is #111111. */
 const THRESHOLD = 0.03;
-const AT_ONCE = 8;
+const AT_ONCE = 16;
 
 const update = process.argv.includes("--update");
 const only = new Set(process.argv.slice(2).filter((argument) => !argument.startsWith("-")));
