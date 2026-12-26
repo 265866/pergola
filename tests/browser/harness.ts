@@ -2,7 +2,7 @@ import { afterAll, beforeAll } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { type Browser, chromium, type Page } from "playwright-core";
+import { type Browser, chromium, firefox, type Page, webkit } from "playwright-core";
 import { buildGallery, serveGallery } from "../../gallery/build";
 
 export interface OpenOptions {
@@ -74,6 +74,13 @@ export async function viewsOf(parts: readonly string[]): Promise<View[]> {
     }),
   );
   return all.flat();
+}
+
+/** The engine that `PERGOLA_ENGINE` names, for the few tests that say something about each. */
+export function launchEngine(): Promise<Browser> {
+  const { PERGOLA_ENGINE: name } = process.env;
+  if (name === "firefox") return firefox.launch();
+  return name === "webkit" ? webkit.launch() : launch();
 }
 
 /** Builds and serves the gallery for one test file, and closes everything after it. */

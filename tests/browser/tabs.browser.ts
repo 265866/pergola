@@ -1,11 +1,12 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { join } from "node:path";
 import type { Browser, Page } from "playwright-core";
-import { launch } from "./harness";
+import { launchEngine } from "./harness";
 
 /**
  * Real tabs with the real channel between them. Each has a cache of its own and a part that polls
- * `/data`, which answers after `delay` milliseconds and counts who asked.
+ * `/data`, which answers after `delay` milliseconds and counts who asked. `PERGOLA_ENGINE=firefox` or
+ * `webkit` runs them there.
  */
 interface Asked {
   tab: string;
@@ -63,7 +64,7 @@ beforeAll(async () => {
       return new Response(`answer ${turn}`);
     },
   });
-  browser = await launch();
+  browser = await launchEngine();
 });
 afterAll(async () => {
   await browser?.close();
@@ -139,26 +140,30 @@ test("a tab that is closed during its request leaves it to the other at once", a
   });
 });
 
-test("a tab that is frozen or crashes during its request holds the other up for a while only", async () => {
-  delay = 1000;
-  await openTabs({ timeout: 4000 }, async (one, two) => {
-    const reader = await nextAsker();
-    const [gone, left] = reader === "one" ? [one, two] : [two, one];
-    const cdp = await gone.context().newCDPSession(gone);
-    await cdp.send("Debugger.enable");
-    await cdp.send("Debugger.pause");
-    void gone.evaluate(() => 1).catch(() => {});
-    const from = performance.now();
-    delay = 5;
-    while (by(other(reader)) === 0 && performance.now() - from < 10_000) await Bun.sleep(20);
-    const waited = performance.now() - from;
-    // As long as the read may take, because a request that is only slow looks the same.
-    expect(waited).toBeGreaterThan(2000);
-    expect(waited).toBeLessThan(5000);
-    asked = [];
-    await Bun.sleep(500);
-    expect(by(other(reader))).toBeGreaterThan(2);
-    expect(await left.textContent("body")).toContain("answer");
-    await cdp.send("Debugger.disable").catch(() => {});
-  });
-});
+// Only Chromium can be told to freeze a tab.
+test.skipIf(process.env.PERGOLA_ENGINE !== undefined)(
+  "a tab that is frozen or crashes during its request holds the other up for a while only",
+  async () => {
+    delay = 1000;
+    await openTabs({ timeout: 4000 }, async (one, two) => {
+      const reader = await nextAsker();
+      const [gone, left] = reader === "one" ? [one, two] : [two, one];
+      const cdp = await gone.context().newCDPSession(gone);
+      await cdp.send("Debugger.enable");
+      await cdp.send("Debugger.pause");
+      void gone.evaluate(() => 1).catch(() => {});
+      const from = performance.now();
+      delay = 5;
+      while (by(other(reader)) === 0 && performance.now() - from < 10_000) await Bun.sleep(20);
+      const waited = performance.now() - from;
+      // As long as the read may take, because a request that is only slow looks the same.
+      expect(waited).toBeGreaterThan(2000);
+      expect(waited).toBeLessThan(5000);
+      asked = [];
+      await Bun.sleep(500);
+      expect(by(other(reader))).toBeGreaterThan(2);
+      expect(await left.textContent("body")).toContain("answer");
+      await cdp.send("Debugger.disable").catch(() => {});
+    });
+  },
+);
