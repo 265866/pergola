@@ -40,7 +40,9 @@ export const AroundContext = createContext<RefObject<boolean> | null>(null);
 export function useAfterAround(): boolean {
   const around = useContext(AroundContext);
   const [isAfter, setAfter] = useState(() => around?.current ?? true);
-  useLayoutEffect(() => setAfter(true), []);
+  useLayoutEffect(() => {
+    if (!isAfter) setAfter(true);
+  }, [isAfter]);
   return isAfter;
 }
 

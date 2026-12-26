@@ -625,25 +625,12 @@ function PlaceholderRows<Row>({
   ));
 }
 
-/**
- * The box of a table that scrolls sideways. It is a Tab stop only while there is more to see. It is there
- * when the table does not scroll too, or every row would be made anew when that changes.
- */
-function Sideways({
-  on,
-  label,
-  children,
-}: {
-  on: boolean;
-  label: string;
-  children: ReactNode;
-}): ReactElement {
-  const labels = useLabels();
-  const hintId = useId();
-  const box = useRef<HTMLDivElement>(null);
+/** Says on which sides a table that scrolls sideways has more to show. */
+function useSideways(on: boolean) {
+  const view = useRef<HTMLDivElement>(null);
   const [more, setMore] = useState<"start" | "end" | "start end" | undefined>();
   useEffect(() => {
-    const element = box.current;
+    const element = view.current;
     if (!element || !on) return;
     const read = () => {
       const room = element.scrollWidth - element.clientWidth;
@@ -663,23 +650,7 @@ function Sideways({
       setMore(undefined);
     };
   }, [on]);
-  return (
-    <div className={on ? "pg-table-sideways" : "pg-table-flat"} data-more={more}>
-      <div
-        ref={box}
-        className={on ? "pg-table-scroll" : "pg-table-flat"}
-        {...(more ? { role: "group", tabIndex: 0, "aria-label": label } : {})}
-        aria-describedby={more ? hintId : undefined}
-      >
-        {children}
-      </div>
-      {more ? (
-        <p id={hintId} className="pg-table-hint">
-          {labels.scrollForMore}
-        </p>
-      ) : null}
-    </div>
-  );
+  return { view, more };
 }
 
 const NO_STATE: TableRowState = {};
@@ -727,6 +698,8 @@ export function DataTable<Row>({
     [columns, sideways, places],
   );
   const focus = useRowFocus();
+  const { view, more } = useSideways(sideways);
+  const hintId = useId();
   const name = text(label);
 
   // Written while drawing, which is safe: whatever is in it stands for exactly what it was made of.
@@ -880,9 +853,24 @@ export function DataTable<Row>({
           {canSort && total > 0 && !sideways ? (
             <SortMenu columns={columns} sort={sort} head={head} />
           ) : null}
-          <Sideways on={sideways} label={name}>
-            {table}
-          </Sideways>
+          {/* These two are there when the table does not scroll sideways too, or every row would be made
+              anew when that changes. */}
+          <div className={sideways ? "pg-table-sideways" : "pg-table-flat"} data-more={more}>
+            {/* It is a Tab stop only while there is more to see. */}
+            <div
+              ref={view}
+              className={sideways ? "pg-table-scroll" : "pg-table-flat"}
+              {...(more ? { role: "group", tabIndex: 0, "aria-label": name } : {})}
+              aria-describedby={more ? hintId : undefined}
+            >
+              {table}
+            </div>
+            {more ? (
+              <p id={hintId} className="pg-table-hint">
+                {labels.scrollForMore}
+              </p>
+            ) : null}
+          </div>
         </div>
       </div>
       {note && total === 0 ? <div className="pg-table-state">{note}</div> : null}
