@@ -12,7 +12,7 @@ import { createThemeStore, type ThemeOptions } from "../theme/store";
 import { createClock } from "./clock";
 import { PergolaContext, type PergolaContextValue } from "./context";
 import { type LabelOverrides, mergeLabels } from "./labels";
-import { type LinkComponent, PlainLink } from "./link";
+import { type LinkComponent, PlainLink } from "./plainLink";
 import type { FormatText } from "./text";
 
 export interface PergolaProviderProps extends FormatSettings {

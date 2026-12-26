@@ -3,7 +3,7 @@ import type { FormatSettings } from "../hooks/format";
 import { createThemeStore, type ThemeStore } from "../theme/store";
 import { type Clock, createClock } from "./clock";
 import { DEFAULT_LABELS, type PergolaLabels } from "./labels";
-import { type LinkComponent, PlainLink } from "./link";
+import { type LinkComponent, PlainLink } from "./plainLink";
 import type { FormatText } from "./text";
 
 export interface PergolaContextValue {

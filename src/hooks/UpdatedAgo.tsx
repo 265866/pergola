@@ -2,9 +2,9 @@ import { type ReactElement, useContext } from "react";
 import { cx } from "../lib/cx";
 import { IconAlert } from "../lib/icons";
 import type { Moment } from "../lib/types";
-import { useClock } from "../provider/clock";
 import { PergolaContext } from "../provider/context";
 import { useText } from "../provider/text";
+import { useClock } from "../provider/useClock";
 import { ageChange } from "./age";
 import { formatAge, formatDate, toTime } from "./format";
 

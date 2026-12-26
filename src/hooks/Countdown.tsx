@@ -1,9 +1,9 @@
 import { type ReactElement, useContext } from "react";
 import { cx } from "../lib/cx";
 import type { Moment, Tone } from "../lib/types";
-import { useClock } from "../provider/clock";
 import { PergolaContext } from "../provider/context";
 import { useText } from "../provider/text";
+import { useClock } from "../provider/useClock";
 import { formatDate, formatDuration, NO_VALUE, toTime } from "./format";
 
 export interface CountdownProps {

@@ -1,4 +1,4 @@
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import ts from "typescript-6";
 
 /** Rules for the TypeScript in `src` that neither the compiler nor Biome can check. */
@@ -6,11 +6,30 @@ const ROOT = join(import.meta.dir, "..");
 const problems: string[] = [];
 const labels = new Map<string, string>();
 let checked = 0;
+/** What each file loads from other files of the library. */
+const imports = new Map<string, string[]>();
 
 /** The one folder that may ask the browser for the time. */
 const CLOCK = "src/provider/";
 
-for await (const file of new Bun.Glob("src/**/*.{ts,tsx}").scan(ROOT)) {
+const files = new Set(await Array.fromAsync(new Bun.Glob("src/**/*.{ts,tsx}").scan(ROOT)));
+
+/** Whether an import or export brings in anything but types. */
+function loads(node: ts.ImportDeclaration | ts.ExportDeclaration): boolean {
+  if (ts.isExportDeclaration(node)) {
+    if (node.isTypeOnly) return false;
+    const { exportClause: clause } = node;
+    return !clause || !ts.isNamedExports(clause) || clause.elements.some((one) => !one.isTypeOnly);
+  }
+  const { importClause: clause } = node;
+  if (!clause) return true;
+  if (clause.isTypeOnly) return false;
+  const { namedBindings: names } = clause;
+  if (clause.name || !names || ts.isNamespaceImport(names)) return true;
+  return names.elements.some((one) => !one.isTypeOnly);
+}
+
+for (const file of files) {
   checked += 1;
   const source = ts.createSourceFile(
     file,
@@ -36,6 +55,12 @@ for await (const file of new Bun.Glob("src/**/*.{ts,tsx}").scan(ROOT)) {
       );
       if (!open) report(node, `write "| undefined" after the type of ${node.name.getText()}`);
     }
+    if ((ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) && node.moduleSpecifier) {
+      const to = (node.moduleSpecifier as ts.StringLiteral).text;
+      const base = join(dirname(file), to);
+      const next = [`${base}.ts`, `${base}.tsx`, `${base}/index.ts`].find((one) => files.has(one));
+      if (next && loads(node)) imports.set(file, [...(imports.get(file) ?? []), next]);
+    }
     if (ts.isImportDeclaration(node)) {
       const from = (node.moduleSpecifier as ts.StringLiteral).text;
       if (/\.(?:css|json)$/.test(from)) report(node, "a part never imports a stylesheet");
@@ -55,6 +80,13 @@ for await (const file of new Bun.Glob("src/**/*.{ts,tsx}").scan(ROOT)) {
     }
     if (ts.isCallExpression(node) && node.expression.getText() === "fetch") {
       report(node, "the library never fetches");
+    }
+    if (ts.isJsxOpeningLikeElement(node)) {
+      const { properties } = node.attributes;
+      const key = properties.findIndex((one) => one.name?.getText() === "key");
+      if (key > 0 && properties.slice(0, key).some(ts.isJsxSpreadAttribute)) {
+        report(node, "write `key` before a spread, or the app's build warns of it");
+      }
     }
     if (ts.isJsxOpeningLikeElement(node) && node.tagName.getText() === "style") {
       report(node, "a strict policy blocks style tags");
@@ -82,6 +114,25 @@ for await (const file of new Bun.Glob("src/**/*.{ts,tsx}").scan(ROOT)) {
     }
   }
 }
+
+/**
+ * Files that import each other load in an order nobody chose, and one of them finds the other empty.
+ * A bundle hides that. Bun's development server does not. An import of types alone loads nothing.
+ */
+function cycles(): string[] {
+  const found: string[] = [];
+  const done = new Set<string>();
+  const visit = (file: string, path: readonly string[]): void => {
+    const at = path.indexOf(file);
+    if (at !== -1) found.push([...path.slice(at), file].join(" -> "));
+    if (at !== -1 || done.has(file)) return;
+    for (const next of imports.get(file) ?? []) visit(next, [...path, file]);
+    done.add(file);
+  };
+  for (const file of imports.keys()) visit(file, []);
+  return found;
+}
+for (const cycle of cycles()) problems.push(`these files import each other: ${cycle}`);
 
 if (problems.length > 0) {
   console.error(problems.join("\n"));
