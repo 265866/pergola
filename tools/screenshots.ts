@@ -1,5 +1,5 @@
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { availableParallelism, tmpdir } from "node:os";
 import { join } from "node:path";
 import pixelmatch from "pixelmatch";
 import { PNG } from "pngjs";
@@ -21,7 +21,8 @@ const MODES = ["dark", "light"] as const;
 const ALLOWED = 40;
 /** How different a pixel must be. Low enough to see a hover fill on black, which is #111111. */
 const THRESHOLD = 0.03;
-const AT_ONCE = 16;
+/** Pages at one time. With more than there are cores, a picture may take too long. */
+const AT_ONCE = Math.min(16, availableParallelism());
 
 const update = process.argv.includes("--update");
 const only = new Set(process.argv.slice(2).filter((argument) => !argument.startsWith("-")));
