@@ -43,6 +43,7 @@
     "static": "bun run tools/build-static.ts",
     "test": "bun test tests/unit",
     "test:browser": "PERGOLA_BROWSER=1 bun test --timeout 30000 ./tests/browser/*.browser.ts",
+    "test:popups": "bun run tests/popups/run.ts",
     "screenshots": "bun run tools/screenshots.ts",
     "screenshots:update": "bun run tools/screenshots.ts --update",
     "stubs": "bun run tools/stubs.ts",

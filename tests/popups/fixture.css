@@ -1,0 +1,62 @@
+body {
+  margin: 0;
+  min-height: 220vh;
+}
+#outside,
+#after {
+  position: absolute;
+  inset-inline-start: 5px;
+}
+#outside {
+  top: 5px;
+}
+#after {
+  top: 95vh;
+}
+#anchor {
+  width: min(248px, 95vw);
+  margin: 16vh auto 0;
+}
+#anchor.moved {
+  translate: 100px 62px;
+}
+#anchor.row {
+  height: 86px;
+  overflow: auto;
+}
+.row table {
+  border-spacing: 0;
+  width: 100%;
+}
+.row tr + tr {
+  height: 440px;
+}
+.buttons {
+  display: grid;
+  gap: 4px;
+}
+#anchor.nw,
+#anchor.ne,
+#anchor.sw,
+#anchor.se {
+  margin: 0;
+  position: absolute;
+  width: max-content;
+  max-width: 96vw;
+}
+.nw,
+.ne {
+  top: 0;
+}
+.se,
+.sw {
+  bottom: 0;
+}
+.ne,
+.se {
+  right: 0;
+}
+.nw,
+.sw {
+  left: 0;
+}
