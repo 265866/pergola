@@ -62,6 +62,7 @@ export function FormField({
   const text = useText();
   const id = useId();
   const labelId = `${id}label`;
+  const optionalId = `${id}optional`;
   const hintId = `${id}hint`;
   const errorId = `${id}error`;
   const warningId = `${id}warning`;
@@ -69,7 +70,8 @@ export function FormField({
   const hasHint = !hasError && isGiven(hint);
   const hasWarning = !hasError && isGiven(warning);
   const describedBy =
-    cx(hasHint && hintId, hasWarning && warningId, hasError && errorId) || undefined;
+    cx(optional && optionalId, hasHint && hintId, hasWarning && warningId, hasError && errorId) ||
+    undefined;
 
   const isOwn = typeof children === "function";
   const { claim, isClaimed } = useClaims();
@@ -109,7 +111,11 @@ export function FormField({
             *
           </span>
         ) : null}
-        {optional ? <span className="pg-field-optional">{labels.optional}</span> : null}
+        {optional ? (
+          <span className="pg-field-optional" id={optionalId}>
+            {labels.optional}
+          </span>
+        ) : null}
         {isGiven(tag) ? <span className="pg-field-tag">{text(tag)}</span> : null}
         {isGiven(action) ? <span className="pg-field-action">{action}</span> : null}
       </div>
