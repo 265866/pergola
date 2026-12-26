@@ -37,6 +37,26 @@ function hash(text: string): string {
   return `${(b >>> 0).toString(36)}${(a >>> 0).toString(36)}${text.length.toString(36)}`;
 }
 
+const PATCH = "application/json-patch+json";
+
+/** How much an `Accept` header wants a type that it names, from 0 to 1. */
+function wish(accept: string, type: string): number {
+  for (const range of accept.toLowerCase().split(",")) {
+    const [name, ...rest] = range.split(";").map((part) => part.trim());
+    if (name !== type) continue;
+    const quality = rest.find((part) => part.startsWith("q="));
+    // What cannot be read is taken for a no.
+    return quality === undefined ? 1 : Number(quality.slice(2)) || 0;
+  }
+  return 0;
+}
+
+// Only who names the type can read changes, so a star does not mean it.
+function takesPatch(accept: string | null | undefined): boolean {
+  const wanted = wish(accept ?? "", PATCH);
+  return wanted > 0 && wanted >= wish(accept ?? "", "application/json");
+}
+
 /**
  * Answers polls with as little as it can: nothing when the asker has the data already, what changed
  * when it has one of the last versions, and else all of it. It works in any JavaScript server, and
@@ -63,10 +83,12 @@ export function answerPolls(
 
     const has = (ifNoneMatch ?? "").split(",").map((tag) => tag.trim().replace(/^W\//, ""));
     const headers = { ETag: now.tag, "Cache-Control": "private, no-cache", Vary: "Accept" };
-    if (has.includes(now.tag)) return { status: 304, headers, body: null };
+    // A star means any version, and there always is one.
+    if (has.includes(now.tag) || ifNoneMatch?.trim() === "*")
+      return { status: 304, headers, body: null };
 
     const base = before.find(({ tag }) => has.includes(tag));
-    if (base && accept?.includes("application/json-patch+json")) {
+    if (base && takesPatch(accept)) {
       const body = JSON.stringify(toPatch(JSON.parse(base.text), JSON.parse(text)));
       if (body.length < text.length / 2) {
         return {
@@ -75,7 +97,7 @@ export function answerPolls(
             ...headers,
             // It means something only to this asker, so nothing on the way may keep it.
             "Cache-Control": "no-store",
-            "Content-Type": "application/json-patch+json",
+            "Content-Type": PATCH,
             "Delta-Base": base.tag,
           },
           body,
