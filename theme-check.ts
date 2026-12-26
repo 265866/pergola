@@ -1,3 +1,5 @@
+// biome-ignore lint/suspicious/noTsIgnore: it is an error only in an app that has no types of Node.
+// @ts-ignore
 import { readFileSync } from "node:fs";
 import { checkThemeCss, type ThemeReport } from "./src/theme/check";
 

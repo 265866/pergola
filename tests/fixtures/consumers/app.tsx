@@ -15,6 +15,7 @@ import { formatBytes } from "pergola/format";
 import { drawPage } from "pergola/page";
 import { readChanges, shareTabs, useWatched } from "pergola/poll";
 import { answerPolls } from "pergola/poll-server";
+import { checkTheme } from "pergola/theme-check";
 import { themeScript } from "pergola/theme-script";
 
 /** What an app writes. It is only compiled, under each app's compiler settings. */
@@ -28,6 +29,7 @@ const nav: NavItem[] = [
 ];
 
 export const script = themeScript({ storageKey: "app.theme" });
+export const findings = checkTheme(":root { --pg-accent: #1f5fbf; }").ok;
 
 const cache = createPollCache();
 export const signOut = shareTabs(cache, "robin");
