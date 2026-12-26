@@ -456,7 +456,7 @@ test(
   "Type 25 in Copies → it is disabled → Enter → leave",
   async (l) => {
     const { role, key, settle, results } = l;
-    const field = role("textbox", "Copies");
+    const field = role("spinbutton", "Copies");
     await field.fill("25");
     await change(l);
     await settle();

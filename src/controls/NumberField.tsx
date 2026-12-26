@@ -12,12 +12,15 @@ import type { ControlSize } from "../lib/types";
 import { useLabels } from "../provider/context";
 import { useText } from "../provider/text";
 import { isGiven, useField } from "./field";
-import { readNumber } from "./number";
+import { readNumber, stepNumber } from "./number";
 import { TextField } from "./TextField";
 
 export interface NumberFieldProps {
   ref?: Ref<HTMLInputElement> | undefined;
-  /** What is in the field, as text. "12e" and "" are allowed, because a person is still typing. */
+  /**
+   * What is in the field, as text. "12e" and "" are allowed, because a person is still typing. While somebody
+   * types, a new one shows at once, or with `onCommit` only once they are done.
+   */
   value: string;
   /** `number` is null while the text is empty, unreadable or outside the limits. */
   onValueChange: (text: string, number: number | null) => void;
@@ -29,6 +32,8 @@ export interface NumberFieldProps {
   max?: number | undefined;
   /** Refuses a decimal point. */
   integer?: boolean | undefined;
+  /** What the up and down arrows add and take away. Defaults to 1. */
+  step?: number | undefined;
   /** After the number, such as "minutes" or "%". */
   unit?: ReactNode | undefined;
   /** Before the number, such as "$". */
@@ -59,6 +64,7 @@ export function NumberField({
   min,
   max,
   integer,
+  step = 1,
   unit,
   prefix,
   reading,
@@ -79,6 +85,12 @@ export function NumberField({
 
   // What is being typed. It wins over `value` until it is committed, so a refresh cannot take it.
   const [draft, setDraft] = useState<string | null>(null);
+  // An app that commits nothing keeps the text itself. What it says now has the last word.
+  const [seen, setSeen] = useState(value);
+  if (seen !== value) {
+    setSeen(value);
+    if (!onCommit && draft !== null && draft !== value) setDraft(null);
+  }
   // Half a number is not a mistake yet. A message waits until the field is left.
   const [settled, setSettled] = useState(true);
   const shown = draft ?? value;
@@ -97,7 +109,7 @@ export function NumberField({
     if (blocked) return;
     setSettled(true);
     if (draft === null && !again) return;
-    if (draft !== null && draft !== value) onValueChange(draft, number);
+    if (onCommit && draft !== null && draft !== value) onValueChange(draft, number);
     setDraft(null);
     if (number === null) return;
     const changed =
@@ -108,9 +120,21 @@ export function NumberField({
     onCommit?.(number);
   };
 
+  const write = (typed: string) => {
+    if (problem === null) setSettled(false);
+    setDraft(typed);
+    onValueChange(typed, read(typed).number);
+  };
+
   const keyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     if (event.nativeEvent.isComposing || blocked) return;
     if (event.key === "Enter" && !event.repeat) commit(true);
+    const isStep = event.key === "ArrowUp" || event.key === "ArrowDown";
+    if (isStep && !(event.altKey || event.ctrlKey || event.metaKey || event.shiftKey)) {
+      event.preventDefault();
+      const next = stepNumber(shown, event.key === "ArrowUp" ? step : -step, { min, max, integer });
+      if (next !== null && next !== shown) write(next);
+    }
     if (event.key === "Escape" && savedValue !== undefined && shown !== savedValue) {
       // The first Escape is for the number. A dialog around it closes on the next.
       event.preventDefault();
@@ -136,11 +160,11 @@ export function NumberField({
       <TextField
         ref={ref}
         value={shown}
-        onValueChange={(typed) => {
-          if (problem === null) setSettled(false);
-          setDraft(typed);
-          onValueChange(typed, read(typed).number);
-        }}
+        onValueChange={write}
+        role="spinbutton"
+        aria-valuenow={number ?? undefined}
+        aria-valuemin={min}
+        aria-valuemax={max}
         onFocus={() => {
           if (savedValue !== undefined) return;
           base.current = { saved: undefined, number };

@@ -21,6 +21,34 @@ function exactly(decimal: string): string {
   return short && `${short}e${Number(power) - part.length + digits.length - short.length}`;
 }
 
+const placesOf = (number: number) => {
+  const [digits = "", power = "0"] = `${number}`.split("e");
+  return Math.max(0, (digits.split(".")[1] ?? "").length - Number(power));
+};
+
+/**
+ * One step from what is typed, as text, or null when that is no number. Outside the limits it goes to the
+ * nearest one, and an empty field starts from zero.
+ */
+export function stepNumber(
+  text: string,
+  by: number,
+  { min = Number.NEGATIVE_INFINITY, max = Number.POSITIVE_INFINITY, integer }: NumberLimits,
+): string | null {
+  const from = text.trim() === "" ? 0 : readNumber(text, {}).number;
+  if (from === null) return null;
+  // Without the rest that 0.1 + 0.2 has.
+  const places = Math.min(100, Math.max(placesOf(from), placesOf(by)));
+  let next = Number((from + by).toFixed(places));
+  if (integer) next = by > 0 ? Math.floor(next) : Math.ceil(next);
+  const end = plain(Math.max(min, Math.min(next, max)));
+  return readNumber(end, {}).number === null ? null : end;
+}
+
+/** Without an exponent, which nobody can type here. */
+const plain = (number: number) =>
+  `${number}`.includes("e") ? number.toFixed(Math.min(100, placesOf(number))) : `${number}`;
+
 /** Reads a number as a person types it. No separators and no exponent, so nothing is guessed. */
 export function readNumber(text: string, { min, max, integer }: NumberLimits): NumberReading {
   const typed = text.trim().replace(/^\u2212/, "-");

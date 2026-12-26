@@ -10,7 +10,7 @@ function Field({ start = "60", ...rest }: { start?: string } & Partial<NumberFie
   const [text, setText] = useState(start);
   return <NumberField label="Every" value={text} onValueChange={setText} {...rest} />;
 }
-const input = () => screen.getByRole<HTMLInputElement>("textbox");
+const input = () => screen.getByRole<HTMLInputElement>("spinbutton");
 const type = async (text: string) => {
   await userEvent.clear(input());
   await userEvent.type(input(), text);
@@ -176,12 +176,12 @@ describe("NumberField", () => {
     expect(onCommit).not.toHaveBeenCalled();
   });
 
-  test("a value from outside waits until the person is done, and shows once they are", async () => {
+  test("a value from outside waits, where the field commits, until the person is done, and shows once they are", async () => {
     let refresh: (text: string) => void = () => {};
     function App() {
       const [text, setText] = useState("60");
       refresh = setText;
-      return <NumberField label="Every" value={text} onValueChange={setText} />;
+      return <NumberField label="Every" value={text} onValueChange={setText} onCommit={() => {}} />;
     }
     const { rerender } = show(<App />);
     await type("3");
@@ -206,6 +206,86 @@ describe("NumberField", () => {
     );
     expect(screen.getByText("2 h 30 min")).toBeTruthy();
     expect(screen.queryByText("Enter a number")).toBeNull();
-    expect(screen.getByRole("textbox", { name: "Days" }).getAttribute("aria-invalid")).toBe("true");
+    expect(screen.getByRole("spinbutton", { name: "Days" }).getAttribute("aria-invalid")).toBe(
+      "true",
+    );
+  });
+
+  test("an app that keeps the text itself is never told of text that it has dropped", async () => {
+    const heard: string[] = [];
+    let answer: (text: string) => void = () => {};
+    function App() {
+      const [value, setValue] = useState("10");
+      answer = setValue;
+      return (
+        <NumberField
+          label="Every"
+          value={value}
+          onValueChange={(text) => {
+            heard.push(text);
+            setValue(text);
+          }}
+        />
+      );
+    }
+    show(<App />);
+    await type("10");
+    // A save from before has come through, and the app shows what it saved.
+    act(() => answer("32"));
+    expect(input().value).toBe("32");
+    heard.length = 0;
+    await userEvent.tab();
+    expect([heard, input().value]).toEqual([[], "32"]);
+  });
+
+  test("is a spin button with its number and limits, and says so of nothing else", () => {
+    const { rerender } = show(
+      <NumberField label="Every" value="60" min={5} max={90} onValueChange={() => {}} />,
+    );
+    const states = () =>
+      ["role", "aria-valuenow", "aria-valuemin", "aria-valuemax"].map((name) =>
+        input().getAttribute(name),
+      );
+    expect(states()).toEqual(["spinbutton", "60", "5", "90"]);
+    rerender(<NumberField label="Every" value="12e" onValueChange={() => {}} />);
+    expect(states()).toEqual(["spinbutton", null, null, null]);
+  });
+
+  test.each([
+    ["60", "ArrowUp", {}, "61"],
+    ["60", "ArrowDown", { step: 15 }, "45"],
+    ["0.1", "ArrowUp", { step: 0.2 }, "0.3"],
+    ["1.25", "ArrowDown", { step: 0.1 }, "1.15"],
+    ["0", "ArrowDown", {}, "-1"],
+    ["-1", "ArrowUp", {}, "0"],
+    ["", "ArrowUp", {}, "1"],
+    ["", "ArrowUp", { min: 5 }, "5"],
+    ["", "ArrowDown", { max: -3 }, "-3"],
+    ["90", "ArrowUp", { max: 90 }, "90"],
+    ["2", "ArrowUp", { min: 5 }, "5"],
+    ["200", "ArrowDown", { max: 90 }, "90"],
+    ["1.5", "ArrowUp", { integer: true }, "2"],
+    ["1.5", "ArrowDown", { integer: true }, "1"],
+    ["12e", "ArrowUp", {}, "12e"],
+    ["9007199254740993", "ArrowUp", {}, "9007199254740993"],
+    ["60", "ArrowUp", { disabled: true }, "60"],
+  ] as const)("%p and %s with %p is %p", async (start, key, props, end) => {
+    show(<Field start={start} {...props} />);
+    await userEvent.click(input());
+    await userEvent.keyboard(`{${key}}`);
+    expect(input().value).toBe(end);
+  });
+
+  test("a step is committed when the field is left, and Escape takes it back", async () => {
+    const onCommit = mock();
+    show(<Field savedValue="60" onCommit={onCommit} />);
+    await userEvent.click(input());
+    await userEvent.keyboard("{ArrowUp}{ArrowUp}");
+    expect(onCommit).not.toHaveBeenCalled();
+    await userEvent.tab();
+    expect(onCommit.mock.calls).toEqual([[62]]);
+    await userEvent.click(input());
+    await userEvent.keyboard("{ArrowUp}{Escape}");
+    expect(input().value).toBe("60");
   });
 });
