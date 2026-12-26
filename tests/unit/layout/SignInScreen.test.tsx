@@ -111,6 +111,22 @@ describe("signing in", () => {
     expect(input.value).toBe("wrong");
   });
 
+  test("what was typed while the answer was on its way is not selected", async () => {
+    let fail = () => {};
+    const onSubmit = () =>
+      new Promise<void>((_, reject) => {
+        fail = () => reject(new Error("That token is not valid."));
+      });
+    show(<SignInScreen brand="Lookout" title="Sign in" fields={field} onSubmit={onSubmit} />);
+    const input = screen.getByLabelText<HTMLInputElement>("Token");
+    await userEvent.type(input, "wrong{Enter}");
+    await userEvent.type(input, " no");
+    await act(async () => fail());
+    expectFocus(input);
+    await userEvent.keyboard("w");
+    expect(input.value).toBe("wrong now");
+  });
+
   test("the same failure twice is new to a screen reader each time", async () => {
     const onSubmit = async () => {
       throw new Error("No.");

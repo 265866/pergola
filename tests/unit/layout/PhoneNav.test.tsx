@@ -45,6 +45,22 @@ describe("how a phone reaches the pages", () => {
     expect(screen.getByRole("dialog", { name: "Lookout" })).toBeTruthy();
   });
 
+  test("the button that opens the menu can say more than its word", () => {
+    const more = { label: "More pages, showing Storage", shortLabel: "Storage" };
+    show(
+      <AppShell
+        brand="Lookout"
+        nav={links(7)}
+        currentPath="/6"
+        phoneItems={[
+          { ...more, opensMenu: true, badge: { kind: "count", count: 2, label: "2 new" } },
+        ]}
+      />,
+    );
+    const button = screen.getByRole("button", { name: "More pages, showing Storage 2 new" });
+    expect(button.querySelector(".pg-phone-bar-label")?.textContent).toBe("Storage");
+  });
+
   test("a page can hide the bar while it is open", () => {
     const shell = (page: React.ReactNode) => (
       <AppShell brand="Lookout" nav={links(2)} currentPath="/0">

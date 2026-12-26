@@ -497,3 +497,26 @@ test(
   },
   { query: "scene=long-button" },
 );
+test(
+  "escape-with-shift",
+  "layer",
+  2,
+  "Open Editor → Shift+Escape, Control+Escape, Alt+Escape → Escape",
+  async ({ open, page, dialog, gone, settle, results }) => {
+    await open("dialog");
+    // Not pressed: a system may keep some of these for itself.
+    for (const name of ["shiftKey", "ctrlKey", "altKey", "metaKey"]) {
+      const isLeft = await page.evaluate((modifier) => {
+        const event = { key: "Escape", bubbles: true, cancelable: true, [modifier]: true };
+        return document.activeElement?.dispatchEvent(new KeyboardEvent("keydown", event));
+      }, name);
+      check(isLeft, `The dialog took Escape with ${name}`);
+    }
+    await settle();
+    check(await dialog.isVisible(), "The dialog closed");
+    await page.keyboard.press("Escape");
+    await gone(dialog);
+    equal(await results(), ["escape"], "Reasons");
+  },
+  { query: "part=dialog" },
+);

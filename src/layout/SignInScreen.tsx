@@ -67,6 +67,7 @@ export function SignInScreen({
   const text = useText();
   const form = useRef<HTMLFormElement>(null);
   const running = useRef(false);
+  const sent = useRef<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const { name, mark } = toBrand(brand);
@@ -80,13 +81,17 @@ export function SignInScreen({
     if (failure === null) return;
     const field = form.current?.querySelector<HTMLElement>(FIRST_FIELD);
     field?.focus();
-    if (field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement) field.select();
+    const isText = field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement;
+    // Ready to be typed over, unless somebody has gone on typing since it was sent.
+    if (isText && field.value === sent.current) field.select();
   }, [failure]);
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     if (running.current || waiting !== undefined) return;
     running.current = true;
+    const first = form.current?.querySelector<HTMLInputElement>(FIRST_FIELD);
+    sent.current = first?.value ?? null;
     setBusy(true);
     setFailure(null);
     try {

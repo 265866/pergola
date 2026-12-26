@@ -17,6 +17,7 @@ and says so here.
   a `collapsedKey`.
 - `drawPage` also returns `parts`, for a page that the app's own build makes.
 - SettingRow: `controlWidth`, for a field that holds more or less than 220px does.
+- The item of `phoneItems` that opens the menu takes a `shortLabel` for the bar. Its `label` is then the accessible name.
 
 ### Changed
 
@@ -40,6 +41,14 @@ and says so here.
   the row is `saving`, neither leaving nor Enter sends the same number twice.
 - An early edit of a NumberField that was left before the script came is reported once, not twice.
 - IconButton keeps an app's `title`, and with `href` also its `id`, `data-*`, `aria-*` and handlers.
+- Tabs and a SegmentedControl on one line keep the chosen one in view when counts come later, until the reader scrolls.
+- A SegmentedControl of links with `overflow="scroll"` no longer draws them over each other, and one at the end of a
+  section's line breaks no word on a phone.
+- The sort menu above a table's cards cuts no name on a narrow phone.
+- Escape with Shift, Control, Alt or Command does not close a dialog, a menu or a list. It is left to the app.
+- SignInScreen selects the first field after a refusal only if nobody has typed on in it.
+- A callout or an error in plain English no longer downloads the font for accented letters.
+- A long version stays inside the sidebar, and LoadMore has room around it in the frame of a section.
 - SettingRow and FormField write a `<label>` only around a control that can have one. The words of a fact, or of a
   group of buttons, are a `<span>` with the same class.
 

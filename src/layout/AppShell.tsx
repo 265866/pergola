@@ -117,6 +117,7 @@ export function AppShell({
     if (!menuOpen) return;
     const close = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || event.defaultPrevented || !isTop()) return;
+      if (event.shiftKey || event.ctrlKey || event.altKey || event.metaKey) return;
       event.preventDefault();
       setMenuOpen(false);
     };

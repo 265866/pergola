@@ -53,6 +53,8 @@ export function Portal({
 /** One listener for all, because a layer that closes makes the next one the top at once. */
 function closeTop(event: globalThis.KeyboardEvent): void {
   if (event.key !== "Escape" || event.defaultPrevented || event.isComposing) return;
+  // With another key it is a shortcut of the app or of the system.
+  if (event.shiftKey || event.ctrlKey || event.altKey || event.metaKey) return;
   const top = topPopup();
   if (!top) return;
   event.preventDefault();

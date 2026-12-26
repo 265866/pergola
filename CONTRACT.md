@@ -194,7 +194,8 @@ Shades are worked out on the root, so setting `--pg-page` on an element lower do
 
 ### PhoneNav (built)
 
-- Drawn by `AppShell`. An item with `opensMenu` is a button, lit while no other item is current.
+- Drawn by `AppShell`. An item with `opensMenu` is a button, lit while no other item is current. With a
+  `shortLabel` it shows that word, and `label` stays its name: "Storage" for "More pages, showing Storage".
 - `Page` has `hidePhoneBar` for one page that needs the whole screen.
 - **Classes:** `pg-phone-bar`, `pg-phone-bar-item`, `-icon`, `-label`, `-badge`.
 
@@ -644,7 +645,8 @@ Shades are worked out on the root, so setting `--pg-page` on an element lower do
   and a screen reader that honors `aria-modal` could not reach them. The page behind has `aria-hidden` all
   the time.
 - The dialog that opened last is on top, and of two in the same moment the later one in the page. It has the
-  focus, Escape is for it, and it hides the ones under it from screen readers.
+  focus, Escape is for it, and it hides the ones under it from screen readers. Escape with Shift, Control, Alt or
+  Command is left to the app.
 - Focus starts on the dialog, or on `initialFocus`, never on a footer button. It moves in once, when the
   dialog opens, whatever is drawn again later. It goes back as soon as the
   dialog starts to close, unless the app has moved it: to what had it, to the same control rebuilt (by id,
@@ -833,6 +835,7 @@ Shades are worked out on the root, so setting `--pg-page` on an element lower do
 - One read at a time per key. The next starts `every` after the last one ends. A reload during a read
   queues one more. A failure keeps `data` and sets `error`. `updatedAt` moves only on success, `checkedAt` on
   every try. A timeout aborts and counts as a failure.
+- With `pauseWhenLayerOpen`, a read that came due meanwhile starts as the last layer closes.
 - Hidden tabs pause and read at once on return. A read from before the tab was hidden is replaced then,
   because the browser may have frozen it. The first read runs in a hidden tab too. A poll that reads
   once, or whose `every` now says null, does not wake.

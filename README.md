@@ -112,6 +112,9 @@ does not.
 @custom-variant dark (&:where([data-pg-mode="dark"] *));
 ```
 
+`bun-plugin-tailwind` reads every `@import` itself. To use the file that `pergola-css` writes, import it by its name,
+`@import "./pergola.css";`, because a plugin of your own never sees the import.
+
 If the app has a reset or element styles outside a layer, they beat every layer. Put them in one:
 `@import "./old.css" layer(base);`.
 
@@ -161,7 +164,8 @@ To avoid a flash, set them before the first paint. Either serve the file:
 ```
 
 or put `themeScript({ storageKey: "app.theme" })` from `pergola/theme-script` in an inline `<script>`.
-The text never changes for the same options, so a policy can allow it by hash. Give the provider the same
+The text never changes for the same options, so a policy can allow it by hash. A Vite config runs in Node, which reads
+no TypeScript from `node_modules`, so take the text of `node_modules/pergola/theme-init.js` there. Give the provider the same
 key: `<PergolaProvider theme={{ storageKey: "app.theme" }}>`.
 
 ## Fetching less
