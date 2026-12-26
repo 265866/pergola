@@ -3,7 +3,6 @@ export {
   DataTable,
   type DataTableProps,
   type SortValue,
-  sortRows,
   type TableColumn,
   type TableGroup,
   type TableRowState,
@@ -18,3 +17,4 @@ export {
   type PaginationProps,
 } from "./Pagination";
 export { SearchField, type SearchFieldProps } from "./SearchField";
+export { sortRows } from "./sort";
