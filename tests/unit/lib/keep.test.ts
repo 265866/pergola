@@ -79,6 +79,40 @@ test("whatever is not plain data is left as it came", () => {
   expect(keep(JSON.parse('{"__proto__": {"a": 1}, "b": 2}'), odd)).toBe(odd);
 });
 
+test("what a comparison would not see makes a value new, and it is taken as it came", () => {
+  const hidden = (value: number) => Object.defineProperty({ id: 1 }, "value", { value });
+  const named = (value: number) => Object.assign([1], { value });
+  const nested = (value: number) =>
+    Object.assign(Object.create(null), { same: { deep: [1] }, value });
+  const holed = (value: number) => {
+    const list = [1];
+    list.length = 2;
+    return Object.assign(list, { value });
+  };
+  const getter = (value: number) => ({
+    id: 1,
+    get value() {
+      return value;
+    },
+  });
+  const marked = (value: number) => Object.assign([1], { [Symbol.for("value")]: value });
+  const dated = (value: number) => Object.assign(new Date(5), { value });
+  class Moment extends Date {}
+  for (const make of [hidden, named, nested, holed, getter, marked, dated, () => new Moment(5)]) {
+    for (const value of [5, 5.5]) {
+      const [before, next] = [make(5), make(value)];
+      expect(keep<unknown>(before, next)).toBe(next);
+      expect(keep<unknown>([before], [next])).toEqual([next]);
+      expect(keep<unknown[]>([before], [next])[0]).toBe(next);
+      expect(keep<unknown>({ id: 1, value: 5 }, next)).toBe(next);
+    }
+  }
+  // The same the other way round, so that a plain answer never gives back something odd.
+  expect(keep<unknown>(hidden(5), { id: 1 })).toEqual({ id: 1 });
+  const plain = { id: 1, value: 5 };
+  expect(keep<unknown>(getter(5), plain)).toBe(plain);
+});
+
 test("data that holds itself ends, and is taken as new", () => {
   const loop = () => {
     const one: Record<string, unknown> = { name: "a" };
