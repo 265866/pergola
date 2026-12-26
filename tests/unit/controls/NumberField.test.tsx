@@ -17,6 +17,21 @@ const type = async (text: string) => {
 };
 
 describe("reading a number", () => {
+  test.each(["9007199254740990.5", "1234567890.1234567", "0.12345678901234567"])(
+    "%p is refused, because a number cannot hold all of it",
+    (text) => {
+      expect(readNumber(text, {})).toEqual({ number: null, problem: "large" });
+    },
+  );
+  test.each([
+    ["9007199254740991", 9007199254740991],
+    ["9007199254740991.000", 9007199254740991],
+    ["000000000000000000.5", 0.5],
+    ["123456789012.345", 123456789012.345],
+  ])("%p still is %p", (text, number) => {
+    expect(readNumber(text, {})).toEqual({ number, problem: null });
+  });
+
   test.each([
     ["60", 60],
     [" 7.50 ", 7.5],

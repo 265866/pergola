@@ -1,7 +1,7 @@
 import { memo, type ReactElement, type ReactNode } from "react";
 import type { Tone } from "../lib/types";
 import { useText } from "../provider/text";
-import { StatusDot } from "./StatusDot";
+import { drawDot } from "./StatusDot";
 
 export interface StatusLabelProps {
   tone: Tone;
@@ -56,7 +56,7 @@ export const StatusLabel = memo(function StatusLabel({
       ) : (
         <span className="pg-status-dot">
           {/* Called, not drawn as a part of its own: a table has one in every row. */}
-          {StatusDot({ tone, color })}
+          {drawDot({ tone, color }, undefined)}
         </span>
       )}
       <span className="pg-status-text">{text(children)}</span>

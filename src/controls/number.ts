@@ -22,7 +22,12 @@ export function readNumber(text: string, { min, max, integer }: NumberLimits): N
   if ((min !== undefined && number < min) || (max !== undefined && number > max)) {
     return { number: null, problem: "range" };
   }
-  // Beyond this, a JavaScript number is not the one that was typed.
-  if (Math.abs(number) > Number.MAX_SAFE_INTEGER) return { number: null, problem: "large" };
+  // Beyond these, a JavaScript number is not the one that was typed.
+  const [whole = "", part = ""] = typed.replace(/^[+-]/, "").split(".");
+  const fraction = part.replace(/0+$/, "");
+  const digits = `${whole}${fraction}`.replace(/^0+/, "").length;
+  if (Math.abs(number) > Number.MAX_SAFE_INTEGER || (fraction !== "" && digits > 15)) {
+    return { number: null, problem: "large" };
+  }
   return { number, problem: null };
 }

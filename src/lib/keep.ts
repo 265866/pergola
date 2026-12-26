@@ -1,9 +1,15 @@
 /** Deeper data counts as new. Data that holds itself would otherwise never end. */
 const DEEPEST = 10;
 
-const isPlain = (value: object) => {
-  const made = Object.getPrototypeOf(value);
-  return made === Object.prototype || made === null;
+/** Both are plain records of the same kind, and all they hold is under a name. */
+const areRecords = (before: object, next: object) => {
+  const made = Object.getPrototypeOf(next);
+  return (
+    (made === Object.prototype || made === null) &&
+    made === Object.getPrototypeOf(before) &&
+    Object.getOwnPropertySymbols(next).length === 0 &&
+    Object.getOwnPropertySymbols(before).length === 0
+  );
 };
 
 /**
@@ -19,8 +25,7 @@ export function keep(before: unknown, next: unknown, depth = 0): unknown {
   if (before === null || next === null || depth > DEEPEST) return next;
   if (Array.isArray(next)) return Array.isArray(before) ? keepList(before, next, depth + 1) : next;
   if (next instanceof Date) return before instanceof Date && +before === +next ? before : next;
-  if (Array.isArray(before) || !isPlain(before) || !isPlain(next) || "$$typeof" in next)
-    return next;
+  if (Array.isArray(before) || !areRecords(before, next) || "$$typeof" in next) return next;
   const [was, is] = [before as Record<string, unknown>, next as Record<string, unknown>];
   const names = Object.keys(is);
   let same = names.length === Object.keys(was).length;
@@ -45,7 +50,10 @@ function keepList(before: readonly unknown[], next: readonly unknown[], depth: n
   let shift = 0;
   let copy: unknown[] | null = null;
   for (let index = 0; index < next.length; index += 1) {
+    // A hole is not undefined, and a copy would fill it.
+    if (next[index] === undefined && !(index in next)) return next;
     let was = before[index + shift];
+    if (was === undefined && !(index + shift in before)) same = false;
     let value = keep(was, next[index], depth);
     if (!Object.is(value, was) && moved !== 0 && shift === 0) {
       const other = before[index + moved];

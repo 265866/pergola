@@ -18,19 +18,34 @@ export interface StatusDotProps {
 
 /** A dot of color beside words, or alone with a label. */
 export function StatusDot({
-  tone = "neutral",
+  tone,
   color,
   label,
-  shape = "solid",
-  pulse = false,
-  size = "sm",
+  shape,
+  pulse,
+  size,
 }: StatusDotProps): ReactElement {
   const text = useText();
-  const meaning =
-    label === undefined ? { "aria-hidden": true } : { role: "img", "aria-label": text(label) };
+  return drawDot(
+    { tone, color, shape, pulse, size },
+    label === undefined ? undefined : { role: "img", "aria-label": text(label) },
+  );
+}
+
+/** Uses no hook, so that `StatusLabel` may call it for one look and not for another. */
+export function drawDot(
+  {
+    tone = "neutral",
+    color,
+    shape = "solid",
+    pulse = false,
+    size = "sm",
+  }: Omit<StatusDotProps, "label">,
+  meaning: { role: string; "aria-label": string } | undefined,
+): ReactElement {
   return (
     <span
-      {...meaning}
+      {...(meaning ?? { "aria-hidden": true })}
       className="pg-dot"
       data-tone={tone}
       data-shape={shape}

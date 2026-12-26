@@ -82,12 +82,21 @@ export interface NeedsYouRun {
 
 const LASTS = 10 * 60 * 1000;
 
+const isFresh = (run: NeedsYouRun, now: number) => run.state !== "done" || now - run.at < LASTS;
+
 export function useNeedsYouRuns(): NeedsYouRuns {
   const { clock } = useContext(PergolaContext);
   const labels = useLabels();
   const [runs, setRuns] = useState<ReadonlyMap<string, NeedsYouRun>>(() => new Map());
-  // Only a result grows old.
-  const now = useNow(runs.size > 0 ? 30_000 : Number.POSITIVE_INFINITY);
+  // Only a result grows old. Once it has, it is forgotten, and the clock has nothing to do here.
+  const ages = [...runs.values()].some(({ state }) => state === "done");
+  const now = useNow(ages ? 30_000 : Number.POSITIVE_INFINITY);
+  useEffect(() => {
+    setRuns((all) => {
+      const left = [...all].filter(([, run]) => isFresh(run, now));
+      return left.length === all.size ? all : new Map(left);
+    });
+  }, [now]);
   // Also holds an item whose question is still open, which has no run yet.
   const started = useRef(new Set<string>());
 
@@ -116,15 +125,14 @@ export function useNeedsYouRuns(): NeedsYouRuns {
   );
 
   return useMemo(() => {
-    const fresh = (run: NeedsYouRun) => run.state !== "done" || now - run.at < LASTS;
     return {
       start,
       get: (id) => {
         const run = runs.get(id);
-        return run && fresh(run) ? run : undefined;
+        return run && isFresh(run, now) ? run : undefined;
       },
       finished: [...runs.values()]
-        .filter((run) => run.state === "done" && fresh(run))
+        .filter((run) => run.state === "done" && isFresh(run, now))
         .sort((a, b) => b.at - a.at),
     };
   }, [start, runs, now]);

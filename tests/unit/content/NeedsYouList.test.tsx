@@ -1,4 +1,4 @@
-import { describe, expect, mock, test } from "bun:test";
+import { describe, expect, jest, mock, test } from "bun:test";
 import { act, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { type NeedsYouItem, NeedsYouList, useNeedsYouRuns } from "../../../index";
@@ -209,4 +209,38 @@ describe("NeedsYouList", () => {
     await work.done("Backed up a@b.c");
     expect(document.body.innerHTML).not.toContain("a@b.c");
   });
+});
+
+test("a result that has expired is forgotten, and nothing is drawn for it any more", async () => {
+  jest.useFakeTimers();
+  try {
+    let now = NOW;
+    let draws = 0;
+    const seen: { runs?: ReturnType<typeof useNeedsYouRuns> } = {};
+    function Page() {
+      seen.runs = useNeedsYouRuns();
+      draws += 1;
+      return null;
+    }
+    const clock = () => now;
+    show(<Page />, { now: clock });
+    const pass = (minutes: number) =>
+      act(() => {
+        for (let step = 0; step < minutes * 2; step += 1) {
+          now += 30_000;
+          jest.advanceTimersByTime(30_000);
+        }
+      });
+    await act(async () => {
+      seen.runs?.start(item("a", { action: { label: "Fix", run: async () => "Fixed" } }));
+    });
+    expect(seen.runs?.finished).toHaveLength(1);
+    pass(12);
+    expect(seen.runs?.finished).toEqual([]);
+    const before = draws;
+    pass(30);
+    expect(draws).toBe(before);
+  } finally {
+    jest.useRealTimers();
+  }
 });

@@ -199,3 +199,30 @@ test("works without a provider", () => {
   render(<RelativeTime at={0} dateAfter={false} />);
   expect(screen.getByText(/d ago$/)).toBeTruthy();
 });
+
+test("a date gains its year as the year ends where the reader is", () => {
+  for (const [timeZone, newYear] of [
+    ["UTC", Date.UTC(2027, 0, 1)],
+    // Four and three quarter hours west, and 14 hours east.
+    ["Pacific/Kiritimati", Date.UTC(2026, 11, 31, 10)],
+    ["Asia/Kathmandu", Date.UTC(2026, 11, 31, 18, 15)],
+  ] as const) {
+    let now = newYear - 10_000;
+    const clock = () => now;
+    const day = newYear - 60 * DAY;
+    const { container, unmount } = show(<RelativeTime at={day} />, {
+      locale: "en-US",
+      timeZone,
+      now: clock,
+    });
+    expect(container.textContent).not.toContain("2026");
+    act(() => {
+      for (let second = 0; second < 30; second += 1) {
+        now += 1000;
+        jest.advanceTimersByTime(1000);
+      }
+    });
+    expect(container.textContent).toContain("2026");
+    unmount();
+  }
+});

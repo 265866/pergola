@@ -116,3 +116,17 @@ test("agrees with a deep comparison on thousands of small changes", () => {
   }
   expect(equal).toBeGreaterThan(100);
 });
+
+test("what the comparison cannot see counts as new", () => {
+  const amount = Symbol("amount");
+  const before = { id: 1, [amount]: 1 };
+  expect(keep<unknown>(before, { id: 1, [amount]: 10 })).toEqual({ id: 1, [amount]: 10 });
+  const bare = Object.assign(Object.create(null), { a: 1 });
+  expect(keep<unknown>({ a: 1 }, bare)).toBe(bare);
+  expect(keep<unknown>(bare, { a: 1 })).not.toBe(bare);
+  const filled = [1, undefined, 3];
+  const hole: unknown[] = [1];
+  hole[2] = 3;
+  expect(keep<unknown>(hole, filled)).toBe(filled);
+  expect(keep<unknown>(filled, hole)).toBe(hole);
+});

@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import { screen } from "@testing-library/react";
 import { StatusLabel } from "../../../index";
 import { show } from "../../render";
@@ -33,4 +33,24 @@ describe("StatusLabel", () => {
     );
     expect(screen.getByTitle("A long one")).toBeTruthy();
   });
+});
+
+test("may gain and lose its icon without a word from React", () => {
+  const errors = spyOn(console, "error").mockImplementation(() => {});
+  try {
+    const { rerender } = show(
+      <StatusLabel tone="ok" icon="x">
+        Up
+      </StatusLabel>,
+    );
+    rerender(<StatusLabel tone="ok">Up</StatusLabel>);
+    rerender(
+      <StatusLabel tone="ok" icon="x">
+        Up
+      </StatusLabel>,
+    );
+    expect(errors).not.toHaveBeenCalled();
+  } finally {
+    errors.mockRestore();
+  }
 });

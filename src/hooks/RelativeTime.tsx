@@ -4,11 +4,10 @@ import type { Moment } from "../lib/types";
 import { PergolaContext } from "../provider/context";
 import { useText } from "../provider/text";
 import { useClock } from "../provider/useClock";
-import { ageChange } from "./age";
+import { ageChange, dateChange } from "./age";
 import { type DateStyle, formatAge, formatDate, NO_VALUE, toTime } from "./format";
 
-const HOUR = 60 * 60 * 1000;
-const WEEK = 7 * 24 * HOUR;
+const WEEK = 7 * 24 * 60 * 60 * 1000;
 
 export interface RelativeTimeProps {
   /** Past or future. Null shows `fallback`. */
@@ -67,8 +66,7 @@ export const RelativeTime = memo(function RelativeTime({
   };
   const next = (now: number) => {
     if (time === null) return Number.POSITIVE_INFINITY;
-    // A date changes too: it gains its year when the year is over.
-    const latest = now + HOUR;
+    const latest = dateChange(now);
     if (now - time > farOff) return latest;
     if (time - now > farOff) return Math.min(latest, time - farOff);
     return Math.min(latest, ageChange(time, now), time + farOff + 1);
