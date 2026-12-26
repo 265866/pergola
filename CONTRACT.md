@@ -682,7 +682,8 @@ Shades are worked out on the root, so setting `--pg-page` on an element lower do
 
 - **States:** empty, filled, invalid, locked, disabled, code, password with Show.
 - One native `<input>`. All its attributes pass through, and the ref is the input. It never trims,
-  recases or corrects. It keeps nothing and writes no value into an attribute beyond the input's own.
+  recases or corrects. It keeps nothing. A password is only in the field, and never in the page's HTML, where a style
+  sheet or an extension could read it.
 - `disabled` and `lockedReason` make it read-only with `aria-disabled`. It keeps focus, its text can be
   copied, and a form still sends it. In a field, the field's id replaces `id`.
 - **Phone:** 16px text, 44px tall.

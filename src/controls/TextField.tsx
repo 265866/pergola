@@ -4,7 +4,9 @@ import {
   type ReactElement,
   type ReactNode,
   type Ref,
+  type RefObject,
   useId,
+  useLayoutEffect,
   useRef,
   useState,
 } from "react";
@@ -41,6 +43,28 @@ export interface TextFieldProps
 /** Attributes that stop a phone or a browser from changing a code as it is typed. */
 const AS_TYPED = { spellCheck: false, autoCapitalize: "none", autoCorrect: "off" } as const;
 
+/**
+ * React writes the `value` it is given into the page's HTML too, where a style sheet, an extension or a saved page
+ * can read it. So a password is set by hand, and React never gets it.
+ */
+function useSecret(isSecret: boolean, input: RefObject<HTMLInputElement | null>, value: string) {
+  const written = useRef("");
+  const write = () => {
+    const { current: node } = input;
+    if (node && node.value !== written.current) node.value = written.current;
+  };
+  useLayoutEffect(() => {
+    // Nothing to write at first, when a reader may have typed before the script came.
+    if (!isSecret || written.current === value) return;
+    written.current = value;
+    write();
+  });
+  // Text that the app does not take goes again, as it does in any other field.
+  return () => {
+    if (isSecret) queueMicrotask(write);
+  };
+}
+
 /** One line of text. Every native attribute passes through, `autoComplete` included. */
 export function TextField({
   ref,
@@ -72,6 +96,9 @@ export function TextField({
   const input = useRef<HTMLInputElement>(null);
   const setInput = useBothRefs(input, ref);
   const [shown, setShown] = useState(false);
+  // An app with a Show button of its own changes the type.
+  const [isSecret] = useState(type === "password");
+  const changed = useSecret(isSecret, input, value);
   const locked = isGiven(lockedReason);
   const blocked = disabled || locked;
 
@@ -102,8 +129,11 @@ export function TextField({
           ref={setInput}
           className="pg-text-field-input"
           type={type === "password" && reveal && shown ? "text" : type}
-          value={value}
-          onChange={(event) => onValueChange(event.currentTarget.value)}
+          {...(isSecret ? {} : { value })}
+          onChange={(event) => {
+            onValueChange(event.currentTarget.value);
+            changed();
+          }}
           readOnly={readOnly || blocked}
           id={field?.id ?? ownId}
           list={suggestions ? listId : rest.list}

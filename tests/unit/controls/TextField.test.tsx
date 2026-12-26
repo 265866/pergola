@@ -1,7 +1,8 @@
 import { describe, expect, mock, test } from "bun:test";
-import { fireEvent, screen } from "@testing-library/react";
+import { act, fireEvent, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createRef, useState } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { TextField, type TextFieldProps } from "../../../index";
 import { show } from "../../render";
 
@@ -32,6 +33,36 @@ describe("TextField", () => {
     show(<Field mono />);
     expect(input().getAttribute("spellcheck")).toBe("false");
     expect(input().getAttribute("autocapitalize")).toBe("none");
+  });
+
+  test("never writes a password into the page's HTML", async () => {
+    show(<Field type="password" reveal start="not a secret" />);
+    expect(input().value).toBe("not a secret");
+    await userEvent.type(input(), " at all");
+    const html = () => document.body.innerHTML;
+    expect([input().value, html().includes("not a")]).toEqual(["not a secret at all", false]);
+    await userEvent.click(screen.getByRole("button", { name: "Show" }));
+    await userEvent.type(input(), "!");
+    act(() => input().blur());
+    expect([input().value, html().includes("not a")]).toEqual(["not a secret at all!", false]);
+    expect(renderToStaticMarkup(<Field type="password" start="not a secret" />)).not.toContain(
+      "not a",
+    );
+  });
+
+  test("a password is still the app's to refuse, change and clear", async () => {
+    const field = (value: string, onValueChange = (_: string) => {}) => (
+      <TextField type="password" aria-label="Name" value={value} onValueChange={onValueChange} />
+    );
+    const { rerender } = show(field("abc"));
+    const seen: string[] = [];
+    rerender(field("abc", (next) => void seen.push(next)));
+    await userEvent.type(input(), "d");
+    expect([seen, input().value]).toEqual([["abcd"], "abc"]);
+    rerender(field("other"));
+    expect(input().value).toBe("other");
+    rerender(field(""));
+    expect(input().value).toBe("");
   });
 
   test("shows and hides a password without losing it", async () => {
