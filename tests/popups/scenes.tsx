@@ -7,15 +7,19 @@ import {
   ConfirmHost,
   confirm,
   Dialog,
+  FormField,
   Menu,
+  type MenuEntry,
   NumberField,
   PergolaProvider,
   Select,
+  type SelectOption,
 } from "../../index";
 
 /** Small pages in which something changes at a bad moment. `lab.change()` brings the change about. */
 type Log = (text: string) => void;
-type Scene = (props: { log: Log; changed: boolean }) => ReactElement;
+/** `turn` counts the changes, for what changes and then changes back. */
+type Scene = (props: { log: Log; changed: boolean; turn: number }) => ReactElement;
 
 const words = (...labels: string[]) => labels.map((label) => ({ value: label, label }));
 
@@ -49,6 +53,76 @@ const Offers =
   );
 const OPEN = { id: "open", label: "Open" };
 const RETRY = { id: "retry", label: "Retry" };
+
+const icon = (id: string) => <svg aria-hidden="true" width="14" height="14" data-icon={id} />;
+
+/**
+ * What can change about an item while the pointer rests on it with the button down. Each gives what is
+ * around "Delete" and about it, before a change and after. In `freed`, it could not be chosen before.
+ */
+const HELD: Record<string, (turn: number) => Partial<Extract<MenuEntry, { onSelect?: unknown }>>> =
+  {
+    "busy-freed": (turn) => ({ busy: turn === 0 }),
+    "blocked-freed": (turn) => ({ disabledReason: turn === 0 ? "In use" : undefined }),
+    "busy-between": (turn) => ({ busy: turn === 1 }),
+    "blocked-between": (turn) => ({ disabledReason: turn === 1 ? "In use" : undefined }),
+    "label-between": (turn) => ({ label: turn === 1 ? "Keep" : "Delete" }),
+    danger: (turn) => ({ danger: turn > 0 }),
+    icon: (turn) => ({ icon: icon(`${turn}`) }),
+    href: (turn) => ({ href: `#${turn}` }),
+    "link-made": (turn) => ({ href: turn ? "#1" : undefined }),
+    download: (turn) => ({ href: "#1", download: `${turn}` }),
+    external: (turn) => ({ href: "#1", external: turn > 0 }),
+  };
+
+const AROUND: Record<string, (turn: number) => { label?: string; before: MenuEntry[] }> = {
+  heading: (turn) => ({
+    before: [{ kind: "heading", id: "item", label: turn ? "Item B" : "Item A" }],
+  }),
+  note: (turn) => ({
+    before: [{ kind: "note", id: "item", content: turn ? "Item B" : "Item A" }],
+  }),
+  neighbor: (turn) => ({ before: [{ id: "rename", label: turn ? "Rename B" : "Rename A" }] }),
+  name: (turn) => ({ label: turn ? "Item B" : "Item A", before: [] }),
+};
+
+function heldMenu(name: string): Scene {
+  return ({ log, turn }) => {
+    const { label = "Actions", before = [] } = AROUND[name]?.(turn) ?? {};
+    const items: MenuEntry[] = [
+      { id: "other", label: "Open" },
+      ...before,
+      { id: "delete", label: "Delete", onSelect: () => log("Delete"), ...HELD[name]?.(turn) },
+    ];
+    return <Menu label={label} trigger={<button type="button">Actions</button>} items={items} />;
+  };
+}
+
+const PICKS: Record<string, (turn: number) => Partial<SelectOption>> = {
+  freed: (turn) => ({ disabledReason: turn === 0 ? "In use" : undefined }),
+  content: (turn) => ({ content: turn ? "Delete all" : "Delete" }),
+  group: (turn) => ({ group: turn ? "Item B" : "Item A" }),
+  field: () => ({}),
+};
+
+const heldPick =
+  (part: "select" | "combo", name: string): Scene =>
+  ({ log, turn }) => {
+    const options = [
+      { value: "open", label: "Open" },
+      { value: "delete", label: "Delete", ...PICKS[name]?.(turn) },
+    ];
+    const own = { value: null, options, onChange: log };
+    return (
+      <FormField label={name === "field" && turn ? "For item B" : "For item A"}>
+        {part === "select" ? (
+          <Select native="never" {...own} />
+        ) : (
+          <Combobox searchFrom={0} {...own} />
+        )}
+      </FormField>
+    );
+  };
 
 type Kind = "dialog" | "question" | "menu";
 
@@ -348,9 +422,47 @@ function Forms() {
   );
 }
 scenes.forms = Forms;
+for (const name of [...Object.keys(HELD), ...Object.keys(AROUND), "same"]) {
+  scenes[`held-menu-${name}`] = heldMenu(name);
+}
+for (const name of Object.keys(PICKS)) {
+  scenes[`held-select-${name}`] = heldPick("select", name);
+  scenes[`held-combo-${name}`] = heldPick("combo", name);
+}
+/** An item that comes where the pointer already rests, on a note. */
+scenes["held-menu-arrives"] = ({ log, changed }) => (
+  <Menu
+    label="Actions"
+    trigger="button"
+    items={
+      changed
+        ? [{ id: "delete", label: "Delete", onSelect: () => log("Delete") }]
+        : [
+            { kind: "note", id: "note", content: "Signed in" },
+            { id: "open", label: "Open" },
+          ]
+    }
+  />
+);
+scenes["held-menu-choice"] = ({ log, turn }) => (
+  <Menu
+    label="Actions"
+    trigger="button"
+    items={[
+      {
+        kind: "choice",
+        id: "sort",
+        label: "Sort",
+        value: turn ? "Delete" : "Open",
+        onChange: log,
+        options: words("Open", "Delete"),
+      },
+    ]}
+  />
+);
 
 function Stage({ name }: { name: string }) {
-  const [changed, setChanged] = useState(false);
+  const [turn, setTurn] = useState(0);
   const results = useRef<string[]>([]);
   const [log] = useState<Log>(() => (text: string) => {
     results.current.push(text);
@@ -358,7 +470,7 @@ function Stage({ name }: { name: string }) {
   useEffect(() => {
     Object.assign(window, {
       lab: {
-        change: () => flushSync(() => setChanged(true)),
+        change: () => flushSync(() => setTurn((before) => before + 1)),
         notify: () => {},
         results: results.current,
         ticks: 0,
@@ -370,7 +482,7 @@ function Stage({ name }: { name: string }) {
   return (
     <main tabIndex={-1} id="pg-main">
       <div id="anchor">
-        <Shown log={log} changed={changed} />
+        <Shown log={log} changed={turn > 0} turn={turn} />
       </div>
     </main>
   );

@@ -65,6 +65,139 @@ for (const [scene, chosen] of [
     { query: `scene=${scene}` },
   );
 }
+/** Presses a control, moves onto Delete, and rests there. */
+async function rest({ page, role, settle }: Lab, part: "menu" | "select" | "combo") {
+  const from = await rect(part === "menu" ? role("button") : role("combobox"));
+  await page.mouse.move(from.x + 5, from.y + 5);
+  await page.mouse.down();
+  const item = page.locator('[role^="menuitem"], [role="option"]').last();
+  const at = await rect(item);
+  await page.mouse.move(at.x + 20, at.y + 8, { steps: 4 });
+  await page.waitForTimeout(260);
+  await settle();
+  return { x: at.x + 20, y: at.y + 8 };
+}
+for (const [scene, turns, chosen] of [
+  ["menu-same", 1, ["Delete"]],
+  ["menu-busy-freed", 1, []],
+  ["menu-blocked-freed", 1, []],
+  ["menu-busy-between", 2, []],
+  ["menu-blocked-between", 2, []],
+  ["menu-label-between", 2, []],
+  ["menu-danger", 1, []],
+  ["menu-icon", 1, []],
+  ["menu-href", 1, []],
+  ["menu-link-made", 1, []],
+  ["menu-download", 1, []],
+  ["menu-external", 1, []],
+  ["menu-heading", 1, []],
+  ["menu-note", 1, []],
+  ["menu-neighbor", 1, []],
+  ["menu-name", 1, []],
+  ["menu-choice", 1, []],
+  ["select-freed", 1, []],
+  ["select-content", 1, []],
+  ["select-group", 1, []],
+  ["select-field", 1, []],
+  ["combo-freed", 1, []],
+  ["combo-content", 1, []],
+  ["combo-group", 1, []],
+  ["combo-field", 1, []],
+] as const) {
+  const part = scene.startsWith("menu") ? "menu" : scene.startsWith("select") ? "select" : "combo";
+  // With a move of one pixel after the change too: that is a hand that shakes, and no choice.
+  for (const shake of [0, 1]) {
+    test(
+      `held-${scene}${shake ? "-shake" : ""}`,
+      "pointer",
+      1,
+      `Hold a ${part} → rest on Delete → what it offers changes → ${shake ? "move by 1px → " : ""}release`,
+      async (l) => {
+        const { page, results, settle } = l;
+        const at = await rest(l, part);
+        const before = page.url();
+        for (let turn = 0; turn < turns; turn += 1) await change(l);
+        await settle();
+        if (shake) await page.mouse.move(at.x + 1, at.y);
+        await page.mouse.up();
+        await settle();
+        equal(await results(), chosen, "Choice");
+        equal(page.url(), before, "Address");
+      },
+      { query: `scene=held-${scene}` },
+    );
+  }
+}
+test(
+  "held-menu-arrives",
+  "pointer",
+  1,
+  "Hold a menu → rest on a note → Delete comes there → move by 1px → release",
+  async (l) => {
+    const { page, button, menu, results, settle } = l;
+    const from = await rect(button("Actions"));
+    await page.mouse.move(from.x + 5, from.y + 5);
+    await page.mouse.down();
+    await menu.waitFor();
+    const note = await rect(menu.getByText("Signed in"));
+    await page.mouse.move(note.x + 10, note.y + 10, { steps: 4 });
+    await page.waitForTimeout(260);
+    await change(l);
+    await settle();
+    await page.mouse.move(note.x + 11, note.y + 10);
+    await page.mouse.up();
+    await settle();
+    equal(await results(), [], "An item that came under the pointer was chosen");
+  },
+  { query: "scene=held-menu-arrives" },
+);
+for (const how of ["moved", "back"] as const) {
+  test(
+    `held-menu-place-${how}`,
+    "pointer",
+    1,
+    `Hold a menu → rest on Delete → the menu moves by 6px${how === "back" ? " and back" : ""} → release`,
+    async (l) => {
+      const { page, results, settle } = l;
+      await rest(l, "menu");
+      const shift = (by: number) =>
+        page.evaluate((top) => {
+          const anchor = document.getElementById("anchor");
+          if (anchor) Object.assign(anchor.style, { position: "relative", top: `${top}px` });
+          dispatchEvent(new Event("resize"));
+        }, by);
+      await shift(6);
+      await settle();
+      if (how === "back") await shift(0);
+      await settle();
+      await page.mouse.up();
+      await settle();
+      equal(await results(), [], "Choice");
+    },
+    { query: "scene=held-menu-same" },
+  );
+}
+test(
+  "held-menu-changed-first",
+  "pointer",
+  2,
+  "Hold a menu → Delete turns free → move onto it → release",
+  async (l) => {
+    const { page, role, results, settle } = l;
+    const from = await rect(role("button"));
+    await page.mouse.move(from.x + 5, from.y + 5);
+    await page.mouse.down();
+    await role("menu").waitFor();
+    await change(l);
+    const item = await rect(role("menuitem", "Delete"));
+    await page.waitForTimeout(260);
+    await page.mouse.move(item.x + 20, item.y + 8, { steps: 4 });
+    await page.mouse.up();
+    await settle();
+    equal(await results(), ["Delete"], "Choice");
+  },
+  { query: "scene=held-menu-busy-freed" },
+);
 test(
   "held-cancelled",
   "pointer",

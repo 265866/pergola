@@ -605,7 +605,9 @@ Shades are worked out on the root, so setting `--pg-page` on an element lower do
   A link item is a real anchor.
 - One press of a mouse opens it, moves to an item and chooses it, if the pointer really moved. A slow click
   only opens it. In a sheet, letting go never chooses. A press chooses only in the menu it opened, and only
-  the item that the pointer last moved onto. If a refresh has changed that item since, it chooses nothing.
+  an item that could be chosen from the moment the pointer moved onto it. Any change in the menu since then,
+  or of the item's place, ends the press, and a new one has to choose. The same holds for a Select and a
+  Combobox.
 - When the item with focus is drawn anew, in another place too, focus stays on it. When it goes, focus moves
   to what is in its place. The same holds for a Select.
 - A dialog that opens closes a menu or a list, and gives focus back to its control. That holds as well when

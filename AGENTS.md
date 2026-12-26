@@ -91,7 +91,8 @@ Know these before you change the files named.
   readers miss them.
 - **Popups** (`src/controls/popup.tsx`): the highlight is an attribute that the code sets by hand, so moving
   through a list draws nothing. `watchPlace` follows a control that moves, with an IntersectionObserver. A
-  press belongs to the popup it opened: `useRelease` lives and ends with that. A popup inside a dialog
+  press belongs to the popup it opened: `useRelease` lives and ends with that. It watches the list, and takes
+  any change that this file does not make itself as the end of the press. A popup inside a dialog
   waits in `useAfterAround` until the dialog has opened, because React runs what is inside first.
 - **`aria-modal`** (`src/controls/overDialog.ts`): it is set by hand and goes while something outside the
   dialog can be reached. Anything new that is drawn over a dialog calls `reachOverDialogs()`.

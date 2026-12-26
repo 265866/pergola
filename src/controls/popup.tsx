@@ -491,13 +491,20 @@ interface PressProps {
   onKeyDown: (event: KeyboardEvent<HTMLElement>) => void;
 }
 
+/** The item that the pointer last moved onto. */
+interface Aim {
+  item: Element;
+  place: string;
+  /** Not when it was blocked then, or had itself come under a pointer that rested. */
+  isOffered: boolean;
+}
+
 /** The press that opened a list and is not over yet. */
 interface Hold {
   at: number;
   x: number;
   y: number;
-  /** The item that the pointer last moved onto, and what it offered then. */
-  aim: { item: Element; offer: string } | null;
+  aim: Aim | null;
 }
 export type Held = RefObject<Hold | null>;
 
@@ -536,49 +543,76 @@ export function usePress(
   return { press, held };
 }
 
-/** What an item says it does. Its id is not here: another id is another element. */
-const offerOf = (item: Element) => `${item.textContent}\n${item.getAttribute("href")}`;
+/** What this file sets itself as the pointer moves. Any other change in a list is news. */
+const OWN: readonly (string | null)[] = ["data-highlighted", "aria-activedescendant"];
+const ANY = { attributes: true, characterData: true, childList: true, subtree: true };
+
+const placeIn = ({ left, top, width, height }: DOMRect) =>
+  [left, top, width, height].map(Math.round).join();
 
 /**
- * Chooses the item of this list that the press which opened it is let go on. It has to be the one that the
- * pointer last moved onto, still offering the same. A refresh may have put Delete under a hand that rests.
+ * Chooses the item of this list that the press which opened it is let go on, if that item could be chosen
+ * from the moment the pointer moved onto it. Whatever changes in the list from then on ends the press, even
+ * if it changes back: a refresh may have put Delete under a hand that rests, or made it possible.
  */
 export function useRelease(popup: RefObject<HTMLElement | null>, held: Held | undefined): void {
   useEffect(() => {
     const { current: list } = popup;
-    if (!held?.current) return;
+    if (!held?.current || !list) return;
     const cancel = () => {
       held.current = null;
     };
+    const check = (news: readonly MutationRecord[]) => {
+      const aim = held.current?.aim;
+      if (!aim) return;
+      const isSame = news.every(({ attributeName }) => OWN.includes(attributeName));
+      if (!isSame || placeIn(aim.item.getBoundingClientRect()) !== aim.place) cancel();
+    };
+    const watcher = new MutationObserver(check);
+    watcher.observe(list, ANY);
+    const nameId = list.getAttribute("aria-labelledby");
+    const name = nameId && document.getElementById(nameId);
+    if (name) watcher.observe(name, ANY);
+    const look = () => check(watcher.takeRecords());
+
     let [x, y] = [held.current.x, held.current.y];
     const move = ({ target, clientX, clientY }: globalThis.MouseEvent) => {
+      look();
       // A browser may report a pointer that rests when the page moves under it.
       if (!held.current || (clientX === x && clientY === y)) return;
-      [x, y] = [clientX, clientY];
       const item = itemAt(target);
-      held.current.aim = item && { item, offer: offerOf(item) };
+      if (item !== held.current.aim?.item) {
+        const at = item?.getBoundingClientRect();
+        const wasOver = at && x >= at.left && x < at.right && y >= at.top && y < at.bottom;
+        const isOffered = !!item && !wasOver && !isBlocked(item);
+        held.current.aim = item && at ? { item, place: placeIn(at), isOffered } : null;
+      }
+      [x, y] = [clientX, clientY];
     };
     const release = ({ button, timeStamp, target, clientX, clientY }: globalThis.MouseEvent) => {
+      if (button !== 0) return;
+      look();
       const { current: from } = held;
-      if (!from || button !== 0) return;
       cancel();
       const item = itemAt(target);
       // A sheet comes up over the very button that opened it, and may end with Delete.
-      if (!item || !list?.contains(item) || item.closest("[data-sheet]")) return;
-      if (from.aim?.item !== item || from.aim.offer !== offerOf(item)) return;
+      if (!from?.aim?.isOffered || from.aim.item !== item || item.closest("[data-sheet]")) return;
       const isFar = Math.hypot(clientX - from.x, clientY - from.y) >= DRAG_FAR;
-      if (isFar && timeStamp - from.at > DRAG) item.click();
+      if (list.contains(item) && isFar && timeStamp - from.at > DRAG) item.click();
     };
     const end = new AbortController();
     const { signal } = end;
     document.addEventListener("mousemove", move, { signal });
     document.addEventListener("mouseup", release, { signal });
     document.addEventListener("pointercancel", cancel, { signal });
+    document.addEventListener("scroll", look, { capture: true, passive: true, signal });
+    window.addEventListener("resize", look, { signal });
     window.addEventListener("blur", cancel, { signal });
     return () => {
       end.abort();
+      watcher.disconnect();
       // Strict Mode runs this too, for a list that stays.
-      if (!list?.isConnected) cancel();
+      if (!list.isConnected) cancel();
     };
   }, [popup, held]);
 }
