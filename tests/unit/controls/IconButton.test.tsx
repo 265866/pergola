@@ -49,3 +49,29 @@ test("a link that is busy cannot be followed, and keeps the focus", async () => 
   await userEvent.click(button);
   expect(location.hash).toBe(before);
 });
+
+test.each([undefined, "/a"])(
+  "keeps a tooltip and other attributes of the app's own, at %p",
+  async (href) => {
+    const onClick = mock((event: { preventDefault: () => void }) => event.preventDefault());
+    show(
+      <IconButton
+        label="Close"
+        title="Close (Esc)"
+        icon={<IconRefresh />}
+        href={href}
+        id="close"
+        aria-describedby="more"
+        data-kind="quiet"
+        onClick={onClick}
+      />,
+    );
+    const button = screen.getByRole(href ? "link" : "button", { name: "Close" });
+    const read = ["title", "id", "aria-describedby", "data-kind"].map((name) =>
+      button.getAttribute(name),
+    );
+    expect(read).toEqual(["Close (Esc)", "close", "more", "quiet"]);
+    await userEvent.click(button);
+    expect(onClick).toHaveBeenCalledTimes(1);
+  },
+);

@@ -1,4 +1,4 @@
-import type { ReactElement, ReactNode, Ref } from "react";
+import type { HTMLAttributes, ReactElement, ReactNode, Ref } from "react";
 import { Spinner } from "../content/Spinner";
 import { cx } from "../lib/cx";
 import { Link } from "../provider/link";
@@ -13,7 +13,7 @@ export interface IconButtonProps
   > {
   /** A button, or an anchor with `href` while it is neither busy nor disabled. */
   ref?: Ref<HTMLAnchorElement | HTMLButtonElement> | undefined;
-  /** What it does. The accessible name, and the tooltip. */
+  /** What it does. The accessible name, and the tooltip unless there is a `title`. */
   label: string;
   /** 16px for "md" and 14px for "sm" look right. */
   icon: ReactNode;
@@ -46,9 +46,11 @@ export function IconButton({
   external,
   download,
   className,
+  title,
   ...rest
 }: IconButtonProps): ReactElement {
-  const name = useText()(label);
+  const text = useText();
+  const name = text(label);
   const kept = useKeptFocus(ref);
   const classes = cx("pg-icon-button", className);
   const content = (
@@ -60,8 +62,24 @@ export function IconButton({
     </>
   );
   if (href !== undefined && !disabled && !busy) {
+    // What only a button has.
+    const {
+      type,
+      form,
+      formAction,
+      formEncType,
+      formMethod,
+      formNoValidate,
+      formTarget,
+      name: _name,
+      value,
+      pressed,
+      ...shared
+    } = rest;
     return (
       <Link
+        // A handler is typed for a button and gets the anchor, which has all that the two share.
+        {...(shared as HTMLAttributes<HTMLElement>)}
         ref={kept}
         href={href}
         external={external}
@@ -70,7 +88,7 @@ export function IconButton({
         data-variant={variant}
         data-size={size}
         aria-label={name}
-        title={name}
+        title={text(title) ?? name}
       >
         {content}
       </Link>
@@ -86,7 +104,7 @@ export function IconButton({
       className={classes}
       aria-label={name}
       aria-busy={busy || undefined}
-      title={name}
+      title={text(title) ?? name}
     >
       {content}
     </Button>
