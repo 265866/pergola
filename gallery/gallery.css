@@ -1,5 +1,5 @@
 @import "../styles.css";
-@import "./fonts.css";
+@import "../fonts.css";
 
 /* The gallery's own look. It is an app, so its styles are outside the library's layer. */
 .g-frame {

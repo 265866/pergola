@@ -65,6 +65,24 @@ function AppLink({ scroll = "top", href, ...rest }: LinkProps) {
 `PergolaProvider` also takes `formatText` (to hide email addresses, for example), `labels`, `now` for a
 server's clock, `locale`, `timeZone`, `hour12`, `byteUnit` and `theme`.
 
+### Fonts
+
+The theme names Inter and JetBrains Mono, and falls back to the system's fonts. `fonts.css` brings small
+copies of both: 30 KB for English text, and 21 KB more only on a page with accented letters.
+
+```css
+@import "pergola/fonts.css";
+```
+
+Vite needs nothing more. Bun writes fonts into the stylesheet, where a strict policy blocks them, so leave
+them out with `--external '*.woff2'` and copy `node_modules/pergola/fonts` to a `fonts` folder beside the
+built stylesheet.
+
+Until a font has come, the page draws the system's with the same widths and heights, so no line moves.
+
+An app that wants no font download leaves the line out. An app that already serves the full fonts under
+the names "Inter Variable" and "JetBrains Mono Variable" can delete them.
+
 ### With Tailwind
 
 The first import settles the order, so the app's utility classes win over Pergola and Tailwind's reset

@@ -25,6 +25,7 @@
     "./styles.css": "./styles.css",
     "./theme.css": "./theme.css",
     "./shadcn.css": "./shadcn.css",
+    "./fonts.css": "./fonts.css",
     "./static.css": "./static.css",
     "./package.json": "./package.json"
   },

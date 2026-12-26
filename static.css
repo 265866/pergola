@@ -130,10 +130,12 @@
     --pg-z-toast: 80;
 
     /* Type. Named by role, so a part picks a role and the phone step follows. */
-    --pg-font: "Inter Variable", Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+    --pg-font:
+      "Inter Variable", Inter, "Inter Arial", "Inter Roboto", system-ui, -apple-system, "Segoe UI",
+      sans-serif;
     --pg-font-mono:
-      "JetBrains Mono Variable", "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas,
-      monospace;
+      "JetBrains Mono Variable", "JetBrains Mono", "JetBrains Menlo", "JetBrains Consolas",
+      ui-monospace, "SF Mono", Menlo, Consolas, monospace;
     --pg-fs-tag: 10.5px;
     --pg-fs-small: 11px;
     --pg-fs-caption: 11.5px;

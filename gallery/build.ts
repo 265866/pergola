@@ -2,7 +2,6 @@ import { cp, mkdir, readdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 
 const HERE = import.meta.dir;
-const FONTS = join(HERE, "../node_modules/@fontsource-variable");
 
 /** Collects `gallery/parts/*.tsx`, so adding a page never edits a shared list. */
 const pagesPlugin: Bun.BunPlugin = {
@@ -53,7 +52,7 @@ export async function buildGallery(outdir: string): Promise<void> {
     outdir,
     target: "browser",
     splitting: true,
-    external: ["/fonts/*"],
+    external: ["*.woff2"],
     define: { "process.env.NODE_ENV": '"development"' },
     plugins: [pagesPlugin],
   });
@@ -61,11 +60,7 @@ export async function buildGallery(outdir: string): Promise<void> {
   await Promise.all([
     Bun.write(join(outdir, "index.html"), html("main", "Pergola")),
     Bun.write(join(outdir, "frame.html"), html("frame", "Pergola part")),
-    cp(join(FONTS, "inter/files/inter-latin-wght-normal.woff2"), join(outdir, "fonts/inter.woff2")),
-    cp(
-      join(FONTS, "jetbrains-mono/files/jetbrains-mono-latin-wght-normal.woff2"),
-      join(outdir, "fonts/mono.woff2"),
-    ),
+    cp(join(HERE, "../fonts"), join(outdir, "fonts"), { recursive: true }),
     cp(join(HERE, "../theme-init.js"), join(outdir, "theme-init.js")),
     cp(join(HERE, "themes"), join(outdir, "themes"), { recursive: true }),
   ]);

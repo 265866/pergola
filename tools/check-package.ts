@@ -36,6 +36,9 @@ async function pack(): Promise<string> {
   return file;
 }
 
+/** Without it, Bun writes each font into the stylesheet. */
+const FONTS = ["--external", "*.woff2"];
+
 const APP = `import { createRoot } from "react-dom/client";
 import { AppShell, Button, PergolaProvider } from "pergola";
 import "./app.css";
@@ -47,6 +50,7 @@ if (root) createRoot(root).render(
 const CSS = `@import "pergola/layers.css";
 @import "pergola/styles.css";
 @import "pergola/shadcn.css";
+@import "pergola/fonts.css";
 :root { --pg-accent: light-dark(#1f5fbf, #7db1ff); --pg-on-accent: light-dark(#fff, #000); }
 `;
 const HTML = `<!doctype html><div id="root"></div><script type="module" src="./app.tsx"></script>`;
@@ -79,6 +83,11 @@ async function checkOutput(folder: string, output: string): Promise<void> {
   if (order.join() !== "theme,base,components,pergola,utilities") {
     throw new Error(`${folder}/${output}: the layers are in the order ${order.join()}`);
   }
+  // A strict policy blocks a font inside the stylesheet, and the page would download it as text.
+  const fonts = [...css.matchAll(/url\(["']?([^)"']+)/g)].map(([, address = ""]) => address);
+  if (fonts.length !== 4 || fonts.some((address) => !/^[./][\w./-]+\.woff2$/.test(address))) {
+    throw new Error(`${folder}/${output}: fonts at ${fonts.join().slice(0, 200)}`);
+  }
   if (!css.includes(".pg-button")) throw new Error(`${folder}/${output}: no styles`);
   if (!script.includes("pg-button")) throw new Error(`${folder}/${output}: no parts`);
 }
@@ -101,7 +110,7 @@ try {
   await writeApp(installed, { dependencies: { pergola: `file:${archive}`, ...react } });
   await run([bun, "install"], installed);
   await Promise.all([
-    run([bun, "build", "./app.tsx", "--outdir", "bun", "--minify"], installed),
+    run([bun, "build", "./app.tsx", "--outdir", "bun", "--minify", ...FONTS], installed),
     run([bun, vite, "build", "--outDir", "vite", "--logLevel", "error"], installed),
   ]);
   await Promise.all([checkOutput(installed, "bun"), checkOutput(installed, "vite")]);
@@ -135,7 +144,7 @@ try {
     run([bun, "install"], copied),
   ]);
   await Promise.all([
-    run([bun, "build", "./app.tsx", "--outdir", "bun"], copied),
+    run([bun, "build", "./app.tsx", "--outdir", "bun", ...FONTS], copied),
     run([bun, vite, "build", "--outDir", "vite", "--logLevel", "error"], copied),
   ]);
   await Promise.all([checkOutput(copied, "bun"), checkOutput(copied, "vite")]);
