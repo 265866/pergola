@@ -669,6 +669,17 @@ describe("a line of tabs that scrolls", () => {
     }
   });
 
+  test("stays there too when another tab comes", async () => {
+    const { page } = await open({ part: "Tabs", width: 420 });
+    const list = page.locator('[data-state="One more tab"] .pg-tabs-list');
+    await list.evaluate((one) => one.scrollTo({ left: 0 }));
+    await page.evaluate(() => new Promise((done) => requestAnimationFrame(done)));
+    await page.getByRole("button", { name: "Add a tab" }).click();
+    await page.getByRole("link", { name: "Archive" }).waitFor({ state: "attached" });
+    await page.waitForTimeout(100);
+    expect(await list.evaluate((one) => one.scrollLeft)).toBe(0);
+  });
+
   test("stays where the reader scrolled it to", async () => {
     const { page } = await open({ part: "Tabs", width: 420 });
     const list = page.locator(MANY);

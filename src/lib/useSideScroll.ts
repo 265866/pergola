@@ -1,4 +1,5 @@
 import { type RefObject, useLayoutEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 
 export type MoreSides = "start" | "end" | "both" | undefined;
 
@@ -30,6 +31,7 @@ export function useSideScroll(
 ): MoreSides {
   const { on, order, current, selector } = options;
   const [more, setMore] = useState<MoreSides>();
+  const latest = useRef(() => {});
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: new choices have to be measured too.
   useLayoutEffect(() => {
@@ -51,6 +53,7 @@ export function useSideScroll(
       box.scrollLeft += event.deltaY;
       if (box.scrollLeft !== before) event.preventDefault();
     };
+    latest.current = look;
     look();
     box.addEventListener("scroll", look, { passive: true });
     box.addEventListener("wheel", turn, { passive: false });
@@ -73,7 +76,7 @@ export function useSideScroll(
     if (!box || !on) return;
     if (left.current !== current) left.current = undefined;
     // Where it was put last, and how wide everything was then.
-    let [at, wide] = [0, 0];
+    let [at, wide, room] = [0, 0, box.clientWidth];
     const show = () => {
       const choice = box.querySelector(selector);
       if (choice) reveal(box, choice);
@@ -83,14 +86,19 @@ export function useSideScroll(
     const moved = () => {
       if (Math.abs(box.scrollLeft - at) > 1 && box.scrollWidth === wide) left.current = current;
     };
-    if (left.current === undefined) show();
+    if (left.current === undefined) {
+      show();
+      latest.current();
+    }
     box.addEventListener("scroll", moved, { passive: true });
     // A count that comes later makes the choices before it wider. That moves it, until the reader has scrolled.
     const observer =
       typeof ResizeObserver === "function"
-        ? new ResizeObserver((entries) => {
-            const isRoom = entries.some(({ target }) => target === box);
-            if (isRoom || left.current === undefined) show();
+        ? new ResizeObserver(() => {
+            if (box.clientWidth !== room || left.current === undefined) show();
+            room = box.clientWidth;
+            // At once: the scroll event comes a frame late, and so would the fade that says where there is more.
+            flushSync(latest.current);
           })
         : null;
     observer?.observe(box);

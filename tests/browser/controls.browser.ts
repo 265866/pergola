@@ -1281,3 +1281,28 @@ test("a choice at the end of a section's line breaks no word on a phone", async 
   );
   expect(Math.max(...heights)).toBeLessThan(24);
 });
+
+test("the fade beside a line of choices is right in the first frame of a new width", async () => {
+  const { page } = await open({ part: "SegmentedControl", width: 390 });
+  const wrong = await page.evaluate(async () => {
+    const found: string[] = [];
+    const frame = () => new Promise(requestAnimationFrame);
+    for (const line of document.querySelectorAll('.pg-segments[data-overflow="scroll"]')) {
+      for (const width of ["44px", "", "80px", ""]) {
+        if (line.parentElement) line.parentElement.style.width = width;
+        // The first of these is before the browser has laid out the new width, and the second after it has drawn it.
+        await frame();
+        await frame();
+        const says = line.getAttribute("data-more") ?? "none";
+        const isMoved = line.scrollLeft > 1;
+        if (["both", "start"].includes(says) !== isMoved) {
+          found.push(`${says} at ${line.scrollLeft} of ${width || "all"}`);
+        }
+        await frame();
+        await frame();
+      }
+    }
+    return found;
+  });
+  expect(wrong).toEqual([]);
+});
