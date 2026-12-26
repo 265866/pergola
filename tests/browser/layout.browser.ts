@@ -643,3 +643,57 @@ test("a menu that is a page's only button on a phone stands beside the title", a
   expect((menu?.x ?? 0) + (menu?.width ?? 0)).toBeLessThanOrEqual(390);
   expect((title?.x ?? 0) + (title?.width ?? 0)).toBeLessThanOrEqual(menu?.x ?? 0);
 });
+
+describe("a line of tabs that scrolls", () => {
+  const MANY = '[data-state="More than fit"] .pg-tabs-list';
+  const inView = (page: Page) =>
+    page.locator(MANY).evaluate((list) => {
+      const frame = list.getBoundingClientRect();
+      const tab = list.querySelector('[aria-current="page"]')?.getBoundingClientRect();
+      return !!tab && tab.left >= frame.left - 1 && tab.right <= frame.right + 1;
+    });
+  /** Numbers that come later make the first tabs wider. */
+  const grow = (page: Page) =>
+    page.locator(MANY).evaluate(async (list) => {
+      for (const tab of [...list.querySelectorAll(".pg-tab")].slice(0, 3)) tab.append(" 1,234,567");
+      await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+    });
+
+  test("keeps the current one in view while the others grow", async () => {
+    for (const width of [420, 560, 700]) {
+      const { page } = await open({ part: "Tabs", width });
+      expect({ width, isInView: await inView(page) }).toEqual({ width, isInView: true });
+      await grow(page);
+      await grow(page);
+      expect({ width, isInView: await inView(page) }).toEqual({ width, isInView: true });
+    }
+  });
+
+  test("stays where the reader scrolled it to", async () => {
+    const { page } = await open({ part: "Tabs", width: 420 });
+    const list = page.locator(MANY);
+    await list.evaluate((one) => one.scrollTo({ left: 0 }));
+    await page.evaluate(() => new Promise((done) => requestAnimationFrame(done)));
+    await grow(page);
+    expect(await list.evaluate((one) => one.scrollLeft)).toBe(0);
+  });
+});
+
+test("a long version stays in the sidebar, beside its button", async () => {
+  const { page } = await open({ part: "Sidebar", state: "Groups and badges" });
+  const line = page.locator(".pg-sidebar-foot-line").first();
+  await line.evaluate((one) => {
+    const version = one.querySelector(".pg-sidebar-version");
+    if (version) version.textContent = "7f3c9d21e8b04a6f9c1d2e3f4a5b6c7d8e9f0a1b";
+  });
+  const [version, button] = await line.evaluate((one) =>
+    [...one.children].map((child) => {
+      const { left, right } = child.getBoundingClientRect();
+      const { scrollWidth, clientWidth } = child;
+      return { left, right, isCut: scrollWidth > clientWidth + 1 };
+    }),
+  );
+  expect(version?.isCut).toBe(false);
+  expect(version?.right).toBeLessThanOrEqual(button?.left as number);
+  expect(button?.right).toBeLessThanOrEqual(200);
+});

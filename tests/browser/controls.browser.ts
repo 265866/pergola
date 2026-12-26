@@ -1258,3 +1258,26 @@ test("a field in a setting has the width it is given, and all of it on a phone",
   expect(new Set(phone).size).toBe(1);
   expect(phone[0]).toBeGreaterThan(300);
 });
+
+test("links of a choice stand side by side on a line that scrolls", async () => {
+  for (const width of [390, 1280]) {
+    const { page } = await open({ part: "SegmentedControl", width });
+    for (const name of ["Many links, on one line that scrolls", "Many, on one line that scrolls"]) {
+      const tight = await page
+        .locator(`[data-state="${name}"] .pg-segment`)
+        .evaluateAll((all) =>
+          all.filter((one) => one.scrollWidth > one.clientWidth).map((one) => one.textContent),
+        );
+      expect({ width, name, tight }).toEqual({ width, name, tight: [] });
+    }
+  }
+});
+
+test("a choice at the end of a section's line breaks no word on a phone", async () => {
+  const { page } = await open({ part: "SegmentedControl", width: 390 });
+  const labels = page.locator(`[data-state="At the end of a section's line"] .pg-segment-label`);
+  const heights = await labels.evaluateAll((all) =>
+    all.map((one) => one.getClientRects().length * one.getBoundingClientRect().height),
+  );
+  expect(Math.max(...heights)).toBeLessThan(24);
+});

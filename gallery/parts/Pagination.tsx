@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { LoadMore, Pagination } from "../../index";
+import { List, ListRow, LoadMore, Pagination, Section } from "../../index";
 import type { GalleryPage } from "../types";
 
 function Growing() {
@@ -61,6 +61,18 @@ export default {
       ),
     },
     { name: "The end", Demo: () => <LoadMore onMore={null} end="Start of history" /> },
+    {
+      name: "Under rows, in a section",
+      Demo: () => (
+        <Section title="History">
+          <List label="History">
+            <ListRow title="Copied example/tools" />
+            <ListRow title="Copied sample/tile-engine" />
+          </List>
+          <LoadMore onMore={() => {}} note="2 of 1,204" />
+        </Section>
+      ),
+    },
     { name: "Loads by itself", solo: true, Demo: Growing },
   ],
 } satisfies GalleryPage;

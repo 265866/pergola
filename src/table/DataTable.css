@@ -537,6 +537,8 @@
 
   .pg-table-sort-menu {
     display: none;
+    /* On a narrow phone the direction goes under the name, which would be cut beside it. */
+    flex-wrap: wrap;
     gap: var(--pg-space-2);
     padding: var(--pg-space-2) var(--pg-table-edge);
     border-bottom: 1px solid var(--pg-line);

@@ -579,3 +579,33 @@ test("a note under a linked name is cut by itself, and a press on it still opens
   await page.mouse.click(b.x + 5, b.y + 5);
   await page.waitForURL(/#example\/emulator$/);
 });
+
+test("the sort menu cuts no name on a narrow phone", async () => {
+  const { page } = await open({ part: "DataTable", width: 320 });
+  const cut = await page.locator(".pg-table-sort-menu").evaluateAll((menus) =>
+    menus.flatMap((menu) => {
+      const select = menu.querySelector<HTMLElement>(".pg-select-trigger");
+      if (!select || menu.getBoundingClientRect().width === 0) return [];
+      const { width } = select.getBoundingClientRect();
+      const copy = select.cloneNode(true) as HTMLElement;
+      copy.style.cssText = "position:absolute;width:max-content";
+      select.after(copy);
+      const wanted = copy.getBoundingClientRect().width;
+      copy.remove();
+      return width < wanted - 1 ? [{ width, wanted }] : [];
+    }),
+  );
+  expect(cut).toEqual([]);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+});
+
+test("more to load has room around it under the rows of a section", async () => {
+  const { page } = await open({ part: "Pagination" });
+  const state = page.locator('[data-state="Under rows, in a section"]');
+  const frame = await box(state.locator(".pg-section-body"));
+  const button = await box(state.getByRole("button"));
+  expect(button.y + button.height).toBeLessThanOrEqual(frame.y + frame.height - 8);
+  const row = await box(state.getByText("Copied sample/tile-engine"));
+  const note = await box(state.getByText("2 of 1,204"));
+  expect(Math.abs(note.x - row.x)).toBeLessThanOrEqual(1);
+});

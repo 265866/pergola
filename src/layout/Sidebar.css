@@ -182,6 +182,7 @@
 
   .pg-sidebar-version {
     margin-inline-end: auto;
+    overflow-wrap: anywhere;
     color: var(--pg-text-faint);
     font-size: var(--pg-fs-caption);
     font-variant-numeric: tabular-nums;
