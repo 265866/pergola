@@ -20,7 +20,7 @@ import { type Counts, count } from "./count";
  */
 const BYTES = {
   button: { bun: 59_978, vite: 60_953, trimmed: 2_772 },
-  frame: { bun: 75_311, vite: 73_549, trimmed: 7_796 },
+  frame: { bun: 75_311, vite: 74_332, trimmed: 7_796 },
   overview: { bun: 89_720, vite: 88_252, trimmed: 13_815 },
   form: { bun: 80_931, vite: 79_539, trimmed: 9_395 },
   everything: { bun: 112_324, vite: 110_294, trimmed: 18_775 },
