@@ -10,8 +10,8 @@ export function alike(a: unknown, b: unknown, depth = 0): boolean {
   if (Object.is(a, b)) return true;
   if (typeof a !== "object" || typeof b !== "object" || !a || !b || depth > DEEPEST) return false;
   const kind = Object.getPrototypeOf(a);
-  if (kind !== Object.getPrototypeOf(b)) return false;
-  if (kind !== Object.prototype && kind !== Array.prototype) return false;
+  if (kind !== Object.getPrototypeOf(b) || (kind !== Object.prototype && !Array.isArray(a)))
+    return false;
   const [was, is] = [a as Record<string, unknown>, b as Record<string, unknown>];
   const isElement = "$$typeof" in is;
   // The rest of an element is only for React.

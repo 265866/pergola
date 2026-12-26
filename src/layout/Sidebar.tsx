@@ -17,7 +17,7 @@ import type { ThemeChoice } from "../theme/script";
 import { alike } from "./alike";
 import { hasBadge, NavBadge } from "./NavBadge";
 import { findCurrent, type Nav, type NavItem, toGroups } from "./nav";
-import { ThemeSwitch } from "./ThemeSwitch";
+import { ThemeButton } from "./ThemeButton";
 
 /** Content of the app's own. The function form learns whether the sidebar is only icons. */
 export type SidebarSlot = ReactNode | ((state: { collapsed: boolean }) => ReactNode);
@@ -142,7 +142,7 @@ const Links = memo(function Links({
   );
 }, alike);
 
-const ThemeButton = memo(ThemeSwitch);
+const Theme = memo(ThemeButton);
 
 /** The sidebar inside `AppShell`. On a phone the same element slides in as a drawer. */
 export function Sidebar({
@@ -224,7 +224,7 @@ export function Sidebar({
             <div className="pg-sidebar-foot-line">
               {version ? <span className="pg-sidebar-version">{version}</span> : null}
               {themeSwitch ? (
-                <ThemeButton choices={themeSwitch === true ? undefined : themeSwitch} />
+                <Theme choices={themeSwitch === true ? undefined : themeSwitch} />
               ) : null}
             </div>
           ) : null}

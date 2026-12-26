@@ -102,7 +102,6 @@ export function AppShell({
     },
     [hasMenu],
   );
-  const openFromBar = useCallback(() => openMenu(true), [openMenu]);
 
   // After the page is no longer inert, or its button could not take focus back.
   useLayoutEffect(() => {
@@ -211,7 +210,7 @@ export function AppShell({
             items={items}
             current={findCurrent(phoneItems ? phoneItems.filter(isLink) : nav, currentPath)}
             menuOpen={menuOpen}
-            onOpenMenu={openFromBar}
+            onOpenMenu={openMenu}
           />
         ) : null}
         {overlays}
