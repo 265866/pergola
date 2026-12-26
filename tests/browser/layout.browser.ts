@@ -188,64 +188,77 @@ const activeText = (page: Page) =>
     return `${active?.tagName.toLowerCase()} ${active === document.body ? "" : active?.textContent}`.trim();
   });
 const announced = (page: Page) => page.locator(".pg-shell > [role=status]").textContent();
-const pause = (page: Page, ms: number) => page.waitForTimeout(ms);
+/** Lets this much time pass on a page whose clock was stopped, with room to draw after each step. */
+const pass = async (page: Page, ms: number) => {
+  for (let left = ms; left > 0; left -= 50) await page.clock.runFor(Math.min(left, 50));
+};
 
 describe.concurrent("focus after moving to another page", () => {
   const start = async (width = 1280) => {
     const { page } = await open({ part: "SkipLink", state: "Moving between pages", width });
     return page;
   };
-  const go = (page: Page, name: string) =>
-    page.locator(".pg-sidebar").getByRole("link", { name, exact: true }).click();
+  /** Only `pass` moves its time, so a slow machine cannot miss the moment between two pages. */
+  const startStopped = async () => {
+    const page = await start();
+    await page.clock.install();
+    await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
+    return page;
+  };
+  const link = (page: Page, name: string) =>
+    page.locator(".pg-sidebar").getByRole("link", { name, exact: true });
+  const go = async (page: Page, name: string) => {
+    await link(page, name).click();
+    await page.locator(".pg-sidebar a[aria-current]", { hasText: name }).waitFor();
+  };
 
   test("nothing moves on first load", async () => {
-    const page = await start();
-    await pause(page, 200);
+    const page = await startStopped();
+    await pass(page, 1200);
     expect(await activeText(page)).toBe("body");
     expect(await announced(page)).toBe("");
   });
 
   test("goes to a heading that arrives after a read, at the top, and says the title", async () => {
-    const page = await start();
+    const page = await startStopped();
     await page.evaluate(() => window.scrollTo(0, 500));
     await go(page, "Late");
-    await pause(page, 150);
+    await pass(page, 350);
     expect(await activeText(page)).toBe("a Late");
-    await page.locator("h1:focus").waitFor();
+    await pass(page, 150);
     expect(await activeText(page)).toBe("h1 Late");
     expect(await page.evaluate(() => window.scrollY)).toBe(0);
-    await pause(page, 150);
+    await pass(page, 100);
     expect(await announced(page)).toBe("Late · Lookout");
   });
 
   test("does not mistake the old page's heading for the new one", async () => {
-    const page = await start();
+    const page = await startStopped();
     await go(page, "Kept");
-    await pause(page, 200);
+    await pass(page, 550);
     expect(await page.locator("h1").textContent()).toBe("Start");
     expect(await activeText(page)).toBe("a Kept");
     expect(await announced(page)).toBe("");
-    await page.locator("h1:focus").waitFor();
+    await pass(page, 150);
     expect(await activeText(page)).toBe("h1 Kept");
-    await pause(page, 150);
+    await pass(page, 100);
     expect(await announced(page)).toBe("Kept · Lookout");
   });
 
   test("leaves a reader alone who has moved on while the page was loading", async () => {
-    const page = await start();
+    const page = await startStopped();
     await go(page, "Late");
-    await page.locator(".pg-sidebar a[aria-current]", { hasText: "Late" }).waitFor();
     await page.keyboard.press("Tab");
     expect(await activeText(page)).toBe("a Kept");
-    await page.getByRole("heading", { name: "Late" }).waitFor();
-    await pause(page, 900);
+    await pass(page, 1300);
+    expect(await page.locator("h1").textContent()).toBe("Late");
     expect(await activeText(page)).toBe("a Kept");
   });
 
   test("leaves focus in a field that the new page put it in", async () => {
-    const page = await start();
+    const page = await startStopped();
     await go(page, "Field");
-    await pause(page, 1200);
+    await pass(page, 1200);
     expect(await page.evaluate(() => document.activeElement?.getAttribute("aria-label"))).toBe(
       "Name",
     );
@@ -253,11 +266,12 @@ describe.concurrent("focus after moving to another page", () => {
   });
 
   test("goes to the content after a second when no heading comes", async () => {
-    const page = await start();
+    const page = await startStopped();
     await go(page, "Empty");
-    await pause(page, 500);
+    await pass(page, 900);
     expect(await activeText(page)).toBe("a Empty");
-    await page.locator("#pg-main:focus").waitFor();
+    await pass(page, 150);
+    expect(await page.locator("#pg-main:focus").count()).toBe(1);
   });
 
   test("Back moves focus too", async () => {
@@ -270,12 +284,14 @@ describe.concurrent("focus after moving to another page", () => {
   });
 
   test("a reader stepping through tabs stays on the tab and in place", async () => {
-    const page = await start();
+    const page = await startStopped();
     await go(page, "Tabs");
-    await page.locator("h1:focus").waitFor();
+    await pass(page, 100);
+    expect(await activeText(page)).toBe("h1 Tabs");
     await page.evaluate(() => window.scrollTo(0, 30));
     await page.getByRole("link", { name: "Tab two" }).click();
-    await pause(page, 1200);
+    await page.locator(".pg-tabs a[aria-current]", { hasText: "Tab two" }).waitFor();
+    await pass(page, 1200);
     expect(await activeText(page)).toBe("a Tab two");
     expect(await page.evaluate(() => window.scrollY)).toBe(30);
   });
@@ -379,7 +395,7 @@ describe.concurrent("tabs that do not fit", () => {
     expect(await inView(page, "Releases")).toBe(true);
     expect(await more(page)).toBe("both");
     await page.setViewportSize({ width: 320, height: 800 });
-    await pause(page, 100);
+    await page.waitForTimeout(100);
     expect(await inView(page, "Releases")).toBe(true);
   });
 
