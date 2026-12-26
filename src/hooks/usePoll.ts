@@ -109,6 +109,7 @@ export interface Poll<T> {
   /**
    * Takes new data without a read, such as what a write answered with. It counts as read now, for every part
    * and tab with this key, and drops any read that started before. A paused part keeps its own screen.
+   * All three do nothing once the cache was cleared after the part got them, so a late one is harmless.
    */
   set: (data: T) => void;
 }
@@ -268,15 +269,19 @@ export function usePoll<T>(options: PollOptions<T>): Poll<T> {
     return undefined;
   }, [entry, reader, home, key]);
 
-  const actions = useMemo(
-    () => ({
-      reload: () => entry.reload(reader),
+  const { clearedAt } = home;
+  const actions = useMemo(() => {
+    // The app may call them late, such as after a request, when somebody else has signed in.
+    const isOver = () => home.clearedAt !== clearedAt;
+    return {
+      reload: () => (isOver() ? Promise.resolve() : entry.reload(reader)),
       // By the key, because the cache may have forgotten this entry.
-      invalidate: () => home.invalidate(key),
-      set: (data: T) => home.entry(key).write(data),
-    }),
-    [entry, reader, home, key],
-  );
+      invalidate: () => (isOver() ? Promise.resolve() : home.invalidate(key)),
+      set: (data: T) => {
+        if (!isOver()) home.entry(key).write(data);
+      },
+    };
+  }, [entry, reader, home, key, clearedAt]);
 
   const { shown, from, tried } = view(place);
   // Nothing of this key, and no failure: it is asked for, or will be in a moment.
