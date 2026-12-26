@@ -110,6 +110,7 @@ export function NumberField({
 
   // What was typed stays as it is until the app lets it be changed again.
   const blocked = disabled || isGiven(lockedReason);
+  /** With `again`, also a number that was sent before and is not the saved one, unless it is on its way. */
   const commit = (again: boolean, typed = draft) => {
     if (blocked) return;
     setSettled(true);
@@ -120,7 +121,7 @@ export function NumberField({
     if (number === null) return;
     const changed =
       number !== (committed.current ?? base.current.number) ||
-      (again && number !== base.current.number);
+      (again && !field?.isSaving && number !== base.current.number);
     if (!changed) return;
     committed.current = number;
     onCommit?.(number);
@@ -167,20 +168,23 @@ export function NumberField({
         ref={setInput}
         value={shown}
         onValueChange={(typed) => {
-          write(typed);
           // Typed before the page's script came, and left before that too.
-          if (hydrating && document.activeElement !== input.current) commit(false, typed);
+          const isLeft = hydrating && document.activeElement !== input.current;
+          if (!isLeft) write(typed);
+          else if (onCommit) commit(false, typed);
+          else onValueChange(typed, read(typed).number);
         }}
         role="spinbutton"
         aria-valuenow={number ?? undefined}
         aria-valuemin={min}
         aria-valuemax={max}
         onFocus={() => {
-          if (savedValue !== undefined) return;
+          // After a failure, what it was before is still what is saved.
+          if (savedValue !== undefined || field?.hasError) return;
           base.current = { saved: undefined, number };
           committed.current = null;
         }}
-        onBlur={() => commit(false)}
+        onBlur={() => commit(field?.hasError ?? false)}
         onKeyDown={keyDown}
         size={size}
         inputMode={min !== undefined && min >= 0 ? (integer ? "numeric" : "decimal") : "text"}

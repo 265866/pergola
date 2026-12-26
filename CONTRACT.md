@@ -590,7 +590,7 @@ Shades are worked out on the root, so setting `--pg-page` on an element lower do
 
 ### IconButton (built)
 
-- Named by `label`, which is also the tooltip. `spin` turns its own icon while busy, for Refresh.
+- Named by `label`, which is also the tooltip unless there is a `title`. `spin` turns its own icon while busy, for Refresh.
 - Drawn at 28 or 32px with a 44px area on touch. With `href` it is a link, and
   a button in the same place while it is busy or disabled. So the ref may get either element.
 - **Classes:** `pg-icon-button`, `-icon`, `-badge`, with `pg-button`.
@@ -604,7 +604,7 @@ Shades are worked out on the root, so setting `--pg-page` on an element lower do
 ### Menu (built)
 
 - **States:** closed, open; actions, links, downloads, choices, headings, notes; danger, busy, blocked.
-- Arrows, Home, End, typing ahead, Escape. Blocked items take focus and show their reason
+- Arrows, Home, End, PageUp and PageDown by eight, typing ahead, Escape. Blocked items take focus and show their reason
   under the label. Focus returns to the trigger before an action runs, so an action can open a dialog.
   A link item is a real anchor.
 - One press of a mouse opens it, moves to an item and chooses it, if the pointer really moved. A slow click
@@ -712,7 +712,9 @@ Shades are worked out on the root, so setting `--pg-page` on an element lower do
 - Disabled or locked, it commits nothing and keeps what was typed. A number with more digits than a
   JavaScript number holds is refused, however small it is.
 - Its own message waits until the field is left or Enter is pressed. The first Escape is for the number,
-  and the next for the dialog around it. Enter commits again while `savedValue` differs, to retry.
+  and the next for the dialog around it. Enter commits again while `savedValue` differs, to retry, and
+  so does leaving a field whose `FormField` or `SettingRow` shows an error. Nothing is sent twice while the row is
+  `saving`.
 - With `onCommit`, a new value from outside does not replace what is being typed. It shows once that is done.
   Without it the app keeps the text itself, so a value of its own shows at once, and leaving says nothing more.
 - **Classes:** `pg-number-field`, `-unit`, `-reading`, `-error`, with those of `TextField`.
@@ -736,7 +738,8 @@ Shades are worked out on the root, so setting `--pg-page` on an element lower do
 ### Combobox (built)
 
 - **States:** closed, open, filtering, no match, loading, a value that is not listed, create, free text.
-- The library's own match, so typing needs no `Intl`. Arrows, Enter, Escape. Home
+- The library's own match, so typing needs no `Intl`. Arrows, PageUp and PageDown by eight, Enter, Escape, and a space
+  where there is no search field. Home
   and End move in the text, as in any field. Keys are ignored while a character is being composed. "No
   match" and "Loading" are announced from a region that is always in the page, because a screen reader
   says nothing of a region that arrives with its words.
@@ -772,7 +775,8 @@ Shades are worked out on the root, so setting `--pg-page` on an element lower do
 
 - **States:** idle, saving, saved, failed, tagged, with a reset, a fact.
 - The button that goes back to the default names its setting, and is blocked while that is saving.
-- Labels its control through the same context as `FormField`. "Saved" is polite and lasts 2.5 seconds.
+- Labels its control through the same context as `FormField`. A fact, or a group of buttons, gets plain words
+  with the same class, because a `<label>` would belong to nothing. "Saved" is polite and lasts 2.5 seconds.
   An error is an alert, because it comes after the person has moved on.
 - **Phone:** the control goes under the words, at full width for a text field. A lone `Switch` stays
   beside them.

@@ -3,6 +3,19 @@
 Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a minor version may break things,
 and says so here.
 
+## 0.1.1 - unreleased
+
+### Fixed
+
+- Combobox, Select and Menu answer PageUp and PageDown, by eight items. In a Combobox without a search field, a space
+  chooses.
+- A NumberField in a `FormField` or `SettingRow` that shows an `error` sends its number again when it is left. While
+  the row is `saving`, neither leaving nor Enter sends the same number twice.
+- An early edit of a NumberField that was left before the script came is reported once, not twice.
+- IconButton keeps an app's `title`, and with `href` also its `id`, `data-*`, `aria-*` and handlers.
+- SettingRow and FormField write a `<label>` only around a control that can have one. The words of a fact, or of a
+  group of buttons, are a `<span>` with the same class.
+
 ## 0.1.0 - 2026-12-26
 
 The first release.

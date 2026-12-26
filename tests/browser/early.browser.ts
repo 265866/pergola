@@ -24,7 +24,7 @@ beforeAll(async () => {
     });
     scripts[mode] = (await built.outputs[0]?.text()) ?? "";
   }
-  const app = createElement(StrictMode, null, fields({ held: {}, sent: [] }));
+  const app = createElement(StrictMode, null, fields({ held: {}, sent: [], heard: [] }));
   const theme = { storageKey: "fields.theme" };
   const drawn = await drawPage({ app, title: "Sign in", scripts: ["/app.js"], theme });
   pages.drawPage = drawn.html;
@@ -71,8 +71,8 @@ async function early(from: string, { mode = "production", touch = false, hash = 
 }
 const told = (page: Page) =>
   page.evaluate(() => {
-    const { held, sent } = (window as unknown as { told: Told }).told;
-    return { held, sent };
+    const { held, sent, heard } = (window as unknown as { told: Told }).told;
+    return { held, sent, heard };
   });
 
 describe.each(["drawPage", "its own server"])("a page by %s takes over", (from) => {
@@ -139,7 +139,18 @@ describe.each(["drawPage", "its own server"])("a page by %s takes over", (from) 
     await start();
     expect((await told(page)).held).toMatchObject({ size: "12e", saved: "50" });
     expect((await told(page)).sent).toEqual([50]);
+    expect((await told(page)).heard.sort()).toEqual(["12e", "50"]);
     await page.getByText("Enter a number").waitFor();
+    await page.context().close();
+  });
+
+  test("a number that was taken out, once", async () => {
+    const { page, start } = await early(from);
+    await page.getByLabel("Saved").fill("");
+    await page.getByLabel("Name").focus();
+    await start();
+    const { held, sent, heard } = await told(page);
+    expect([held.saved, sent, heard]).toEqual(["", [], [""]]);
     await page.context().close();
   });
 

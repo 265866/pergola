@@ -2,7 +2,7 @@ import { type ReactElement, type ReactNode, useId, useMemo } from "react";
 import { cx } from "../lib/cx";
 import { useLabels } from "../provider/context";
 import { useText } from "../provider/text";
-import { FieldContext, isGiven, useField } from "./field";
+import { FieldContext, isGiven, useClaims, useOwnField } from "./field";
 
 /** What a control needs to belong to its field. Spread it on an input of the app's own. */
 export interface FieldControlProps {
@@ -71,6 +71,9 @@ export function FormField({
   const describedBy =
     cx(hasHint && hintId, hasWarning && warningId, hasError && errorId) || undefined;
 
+  const isOwn = typeof children === "function";
+  const { claim, isClaimed } = useClaims();
+  const Label = isClaimed || isOwn ? "label" : "span";
   const field = useMemo(
     () => ({
       control: {
@@ -81,8 +84,9 @@ export function FormField({
       } satisfies FieldControlProps,
       labelId,
       hasError,
+      claim,
     }),
-    [id, labelId, describedBy, hasError, required],
+    [id, labelId, describedBy, hasError, required, claim],
   );
 
   return (
@@ -93,13 +97,13 @@ export function FormField({
           hideLabel && !isGiven(tag) && !isGiven(action) && "pg-sr-only",
         )}
       >
-        <label
+        <Label
           className={cx("pg-field-label", hideLabel && "pg-sr-only")}
           id={labelId}
-          htmlFor={id}
+          {...(Label === "label" ? { htmlFor: id } : {})}
         >
           {text(label)}
-        </label>
+        </Label>
         {required ? (
           <span className="pg-field-required" aria-hidden="true">
             *
@@ -109,9 +113,7 @@ export function FormField({
         {isGiven(tag) ? <span className="pg-field-tag">{text(tag)}</span> : null}
         {isGiven(action) ? <span className="pg-field-action">{action}</span> : null}
       </div>
-      <FieldContext value={field}>
-        {typeof children === "function" ? children(field.control) : children}
-      </FieldContext>
+      <FieldContext value={field}>{isOwn ? children(field.control) : children}</FieldContext>
       {reserveError || hasHint || hasWarning || hasError ? (
         <div className="pg-field-notes" data-reserve={reserveError || undefined}>
           {hasHint ? (
@@ -137,7 +139,7 @@ export function FormField({
 
 /** The props of the field around a control, or null outside one. */
 export function useFieldControl(): FieldControlProps | null {
-  return useField()?.control ?? null;
+  return useOwnField()?.control ?? null;
 }
 
 export interface FieldGroupProps {

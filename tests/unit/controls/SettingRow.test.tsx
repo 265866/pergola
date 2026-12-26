@@ -1,7 +1,16 @@
 import { afterEach, describe, expect, jest, mock, test } from "bun:test";
 import { act, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { NumberField, SettingRow, type SettingRowProps, Switch } from "../../../index";
+import { useState } from "react";
+import {
+  FormField,
+  NumberField,
+  SegmentedControl,
+  SettingRow,
+  type SettingRowProps,
+  Switch,
+  useFieldControl,
+} from "../../../index";
 import { show } from "../../render";
 import { expectGone } from "./gone";
 
@@ -72,5 +81,105 @@ describe("SettingRow", () => {
     show(<SettingRow label="Folder">/srv/copies</SettingRow>);
     expectGone(document.querySelector("label"));
     expect(screen.getByText("/srv/copies")).toBeTruthy();
+  });
+
+  test("nor has a fact with markup, or a group of buttons", () => {
+    const choice = {
+      label: "Sort",
+      value: "a",
+      onChange: () => {},
+      options: [
+        { value: "a", label: "Name" },
+        { value: "b", label: "Size" },
+      ],
+    };
+    for (const inside of [<b key="b">Now</b>, <SegmentedControl key="c" {...choice} />]) {
+      const view = show(
+        <>
+          <SettingRow label="Row">{inside}</SettingRow>
+          <FormField label="Field">{inside}</FormField>
+        </>,
+      );
+      expect(document.querySelectorAll("label")).toHaveLength(0);
+      expect(screen.getByText("Row").className).toBe("pg-setting-label");
+      expect(screen.getByText("Field").className).toBe("pg-field-label");
+      view.unmount();
+    }
+  });
+
+  test("a control that comes later, or goes, is named while it is there", () => {
+    let put: (isThere: boolean) => void = () => {};
+    function Late() {
+      const [isThere, setThere] = useState(false);
+      put = setThere;
+      return isThere ? <NumberField value="60" onValueChange={() => {}} /> : <i>Loading</i>;
+    }
+    show(
+      <SettingRow label="Check every">
+        <Late />
+      </SettingRow>,
+    );
+    expect(document.querySelectorAll("label")).toHaveLength(0);
+    act(() => put(true));
+    expect(screen.getByRole("spinbutton", { name: "Check every" })).toBeTruthy();
+    act(() => put(false));
+    expect(document.querySelectorAll("label")).toHaveLength(0);
+  });
+
+  test("a control of the app's own is named too", () => {
+    const Own = () => <input {...useFieldControl()} />;
+    show(
+      <>
+        <SettingRow label="Row">
+          <Own />
+        </SettingRow>
+        <FormField label="Field">{(control) => <input {...control} />}</FormField>
+      </>,
+    );
+    expect(screen.getByRole("textbox", { name: "Row" })).toBeTruthy();
+    expect(screen.getByRole("textbox", { name: "Field" })).toBeTruthy();
+  });
+
+  test("a number that could not be saved is tried again when it is left again", async () => {
+    const onCommit = mock();
+    const setting = (props: Partial<SettingRowProps>, savedValue: string | undefined) => (
+      <SettingRow label="Check every" {...props}>
+        <NumberField
+          value={draft}
+          savedValue={savedValue}
+          onValueChange={(text) => {
+            draft = text;
+          }}
+          onCommit={onCommit}
+        />
+      </SettingRow>
+    );
+    let draft = "";
+    for (const saved of ["60", undefined]) {
+      onCommit.mockClear();
+      draft = "60";
+      const view = show(setting({}, saved));
+      const field = screen.getByRole("spinbutton");
+      await userEvent.clear(field);
+      await userEvent.type(field, "72");
+      await userEvent.tab();
+      view.rerender(setting({ state: "saving" }, saved));
+      expect(onCommit.mock.calls).toEqual([[72]]);
+      view.rerender(setting({ error: "The server refused it." }, saved));
+      await userEvent.click(field);
+      await userEvent.tab();
+      expect(onCommit.mock.calls).toEqual([[72], [72]]);
+      // It is on its way. Neither leaving nor Enter sends another.
+      view.rerender(setting({ error: "The server refused it.", state: "saving" }, saved));
+      await userEvent.click(field);
+      await userEvent.keyboard("{Enter}");
+      await userEvent.tab();
+      expect(onCommit).toHaveBeenCalledTimes(2);
+      view.rerender(setting({ state: "saved" }, saved && "72"));
+      await userEvent.click(field);
+      await userEvent.tab();
+      expect(onCommit).toHaveBeenCalledTimes(2);
+      view.unmount();
+    }
   });
 });
