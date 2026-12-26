@@ -2,6 +2,8 @@
 export interface Clock {
   /** The time at the last tick, never more than a second ago. */
   get(): number;
+  /** The time now, for telling what is newer. What a part shows takes `get`, or parts would differ. */
+  exact(): number;
   getServer(): number;
   /** Calls back at the first whole second after the moment `next` gives, and asks it again then. */
   subscribe(listener: () => void, next: (now: number) => number): () => void;
@@ -67,6 +69,7 @@ export function createClock(read: () => number, serverNow?: number): Clock {
 
   return {
     get,
+    exact: () => source(),
     getServer: () => serverNow ?? get(),
     subscribe(call, next) {
       const listener = { call, next, due: 0 };

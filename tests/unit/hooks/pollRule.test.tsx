@@ -350,3 +350,20 @@ test("a tab that was hidden does not drop another tab's newer answer on return",
   expect(here.reads).toHaveLength(1);
   expect(result.current.data).toBe("two");
 });
+
+test("data from the app that is older by less than a second does not replace a newer answer", async () => {
+  const { read, last } = server();
+  const { result, rerender } = poll({ read, every: null });
+  await last().answer("first");
+  await pass(900);
+  act(() => void result.current.reload());
+  await last().answer("read at 900");
+  await pass(50);
+  // The clock that parts show has stood still since the start.
+  rerender({ initial: { data: "read at 600", at: START + 600 } });
+  await pass(0);
+  expect(result.current.data).toBe("read at 900");
+  rerender({ initial: { data: "read at 940", at: START + 940 } });
+  await pass(0);
+  expect(result.current.data).toBe("read at 940");
+});

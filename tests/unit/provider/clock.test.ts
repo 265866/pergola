@@ -146,3 +146,18 @@ test("an age is never read late: within a second at first, and within half a min
     }
   }
 });
+
+test("gives the time to the millisecond when asked for it, and stays asleep", () => {
+  const clock = createClock(() => now);
+  const calls: number[] = [];
+  const stop = clock.subscribe(() => calls.push(clock.get()), every(60_000));
+  const before = clock.get();
+  started = 0;
+  now += 700;
+  expect(clock.exact()).toBe(START + 700);
+  // What the page shows does not move with it.
+  expect(clock.get()).toBe(before);
+  expect(calls).toEqual([]);
+  expect(started).toBe(0);
+  stop();
+});

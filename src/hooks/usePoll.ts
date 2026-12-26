@@ -191,7 +191,7 @@ export function usePoll<T>(options: PollOptions<T>): Poll<T> {
   });
   // biome-ignore lint/correctness/useExhaustiveDependencies: the same moment is the same data.
   useEffect(() => {
-    if (given && entry.seed(given.data, given.at, clock.get()) && read === null) {
+    if (given && entry.seed(given.data, given.at, clock.exact()) && read === null) {
       setStill(stand(entry, cache));
     }
   }, [entry, given?.at]);
