@@ -13,6 +13,7 @@ export interface Row {
   exact: boolean;
   /** Whether every run of an exact number gave the same one. */
   repeats: boolean;
+  slack: number;
   limiter: string | undefined;
   summary: Summary;
   values: number[];
@@ -26,6 +27,8 @@ export function summarize(values: readonly number[]): Summary {
   return { median, low: sorted[0] ?? 0, high: sorted.at(-1) ?? 0, runs: sorted.length };
 }
 
+const near = (a: number, b: number, slack = 0) => Math.abs(a - b) <= slack * Math.max(a, b);
+
 /** Puts the rounds of one side together, a row for each number. */
 export function toRows(samples: readonly Sample[]): Row[] {
   const names = new Set(samples.flatMap((sample) => Object.keys(sample)));
@@ -37,7 +40,8 @@ export function toRows(samples: readonly Sample[]): Row[] {
       name,
       unit: last?.unit ?? "",
       exact: last?.exact ?? false,
-      repeats: values.every((value) => value === values[0]),
+      repeats: values.every((value) => near(value, values[0] ?? value, last?.slack)),
+      slack: last?.slack ?? 0,
       limiter: last?.limiter,
       summary: summarize(values),
       values,
@@ -91,7 +95,7 @@ export function judge(a: Row | undefined, b: Row | undefined): Verdict {
   const side = gap < 0 ? "less" : "more";
   if (a.exact) {
     if (!a.repeats || !b.repeats) return "inconclusive: does not repeat";
-    return gap === 0 ? "same" : side;
+    return near(a.summary.median, b.summary.median, a.slack) ? "same" : side;
   }
   if (Math.min(a.values.length, b.values.length) < 5) return "ballpark only";
   const spreads = [a.summary.high - a.summary.low, b.summary.high - b.summary.low];

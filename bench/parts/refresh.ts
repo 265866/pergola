@@ -1,9 +1,9 @@
-import type { Browser } from "playwright-core";
+import type { Browser, CDPSession } from "playwright-core";
 import { launch, limiterOf, minus, totals } from "../lib/browser";
 import { type Counted, countWork, mostRendered } from "../lib/count";
 import { answer, openLive } from "../lib/live";
 import { openSite, type Site } from "../lib/site";
-import { about, exact, type Part, type Sample } from "../lib/types";
+import { about, calls, exact, type Part, type Sample } from "../lib/types";
 
 const COUNTS = [
   "rendered",
@@ -15,7 +15,8 @@ const COUNTS = [
   "calls",
 ] as const;
 const ROWS = [70, 500] as const;
-const TIMES = 10;
+const TIMES = 15;
+const BATCHES = 4;
 
 async function counts(browser: Browser, site: Site) {
   const seen: Record<string, Counted> = {};
@@ -55,50 +56,68 @@ async function counts(browser: Browser, site: Site) {
   return seen;
 }
 
-/** The middle of ten, so one interruption does not decide a round. */
-const middle = (times: number[]) => times.sort((a, b) => a - b)[times.length >> 1] ?? 0;
+/** The middle one, so a single interruption does not decide a round. */
+const middle = (list: number[]) => list.sort((a, b) => a - b)[list.length >> 1] ?? 0;
+
+/**
+ * Runs in batches and keeps the CPU time of the quietest, because other programs only ever add to it.
+ * At full speed: slowing the CPU works by stopping the thread now and then, which adds more noise to
+ * work this short than the work itself.
+ */
+async function time(
+  name: string,
+  cdp: CDPSession,
+  batch: () => Promise<number[]>,
+): Promise<Sample> {
+  const paints: number[] = [];
+  const batches: { cpu: number; limiter: string }[] = [];
+  for (let turn = 0; turn < BATCHES; turn += 1) {
+    const before = await totals(cdp);
+    paints.push(...(await batch()));
+    const work = minus(await totals(cdp), before);
+    batches.push({ cpu: work.task / TIMES, limiter: limiterOf(work) });
+  }
+  const { cpu, limiter } = batches.reduce((a, b) => (b.cpu < a.cpu ? b : a));
+  const paint = middle(paints);
+  const waits = cpu < paint / 2 ? "waiting for the screen's next frame" : limiter;
+  return {
+    [`${name}.paint`]: about(paint, "ms", waits),
+    [`${name}.cpu`]: about(cpu, "ms", limiter),
+  };
+}
 
 async function times(browser: Browser, site: Site): Promise<Sample> {
   const metrics: Sample = {};
   for (const rows of ROWS) {
     const { page, cdp, close } = await openLive(browser, site, { rows, every: null, count: false });
-    await cdp.send("Emulation.setCPUThrottlingRate", { rate: 6 });
-    const refresh = async (texts: string[]) => {
-      const before = await totals(cdp);
-      const list = await page.evaluate(async (answers) => {
+    const refresh = (texts: string[]) =>
+      page.evaluate(async (answers) => {
         const found: number[] = [];
         for (const next of answers) {
           window.live.answer = next;
           const from = window.probe.now();
           await window.live.reload();
           found.push((await window.probe.painted()) - from);
-          await window.probe.painted();
         }
         return found;
       }, texts);
-      return { time: middle(list), limiter: limiterOf(minus(await totals(cdp), before)) };
-    };
-    const one = answer(rows);
-    await refresh([one, answer(rows, 1), one]);
-    const same = await refresh(Array.from({ length: TIMES }, () => one));
-    const changed = await refresh(
-      Array.from({ length: TIMES }, (_, turn) => answer(rows, turn + 1)),
-    );
-    metrics[`same-${rows}.paint`] = about(same.time, "ms", same.limiter);
-    metrics[`one-changed-${rows}.paint`] = about(changed.time, "ms", changed.limiter);
+    const same = Array.from({ length: TIMES }, () => answer(rows));
+    const changed = Array.from({ length: TIMES }, (_, turn) => answer(rows, turn + 1));
+    await refresh([...same, ...changed]);
+    Object.assign(metrics, await time(`same-${rows}`, cdp, () => refresh(same)));
+    Object.assign(metrics, await time(`one-changed-${rows}`, cdp, () => refresh(changed)));
     if (rows === 70) {
-      const before = await totals(cdp);
-      const list = await page.evaluate(async (turns) => {
-        const found: number[] = [];
-        for (let turn = 0; turn < turns; turn += 1) {
-          const from = window.probe.now();
-          await window.probe.advance(1000);
-          found.push((await window.probe.painted()) - from);
-        }
-        return found;
-      }, TIMES);
-      const limiter = limiterOf(minus(await totals(cdp), before));
-      metrics["clock-70.second.paint"] = about(middle(list), "ms", limiter);
+      const tick = () =>
+        page.evaluate(async (turns) => {
+          const found: number[] = [];
+          for (let turn = 0; turn < turns; turn += 1) {
+            const from = window.probe.now();
+            await window.probe.advance(1000);
+            found.push((await window.probe.painted()) - from);
+          }
+          return found;
+        }, TIMES);
+      Object.assign(metrics, await time("clock-70.second", cdp, tick));
     }
     await close();
   }
@@ -123,6 +142,7 @@ export const refresh: Part = {
           last = await counts(browser, named);
           for (const [name, counted] of Object.entries(last)) {
             for (const kind of COUNTS) metrics[`${name}.${kind}`] = exact(counted[kind]);
+            metrics[`${name}.calls`] = calls(counted.calls);
           }
         }
         return { ...metrics, ...(await times(browser, site)) };

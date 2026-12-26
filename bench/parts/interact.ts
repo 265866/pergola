@@ -13,7 +13,7 @@ import {
 import { type Counted, countWork, mostRendered } from "../lib/count";
 import { installProbe } from "../lib/probe";
 import { openSite, type Site } from "../lib/site";
-import { about, exact, type Part, type Sample } from "../lib/types";
+import { about, calls, exact, type Part, type Sample } from "../lib/types";
 
 type Press = "menu" | "dialog" | "select" | "switch" | "theme" | "fold" | "search" | "sort";
 
@@ -115,7 +115,7 @@ async function play(
   await context.close();
 }
 
-const COUNTS = ["rendered", "domWrites", "styles", "styled", "layouts", "calls"] as const;
+const COUNTS = ["rendered", "domWrites", "styles", "styled", "layouts"] as const;
 
 async function counts(browser: Browser, site: Site) {
   const seen: Record<string, Counted> = {};
@@ -148,6 +148,7 @@ export const interact: Part = {
           last = await counts(browser, named);
           for (const [name, counted] of Object.entries(last)) {
             for (const kind of COUNTS) metrics[`${name}.${kind}`] = exact(counted[kind]);
+            metrics[`${name}.calls`] = calls(counted.calls);
           }
         }
         for (const scene of SCENES) {
@@ -159,7 +160,9 @@ export const interact: Part = {
             const { time, long } = await page.evaluate(() => window.probe.result());
             await cdp.send("Emulation.setCPUThrottlingRate", { rate: 1 });
             const at = `${scene.name}.${press}`;
-            metrics[`${at}.paint`] = about(time, "ms", limiterOf(minus(after, before)));
+            const work = minus(after, before);
+            metrics[`${at}.paint`] = about(time, "ms", limiterOf(work));
+            metrics[`${at}.cpu`] = about(work.task, "ms", limiterOf(work));
             metrics[`${at}.long-tasks`] = about(long, "ms");
           });
         }

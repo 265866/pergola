@@ -81,11 +81,12 @@ export async function openTab(context: BrowserContext, site: Site): Promise<Tab>
     if (response.status() >= 400) problems.push(`${response.status()} for ${response.url()}`);
   });
   const cdp = await context.newCDPSession(page);
-  await cdp.send("Performance.enable");
+  // The thread's own CPU time, which leaves out waiting for other programs on a busy machine.
+  await cdp.send("Performance.enable", { timeDomain: "threadTicks" });
   return { page, cdp, problems };
 }
 
-/** The browser's own totals for the page. Times in milliseconds. */
+/** The browser's own totals for the page. Times are CPU time of its main thread, in milliseconds. */
 export async function totals(cdp: CDPSession) {
   const { metrics } = await cdp.send("Performance.getMetrics");
   const read = (name: string) => metrics.find((metric) => metric.name === name)?.value ?? 0;
