@@ -7,9 +7,12 @@ export type Files = ReadonlyMap<string, string>;
 const IMPORT = /(?:^|\n)\s*(?:import|export)\s+(?!type\b)([^;'"]*?)\s*from\s*["']([^"']+)["']/g;
 /** The library as a module, in whatever way a file names it. */
 const LIBRARY = /(["'`])pergola\1/;
+/** What may stand between two words of code. */
+const GAP = String.raw`(?:\s|/\*(?:[^*]|\*(?!/))*\*/|//.*)*`;
 /** All of it at once, or under a name of its own. */
-const WHOLE =
-  /\*\s*(?:as\s+[\w$]+\s+)?from\s*(["'])pergola\1|\bimport\s*\(\s*(["'`])pergola\2|\brequire\s*\(\s*(["'`])pergola\3/;
+const WHOLE = new RegExp(
+  String.raw`(?:\*${GAP}(?:as${GAP}[\w$]+${GAP})?from|\b(?:import|require)${GAP}\()${GAP}(["'\`])pergola\1`,
+);
 const CLASS = /\bpg-[\w-]+/g;
 const OWN = /\bexport\s+(?:async\s+)?(?:function|const|class|let)\s+(\w+)/g;
 

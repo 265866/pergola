@@ -81,6 +81,12 @@ describe("cssFor", () => {
     ["require", 'const { DataTable } = require("pergola");'],
     ["passed on", 'export { DataTable } from "pergola";'],
     ["all passed on", 'export * from "pergola";'],
+    ["all passed on with a comment", 'export * /* UI */ from "pergola";'],
+    [
+      "comments all over",
+      'export * // ours\n as /* a */ ui /**/ from // here\n /* b */ "pergola";',
+    ],
+    ["a comment in a call", 'const ui = await import(/* webpackPrefetch: true */ "pergola");'],
     ["later", 'const { DataTable } = await import("pergola");'],
     ["single quotes", "import { DataTable } from 'pergola'"],
   ])("finds the table through %s", (_, text) => {
