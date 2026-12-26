@@ -31,8 +31,8 @@ export interface PageOptions {
   /** The same `collapsedKey` as the `AppShell` has. The page is then drawn as the reader left its sidebar. */
   sidebarKey?: string | undefined;
   /**
-   * What the page says at its top when the first of `scripts` cannot be loaded, with a link that loads the page
-   * again. Defaults to English. False says nothing.
+   * What the page says at its top when the first of `scripts` cannot be loaded, or throws before the app has
+   * started, with a link that loads the page again. Defaults to English. False says nothing.
    */
   loadFailed?: { text: string; reload: string } | false | undefined;
 }
@@ -63,12 +63,19 @@ const SET_STYLES =
 const SET_STYLES_HASH = "'sha256-DkWVatrAhliPl5f66oaZw+osm8TB5dv4C73YvSCpL4g='";
 
 /**
- * A form that is sent before the app's script has come would load another page, or under a policy of
- * `form-action 'none'` leave this one dead. Module scripts have run, or failed, once this event comes. From then on
- * the app answers for its forms, or nothing ever does.
+ * Whether React has taken over an element. It marks each one with properties of its own as it does, long after
+ * the script has loaded if that waits for something. If React ever names them otherwise, forms stay held, and
+ * those that the app answers for still work.
+ */
+const TAKEN = 'const o=e=>!!e&&Object.keys(e).some(k=>k.startsWith("__react"));';
+
+/**
+ * A form that is sent before React answers for it would load another page, with what is in it in the address, or
+ * under a policy of `form-action 'none'` leave this one dead. So each form that the page came with is held until
+ * then, and for good when the script fails.
  */
 const HOLD_FORMS =
-  'const f=e=>e.preventDefault();addEventListener("submit",f);addEventListener("DOMContentLoaded",()=>d||removeEventListener("submit",f));';
+  'let s;addEventListener("DOMContentLoaded",()=>{s=new Set(document.forms)});addEventListener("submit",e=>{(s&&!s.has(e.target))||o(e.target)||e.preventDefault()});';
 
 const LOOKS =
   "position:sticky;top:0;z-index:99;margin:0;padding:12px 16px;text-align:center;color:var(--pg-danger-text,#900);background:linear-gradient(var(--pg-danger-soft,#fdd),var(--pg-danger-soft,#fdd)),var(--pg-page,#fff)";
@@ -80,8 +87,13 @@ const LOOKS =
 const tellFailure = ({ text, reload }: { text: string; reload: string }) =>
   `const p=document.createElement("p"),a=document.createElement("a");p.setAttribute("role","alert");p.style.cssText=${literal(LOOKS)};a.href="";a.style.color="inherit";a.textContent=${literal(reload)};a.onclick=()=>{location.reload();return false};p.append(${literal(text)}+" ",a);document.body.prepend(p)`;
 
-const watchScript = (script: string, tell: string) =>
-  `addEventListener("error",e=>{if(d||e.target.tagName!=="SCRIPT"||e.target.getAttribute("src")!==${literal(script)})return;d=1;${tell}},true);`;
+/**
+ * Tells when the entry does not load, and when it or a file it needs throws before React has begun, or React
+ * leaves the page empty. An error in a script that is no module is not the app's. The modules have all run, or
+ * wait for something, once the page's content has loaded.
+ */
+const watchStart = (script: string, rootId: string, tell: string) =>
+  `let d,l;const t=()=>{if(d)return;d=1;${tell}};addEventListener("DOMContentLoaded",()=>{l=1});addEventListener("error",e=>{const n=e.target;if(n!==window){n.tagName==="SCRIPT"&&n.getAttribute("src")===${literal(script)}&&t();return}if(!e.filename&&!e.error)return;const u=a=>a.split("#")[0];if([...document.scripts].some(x=>x.type!=="module"&&u(x.src||document.URL)===u(e.filename||"")))return;const c=()=>setTimeout(()=>{const r=document.getElementById(${literal(rootId)});o(r)&&r.firstChild||t()});l?c():addEventListener("DOMContentLoaded",c)},true);`;
 
 /** The server cannot know that this reader folded the sidebar, and the page would jump once the script does. */
 const foldSidebar = (key: string) =>
@@ -166,16 +178,12 @@ export async function drawPage(options: PageOptions): Promise<DrawnPage> {
   }
   const rendered = renderToString(app);
   const markup = withoutStyles(rendered);
-  const start = [
-    markup.includes("<form") ? HOLD_FORMS : "",
-    scripts[0] === undefined
+  const [entry] = scripts;
+  const start =
+    entry === undefined
       ? ""
-      : watchScript(scripts[0], loadFailed ? tellFailure(loadFailed) : ""),
-  ].join("");
-  const script =
-    themeScript(theme) +
-    (start && `{let d;${start}}`) +
-    (markup.includes('"pg-updated') ? READY_DATES : "");
+      : `{${TAKEN}${markup.includes("<form") ? HOLD_FORMS : ""}${watchStart(entry, rootId, loadFailed ? tellFailure(loadFailed) : "")}}`;
+  const script = themeScript(theme) + start + (markup.includes('"pg-updated') ? READY_DATES : "");
   const finish = [
     markup === rendered ? "" : SET_STYLES,
     markup.includes('data-layout="sidebar"') ? foldSidebar(sidebarKey) : "",

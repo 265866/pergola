@@ -226,6 +226,15 @@ Object.assign(window, { read, stopSharing });
     ),
   );
   await write(
+    "src/files.ts",
+    inFunction(
+      "async function split(html: string)",
+      "",
+      take("ts", "Bun.hash(text)"),
+      "return { page, files };",
+    ),
+  );
+  await write(
     "src/saved.tsx",
     `import { usePoll } from "pergola";
 import { useEffect, useState } from "react";
@@ -279,6 +288,13 @@ ${take("tsx", "startTransition(")}`,
   const ahead = await (await load("src/ahead.tsx")).draw();
   process.chdir(here);
   if (!ahead.html.includes("<style>") || !ahead.hashes.style) throw new Error("No styles inside");
+  process.chdir(app);
+  const apart = await (await load("src/files.ts")).split(ahead.html);
+  process.chdir(here);
+  const short = Object.keys(apart.files);
+  if (short.length === 0 || apart.page.includes("<script>")) {
+    throw new Error("A short script stayed in the page");
+  }
 
   const stored = new Map<string, string>();
   Object.assign(globalThis, {
@@ -384,6 +400,27 @@ ${take("tsx", "startTransition(")}`,
   equal(await page.evaluate(() => (window as { ran?: string[] }).ran), ["react", "app"], "Turns");
   await visit("/dates");
   await page.waitForFunction(() => (window as { made?: number }).made === 1);
+  // Under the strict policy that is meant, with the files that were written.
+  const refused: string[] = [];
+  page.on("console", (message) => {
+    if (/script-src/.test(message.text())) refused.push(message.text());
+  });
+  for (const name of short) {
+    const text = await Bun.file(join(app, "dist", name)).text();
+    answers.set(name, () => new Response(text, { headers: { "content-type": "text/javascript" } }));
+  }
+  answers.set(
+    "/apart",
+    () =>
+      new Response(apart.page, {
+        headers: { "content-type": "text/html", "content-security-policy": "script-src 'self'" },
+      }),
+  );
+  await visit("/apart");
+  equal(await page.evaluate(() => document.documentElement.dataset.pgMode), "light", "Theme");
+  await page.getByRole("alert").waitFor();
+  equal(refused, [], "Scripts that the policy refused");
+  problems.length = 0;
   await visit("/theme");
   equal(await page.evaluate(() => document.documentElement.dataset.pgMode), "dark", "Mode");
   await visit("/static");

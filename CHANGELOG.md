@@ -11,8 +11,8 @@ and says so here.
 - DataTable columns: `before`, an icon in front, and `under`, a quieter second line. Both are outside the row's link.
 - `static.css`: `pg-prose` for running text, lists, code and plain tables without a class on each, with `data-page` and
   `pg-prose-wide`. The file grows by 4 KB, or 0.7 KB with brotli.
-- `drawPage`: a page whose first script cannot be loaded says so, with a link that loads it again. `loadFailed` changes
-  the words or turns it off.
+- `drawPage`: a page whose first script cannot be loaded, or throws before the app has started, says so, with a link
+  that loads it again. `loadFailed` changes the words or turns it off.
 - `drawPage`: a sidebar that the reader folded is folded from the first paint. `sidebarKey` is for an `AppShell` with
   a `collapsedKey`.
 - `drawPage` also returns `parts`, for a page that the app's own build makes.
@@ -31,7 +31,14 @@ and says so here.
   way. The first date took longer than all else a page draws with its data. Not in Safari.
 - On a phone, the browser lays out what is in the menu when it is first opened, and no longer with the page.
 - `drawPage()` runs each of the other `scripts` by itself, in the order given and before the first, so the
-  browser takes input between them. List React first, and only what the first one imports.
+  browser takes input between them. The one that starts the app stays the first in the list, as in
+  `["/app.js", "/react.js", "/pergola.js"]`. Leave out what it does not import from the start, such as a page that
+  loads later, because it would run now.
+- `drawPage()` holds a form until React has taken it over, and no longer only until the scripts have loaded. A form that
+  React does not draw, such as one inside `dangerouslySetInnerHTML`, stays held.
+- An `onClick` or another handler on an IconButton with `href` is typed for the element that is drawn, an anchor or a
+  button. One that uses what only a button has no longer compiles there, and would have thrown. Ask first, with
+  `event.currentTarget instanceof HTMLButtonElement`. A handler that says itself that it is for a button still compiles.
 - A drawn page with an `UpdatedAgo` gets ready to write dates while its scripts are on their way.
 
 ### Fixed
@@ -39,7 +46,7 @@ and says so here.
 - Combobox, Select and Menu answer PageUp and PageDown, by eight items. In a Combobox without a search field, a space
   chooses.
 - A NumberField in a `FormField` or `SettingRow` that shows an `error` sends its number again when it is left. While
-  the row is `saving`, neither leaving nor Enter sends the same number twice.
+  the row is `saving`, neither leaving nor Enter sends the same number twice. Escape ends the try.
 - An early edit of a NumberField that was left before the script came is reported once, not twice.
 - IconButton keeps an app's `title`, and with `href` also its `id`, `data-*`, `aria-*` and handlers.
 - Tabs and a SegmentedControl on one line keep the chosen one in view when counts come later, until the reader scrolls.
@@ -47,9 +54,14 @@ and says so here.
   section's line breaks no word on a phone.
 - The sort menu above a table's cards cuts no name on a narrow phone.
 - Escape with Shift, Control, Alt or Command does not close a dialog, a menu or a list. It is left to the app.
-- CopyButton says "Copied" only of the value that was copied. When `value` changes, it is as if it was never pressed,
-  and a slow copy of the one before it says nothing and calls neither `onCopied` nor `onFailed`.
-- After a refusal, SignInScreen moves the focus and selects text only if the reader has not typed or gone elsewhere since.
+- The newest copy wins on the whole page. An older one that still waits for its text writes nothing, says nothing, and
+  calls neither `onCopied` nor `onFailed`; `copy()` and `copyText()` then resolve to false. "Copied" goes from the
+  button before as another one is pressed.
+- CopyButton says "Copied" only of the value and the press that it was for. When `value` changes, or the button goes,
+  it is as if it was never pressed. A function as `value` is called once for a press. One function looks like the next
+  to it, so give the button a `key` for what the function copies.
+- After a refusal, SignInScreen moves the focus and selects text only if the reader has not typed since, nor left the
+  place, not even for a moment.
 - A callout or an error in plain English no longer downloads the font for accented letters.
 - A long version stays inside the sidebar, and LoadMore has room around it in the frame of a section.
 - SettingRow and FormField write a `<label>` only around a control that can have one. The words of a fact, or of a

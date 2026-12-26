@@ -15,7 +15,7 @@ for, not which app asked.
 - `bun run gallery` serves every part in every state.
 - `bun test tests/unit/<folder>` runs one group's tests. `bun run test:browser` drives Chromium.
   One file alone is `PERGOLA_BROWSER=1 bun test --timeout 30000 ./tests/browser/<file>`. With
-  `PERGOLA_ENGINE=firefox` or `webkit` as well, `tabs.browser.ts` and `early.browser.ts` run in that engine.
+  `PERGOLA_ENGINE=firefox` or `webkit` as well, `tabs.browser.ts`, `early.browser.ts` and `copy.browser.ts` run in that engine.
 - `bun run test:popups` drives dialogs, menus, selects, comboboxes and toasts. `--browser firefox` or
   `webkit` picks another engine, and `--only <case>` one case.
 - `bun run screenshots:update <Part>` saves new pictures for the parts named. **Look at them** before
@@ -114,6 +114,8 @@ Know these before you change the files named.
   app's file, every mention of an exported name counts. Too much is fine, too little is not.
 - **Fonts** (`fonts.css`): another version of Inter or JetBrains Mono needs `tools/build-fonts.py` again, for
   the files and for the measures of the fonts drawn until they come.
+- **One clipboard** (`src/hooks/useClipboard.ts`): `newest` counts every copy on the page. Whatever waits asks
+  after each wait whether it still is the newest, before it writes, says or calls anything.
 - **`drawPage`** (`src/build/page.tsx`): it turns `style` attributes into `data-pg-style`. Its script's hash is
   part of what an app puts in its policy, so a change to it is one an app can see. Each script gets a tag, React's
   first, because the browser takes input between two scripts and not between a script and its imports.

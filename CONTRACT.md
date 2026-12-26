@@ -295,7 +295,7 @@ Shades are worked out on the root, so setting `--pg-page` on an element lower do
 - **States:** form, busy, error, notice, waiting, a button alone such as "Try again", and a message with
   no form at all.
 - `onSubmit` runs in a real `<form>` and awaits. What it throws shows as an alert, and focus goes to the
-  first field with its text selected, unless the reader has typed or gone elsewhere meanwhile. The next try takes the alert away. A `<main>` with the title as h1. It sets the window's title,
+  first field with its text selected, unless the reader has typed or left the place meanwhile, also for a moment. The next try takes the alert away. A `<main>` with the title as h1. It sets the window's title,
   which `documentTitle` replaces.
 - **Phone:** the card fills the width without a frame, and starts at the top, clear of the keyboard.
 - **Classes:** `pg-sign-in`, `pg-sign-in-card`, `-brand`, `-mark`, `-name`, `-title`, `-body`, `-form`,
@@ -538,7 +538,8 @@ Shades are worked out on the root, so setting `--pg-page` on an element lower do
   line. All of it is container queries, with no measuring.
   `cardColumns="fit"` puts as many cards beside each other as have 300px each. They read from left to right, are as
   tall as their neighbors, and a group's line, or a row with a line `below`, takes the whole width.
-- **Around a cell:** `before` is an icon in front, and `under` a quieter line below. In the first column both are
+- **Around a cell:** `before` is an icon in front, and `under` a quieter line below. They may come and go without the
+  cell losing its focus or what is typed in it. In the first column both are
   outside the link, so its name is only what `cell` gives. The link still covers the row.
 - **Sideways:** `cardsBelow={false}` scrolls, with an edge that shows there is more and a region that takes
   focus only while there is. Its header does not stay in view, because the table scrolls by itself.
@@ -729,7 +730,7 @@ Shades are worked out on the root, so setting `--pg-page` on an element lower do
   JavaScript number holds is refused, however small it is.
 - Its own message waits until the field is left or Enter is pressed. The first Escape is for the number,
   and the next for the dialog around it. Enter commits again while `savedValue` differs, to retry, and
-  so does leaving a field whose `FormField` or `SettingRow` shows an error. Nothing is sent twice while the row is
+  so does leaving a field whose `FormField` or `SettingRow` shows an error. Escape ends the try. Nothing is sent twice while the row is
   `saving`.
 - With `onCommit`, a new value from outside does not replace what is being typed. It shows once that is done.
   Without it the app keeps the text itself, so a value of its own shows at once, and leaving says nothing more.
@@ -817,8 +818,9 @@ Shades are worked out on the root, so setting `--pg-page` on an element lower do
 - Copies exactly `value`. A tick for two seconds and a polite "Copied" each time. When blocked it never
   says "Copied": it calls `onFailed`, or shows the whole value in a selected field. That field is in a
   small dialog, because a table would clip it.
-- All of that belongs to the value that was copied. With another `value` the button is as if it was never pressed,
-  and a slow copy of the one before it says nothing. Two functions look the same to it, so give it a `key`.
+- All of that belongs to one press. With another `value` the button is as if it was never pressed, and a slow copy
+  of the one before it says nothing. A function is called once for a press, and what it made is also what the small
+  dialog shows. Two functions look the same to it, so give it a `key`.
 - `quiet` only hides it where there is hover, and never from the keyboard. It shows with its parent, or
   with the table row, list row, fact, card or breadcrumbs around it.
 - **Classes:** `pg-copy`, `-label`, `-value`. `data-state` is "idle", "copied" or "failed".
@@ -898,7 +900,10 @@ Shades are worked out on the root, so setting `--pg-page` on an element lower do
   the event needs something selected, it selects a hidden mark inside the open dialog. A promise starts
   the write inside the click, which Safari needs. Restores focus and selection. Resolves to false when it
   cannot be sure.
-- With what is `offered` to be copied now, `state` is "idle" for any other text. Without it, call `reset()`.
+- With what is `offered` to be copied now, `state` is "idle" as soon as that becomes another text, and stays so if the
+  first one comes back. Without it, or with a function, call `reset()`.
+- A page has one clipboard, so all copies on it are counted together, in every button and hook and in `copyText()`. The
+  newest wins. An older one that still waits writes nothing and says nothing.
 - `state` goes back to "idle" before each copy, so a live region says "Copied" each time.
 - On plain HTTP a promise must settle within the few seconds that the browser still counts as the click.
 
