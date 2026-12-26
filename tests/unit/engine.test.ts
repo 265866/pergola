@@ -68,6 +68,27 @@ test("a server without anything answers polls", async () => {
   );
 });
 
+/** React's own server renderer asks for these two while it loads. The library must not. */
+const REACT_NEEDS = `globalThis.TextEncoder = class { encode(text) { return text; } };
+  globalThis.MessageChannel = class { constructor() { this.port1 = {}; this.port2 = { postMessage() {} }; } };`;
+
+test("a server without anything draws a page for a strict policy", async () => {
+  const code = await bundle(
+    `import { renderToString } from "react-dom/server";
+     import { DataTable } from ${JSON.stringify(join(ROOT, "index.ts"))};
+     import { strictMarkup } from ${JSON.stringify(join(ROOT, "page.ts"))};
+     const columns = [{ id: "name", header: "Name", width: "50px", cell: (row) => row.name }];
+     const table = <DataTable label="Items" columns={columns} rows={[{ name: "a" }]} rowKey={(row) => row.name} />;
+     globalThis.result = strictMarkup(renderToString(table));`,
+  );
+  const result = await run(`${REACT_NEEDS}${code}`, "globalThis.result");
+  expect(result).toMatchObject({
+    markup: expect.stringContaining("data-pg-style"),
+    script: expect.stringContaining("<script>"),
+    hash: expect.stringMatching(/^'sha256-/),
+  });
+});
+
 test("the whole package loads", async () => {
   const code = await bundle(
     `import * as pergola from ${JSON.stringify(join(ROOT, "index.ts"))};
@@ -87,7 +108,6 @@ test("every built part renders to a string", async () => {
     (slug, index) =>
       `import page${index} from ${JSON.stringify(join(ROOT, "gallery/parts", `${slug}.tsx`))};`,
   );
-  // React's own server renderer asks for these two while it loads. The library must not.
   const code = await bundle(
     `import { renderToStaticMarkup } from "react-dom/server";
      import { PergolaProvider } from ${JSON.stringify(join(ROOT, "index.ts"))};
@@ -104,9 +124,7 @@ test("every built part renders to a string", async () => {
        } catch (error) { failures.push(page.part + ", " + state.name + ": " + error.message); }
      }`,
   );
-  const shimmed = `globalThis.TextEncoder = class { encode(text) { return text; } };
-    globalThis.MessageChannel = class { constructor() { this.port1 = {}; this.port2 = { postMessage() {} }; } };
-    ${code}`;
+  const shimmed = `${REACT_NEEDS}${code}`;
   expect(await run(shimmed, "failures")).toEqual([]);
   expect(await run(shimmed, "drawn")).toBeGreaterThan(slugs.length);
 });

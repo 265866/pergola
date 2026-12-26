@@ -44,6 +44,8 @@ export interface DrawnPage {
  */
 const SET_STYLES =
   'for(const e of document.querySelectorAll("[data-pg-style]"))e.style.cssText=e.dataset.pgStyle,e.removeAttribute("data-pg-style")';
+/** Written down, because a server may run in an engine that cannot work it out. A test does. */
+const SET_STYLES_HASH = "'sha256-DkWVatrAhliPl5f66oaZw+osm8TB5dv4C73YvSCpL4g='";
 
 export interface StrictMarkup {
   /** The markup without a `style` attribute. */
@@ -59,10 +61,10 @@ export interface StrictMarkup {
  * `style` attributes that React writes. Give it what `renderToString` made. Widths of columns, among
  * others, are then right before the app's own script comes, and stay so.
  */
-export async function strictMarkup(rendered: string): Promise<StrictMarkup> {
+export function strictMarkup(rendered: string): StrictMarkup {
   const markup = withoutStyles(rendered);
   if (markup === rendered) return { markup, script: "", hash: "" };
-  return { markup, script: `<script>${SET_STYLES}</script>`, hash: await hashOf(SET_STYLES) };
+  return { markup, script: `<script>${SET_STYLES}</script>`, hash: SET_STYLES_HASH };
 }
 
 /** React writes ">" in a value as "&gt;", so a tag ends at the first one. */
@@ -71,6 +73,15 @@ const withoutStyles = (markup: string) =>
 
 const escaped = (text: string) =>
   text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
+
+/** The first address in a stylesheet that depends on where the stylesheet is. */
+function relativeIn(css: string): string | undefined {
+  for (const [, ...parts] of css.matchAll(/\burl\(\s*(?:"([^"]*)"|'([^']*)'|([^"')]*))\s*\)/gi)) {
+    const address = parts.join("").trim();
+    if (address !== "" && !/^(?:[/#]|[a-z][a-z0-9+.-]*:)/i.test(address)) return address;
+  }
+  return undefined;
+}
 
 async function hashOf(text: string): Promise<string> {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
@@ -98,8 +109,7 @@ export async function drawPage(options: PageOptions): Promise<DrawnPage> {
   const css = given?.replace(/\r\n?/g, "\n");
   if (css !== undefined && /<\/style/i.test(css))
     throw new Error("The stylesheet would end its own tag");
-  const [, , relative] =
-    /\burl\(\s*(["']?)(?![/#"']|[a-z][a-z0-9+.-]*:)([^"')]+)/i.exec(css ?? "") ?? [];
+  const relative = relativeIn(css ?? "");
   if (relative) {
     // The page has another address than the stylesheet had.
     throw new Error(
@@ -107,7 +117,7 @@ export async function drawPage(options: PageOptions): Promise<DrawnPage> {
     );
   }
   const script = themeScript(theme);
-  const { markup, script: setStyles, hash } = await strictMarkup(renderToString(app));
+  const { markup, script: setStyles, hash } = strictMarkup(renderToString(app));
   const [first, ...rest] = scripts.map(escaped);
   const lines = [
     `<!doctype html>`,

@@ -231,7 +231,7 @@ test("a table that an app's own server draws has its widths before the script an
     plain + end,
   );
   expect(refused.after).not.toEqual(right.before);
-  const { markup, script: setStyles, hash } = await strictMarkup(plain);
+  const { markup, script: setStyles, hash } = strictMarkup(plain);
   const policy = `default-src 'none'; script-src 'self' ${hash}; style-src 'self'`;
   const strict = await widths(policy, `${markup}</div>${setStyles}${end.slice(6)}`);
   expect(strict).toEqual({ before: right.before, after: right.before, problems: [] });
