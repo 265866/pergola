@@ -592,7 +592,9 @@ Shades are worked out on the root, so setting `--pg-page` on an element lower do
   under the label. Focus returns to the trigger before an action runs, so an action can open a dialog.
   A link item is a real anchor.
 - One press of a mouse opens it, moves to an item and chooses it, if the pointer really moved. A slow click
-  only opens it. In a sheet, letting go never chooses.
+  only opens it. In a sheet, letting go never chooses. A press chooses only in the menu it opened.
+- When the item with focus goes, or is drawn anew, focus stays in its place. The same holds for a Select.
+- A dialog that opens closes a menu or a list, and gives focus back to its control.
 - **Phone:** a sheet from the bottom with 48px rows and a scrim. `data-sheet` marks it.
 - **Classes:** `pg-menu`, `-group`, `-heading`, `-separator`, `-note`, `-backdrop`, and `pg-menu-item`,
   `-icon`, `-words`, `-label`, `-reason`, `-end`.
@@ -679,6 +681,8 @@ Shades are worked out on the root, so setting `--pg-page` on an element lower do
 - **States:** empty, valid, unreadable, not whole, out of range, too large to be exact, locked.
 - `type="text"` with `inputmode`. The text stays as typed. The number is null unless it is valid. Enter
   and leaving commit a valid change, Escape returns to `savedValue`. No arrows, no wheel, no separators.
+- Disabled or locked, it commits nothing and keeps what was typed. A number with more digits than a
+  JavaScript number holds is refused as too large.
 - Its own message waits until the field is left or Enter is pressed. The first Escape is for the number,
   and the next for the dialog around it. Enter commits again while `savedValue` differs, to retry.
 - A new value from outside does not replace what is being typed. It shows once that is done.
@@ -693,6 +697,8 @@ Shades are worked out on the root, so setting `--pg-page` on an element lower do
   On a server it is the native one. The change keeps focus and value.
 - The trigger shows a label, never the raw value. New options keep the value. The popup opens over
   dialogs, turns up when there is no room, and is as wide as its longest option.
+- A form sends the choice, whichever way it is drawn, also when it is disabled or the option is blocked by
+  now.
 - Its list, a menu and a combobox's list stay beside their control when it scrolls or moves. The browser
   reports the move, so nothing runs while it stays put.
 - **Classes:** `pg-select`, `-prefix`, `-trigger`, `-value`, `-arrow`, `-popup`, `-heading`, `-group`,
@@ -707,6 +713,8 @@ Shades are worked out on the root, so setting `--pg-page` on an element lower do
   says nothing of a region that arrives with its words.
 - Enter takes the first match, except with `mode="free"`, where it keeps the text as typed. A suggestion
   there puts its `value` in the field. A picker that was emptied shows its choice again when it is left.
+- When other options come for the same text, the lit one stays lit if it is still there, or else the first
+  is. A disabled one closes its list.
 - A popup over clipped tables and dialogs. A `detail` line is never cut.
 - **Phone:** 44px options, the full width.
 - **Classes:** `pg-combobox`, `-trigger`, `-box`, `-input`, `-popup`, `-search`, `-list`, `-heading`,
