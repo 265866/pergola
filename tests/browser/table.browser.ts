@@ -1,0 +1,340 @@
+import { describe, expect, test } from "bun:test";
+import type { Locator, Page } from "playwright-core";
+import { galleryPages } from "./harness";
+
+const open = galleryPages();
+const WATCH = "A watch list, edited in place";
+const ACCOUNTS = "Accounts with rows of several lines";
+const SERVICES = "70 compact rows with a wide drawing";
+
+const box = async (found: Locator) => {
+  const place = await found.first().boundingBox();
+  if (!place) throw new Error("not drawn");
+  return place;
+};
+const sideways = (page: Page) =>
+  page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+const focused = (page: Page) =>
+  page.evaluate(() => {
+    const { activeElement: active } = document;
+    return active?.getAttribute("aria-label") ?? active?.textContent ?? null;
+  });
+/** Gives an element a mark that only the same element can still have later. */
+const mark = (found: Locator) =>
+  found.evaluate((element) => {
+    (element as HTMLElement & { mark?: true }).mark = true;
+  });
+const marked = (found: Locator) =>
+  found.evaluate((element) => (element as HTMLElement & { mark?: true }).mark === true);
+
+describe("typing in a row", () => {
+  test("survives new data, a sort, and the change to cards and back", async () => {
+    const { page, problems } = await open({ part: "DataTable", state: WATCH });
+    const field = page.getByRole("textbox", { name: "Note for sample/late-arrival" });
+    await field.fill("half a tho");
+    await field.evaluate((element) => (element as HTMLInputElement).setSelectionRange(2, 6));
+    await mark(field);
+    const kept = async () => ({
+      same: await marked(field),
+      ...(await field.evaluate((element) => {
+        const input = element as HTMLInputElement;
+        return {
+          text: input.value,
+          focus: input === document.activeElement,
+          selected: [input.selectionStart, input.selectionEnd],
+        };
+      })),
+    });
+    const safe = { same: true, text: "half a tho", focus: true, selected: [2, 6] };
+    // Pressed by script, so that the field keeps the focus a refresh on a timer would find.
+    const press = (name: string) =>
+      page.getByRole("button", { name }).evaluate((element) => (element as HTMLElement).click());
+
+    await press("Refresh");
+    expect(await kept()).toEqual(safe);
+    for (const _ of ["up", "down"]) {
+      await press("Item");
+      expect(await kept()).toEqual(safe);
+    }
+    await page.setViewportSize({ width: 390, height: 844 });
+    expect(await page.getByRole("columnheader").first().getByRole("button").isVisible()).toBe(
+      false,
+    );
+    expect(await kept()).toEqual(safe);
+    await page.setViewportSize({ width: 1280, height: 800 });
+    expect(await kept()).toEqual(safe);
+    expect(problems).toEqual([]);
+  });
+});
+
+describe("a row link", () => {
+  test("covers the row, and the controls in the row are above it", async () => {
+    const { page } = await open({ part: "DataTable", state: WATCH });
+    const row = page.getByRole("row", { name: /example\/tools/ });
+    const place = await box(row);
+    // Between two cells, where there is no text and no control.
+    await page.mouse.click(place.x + place.width * 0.6, place.y + place.height / 2);
+    await page.waitForURL("**#/items/example/tools");
+
+    await page.evaluate(() => history.replaceState(null, "", location.pathname + location.search));
+    const keep = row.getByRole("switch");
+    await keep.click();
+    expect(await keep.getAttribute("aria-checked")).toBe("false");
+    await row.getByRole("button", { name: "Edit the note of example/tools" }).click();
+    await page.getByRole("textbox", { name: "Note for example/tools" }).waitFor();
+    expect(new URL(page.url()).hash).toBe("");
+  });
+
+  test("opens a new tab on a middle click, as an anchor does", async () => {
+    const { page } = await open({ part: "DataTable", state: WATCH });
+    const place = await box(page.getByRole("row", { name: /example\/tools/ }));
+    const [tab] = await Promise.all([
+      page.context().waitForEvent("page"),
+      page.mouse.click(place.x + place.width * 0.6, place.y + 10, { button: "middle" }),
+    ]);
+    expect(new URL(tab.url()).hash).toBe("#/items/example/tools");
+  });
+});
+
+test("Tab goes through a row in reading order, and Undo gives focus back", async () => {
+  const { page } = await open({ part: "DataTable", state: WATCH });
+  await page.getByRole("link", { name: "example/tools" }).focus();
+  const order = [];
+  for (let press = 0; press < 3; press += 1) {
+    await page.keyboard.press("Tab");
+    order.push(await focused(page));
+  }
+  expect(order[0]).toContain("Keep releases");
+  expect(order.slice(1)).toEqual(["Edit the note of example/tools", "Remove example/tools"]);
+  await page.keyboard.press("Enter");
+  expect(await focused(page)).toBe("Undo");
+  await page.keyboard.press("Enter");
+  expect(await focused(page)).toBe("example/tools");
+});
+
+test("a screen reader finds the same table in both layouts", async () => {
+  const seen = [];
+  for (const width of [1280, 390]) {
+    const { page } = await open({ part: "DataTable", state: ACCOUNTS, width });
+    const table = page.getByRole("table", { name: "Accounts" });
+    seen.push({
+      heads: await table
+        .getByRole("columnheader")
+        .evaluateAll((all) => all.map((head) => head.getAttribute("aria-label"))),
+      rows: await table.getByRole("row").count(),
+      named: await table.getByRole("rowheader").count(),
+      cells: await table.getByRole("cell").count(),
+      sorted: await table.getByRole("columnheader", { name: "Stage" }).getAttribute("aria-sort"),
+    });
+  }
+  expect(seen[0]?.heads).toHaveLength(6);
+  expect(seen[0]).toMatchObject({ rows: 7, named: 6, cells: 30, sorted: "ascending" });
+  expect(seen[1]).toEqual(seen[0]);
+});
+
+describe("on a phone", () => {
+  test("the menu above the cards sorts, and turns the sort around", async () => {
+    const { page } = await open({ part: "DataTable", state: ACCOUNTS, width: 390 });
+    const first = () => page.getByRole("rowheader").first().textContent();
+    expect(await first()).toContain("Velvet Acorn");
+    await page.getByRole("combobox", { name: /Sort by/ }).selectOption({ label: "Account" });
+    expect(await first()).toContain("Copper Finch");
+    await page.getByRole("button", { name: "Ascending" }).tap();
+    expect(await first()).toContain("Velvet Acorn");
+    expect(await page.getByRole("button", { name: "Descending" }).isVisible()).toBe(true);
+  });
+
+  test("nothing hidden in the header takes a Tab stop", async () => {
+    const { page } = await open({ part: "DataTable", state: ACCOUNTS, width: 390 });
+    for (let press = 0; press < 12; press += 1) {
+      await page.keyboard.press("Tab");
+      expect(
+        await page.evaluate(() => Boolean(document.activeElement?.closest("[role=columnheader]"))),
+      ).toBe(false);
+    }
+  });
+
+  test("everything fits 320px, long and unbroken text too", async () => {
+    for (const part of ["DataTable", "FilterBar", "SearchField", "Pagination"]) {
+      const { default: gallery } = await import(`../../gallery/parts/${part}.tsx`);
+      const states: { name: string; solo?: boolean }[] = gallery.states;
+      const solos = states.filter(({ solo }) => solo).map(({ name }) => name);
+      for (const state of [undefined, ...solos]) {
+        const { page } = await open({ part, width: 320, height: 568, ...(state ? { state } : {}) });
+        expect({ part, state, sideways: await sideways(page) }).toEqual({
+          part,
+          state,
+          sideways: 0,
+        });
+        // The box clips, so a cell could be cut there without the page growing.
+        const cut = await page.evaluate(() =>
+          [...document.querySelectorAll<HTMLElement>(".pg-table-box")]
+            .filter((table) => table.dataset.cards !== "never")
+            .flatMap((table) => {
+              const { right } = table.getBoundingClientRect();
+              return [...table.querySelectorAll<HTMLElement>("td, th, button, a, input")]
+                .filter((one) => !one.closest("thead") && !one.closest(".pg-segments"))
+                .filter((one) => one.getBoundingClientRect().right > right + 0.5)
+                .map((one) => one.textContent);
+            }),
+        );
+        expect({ part, state, cut }).toEqual({ part, state, cut: [] });
+      }
+    }
+  });
+
+  test("rows and what is in them are big enough for a finger", async () => {
+    const { page } = await open({ part: "DataTable", state: SERVICES, width: 390 });
+    const heights = await page
+      .locator(".pg-table-row")
+      .evaluateAll((all) => all.map((row) => row.getBoundingClientRect().height));
+    expect(heights).toHaveLength(70);
+    expect(Math.min(...heights)).toBeGreaterThanOrEqual(44);
+  });
+});
+
+test("the table follows its own width, not the window's", async () => {
+  const { page } = await open({ part: "DataTable", state: SERVICES, width: 1280 });
+  const shown = async (width: number) => {
+    await page
+      .locator(".g-frame")
+      .evaluate((frame, size) => Object.assign(frame.style, { width: `${size + 2}px` }), width);
+    const heads = page.locator(".pg-table-head-cell");
+    const names = await heads.evaluateAll((all) =>
+      all.filter((head) => head.checkVisibility()).map((head) => head.getAttribute("aria-label")),
+    );
+    const cards = await page.locator(".pg-table-sort-menu").isVisible();
+    return cards ? "cards" : names.length;
+  };
+  expect(await shown(1000)).toBe(6);
+  expect(await shown(900)).toBe(5);
+  expect(await shown(700)).toBe(4);
+  expect(await shown(580)).toBe(3);
+  expect(await shown(562)).toBe(3);
+  expect(await shown(556)).toBe("cards");
+});
+
+test("rows are 28px, and a group's own values stand under their columns", async () => {
+  const { page } = await open({ part: "DataTable", state: SERVICES });
+  const row = await box(page.getByRole("row", { name: /Calendar 1/ }));
+  expect(row.height).toBe(28);
+  const line = page.locator(".pg-table-group").nth(1);
+  for (const width of [1280, 900, 700]) {
+    await page.setViewportSize({ width, height: 800 });
+    const head = await box(page.getByRole("columnheader", { name: "Last 7 days" }));
+    const drawn = await box(line.locator("svg").last());
+    const cell = await box(page.locator('.pg-table-row [data-line="2"]'));
+    expect({ width, x: drawn.x, size: drawn.width }).toEqual({
+      width,
+      x: head.x,
+      size: head.width,
+    });
+    expect({ width, x: cell.x }).toEqual({ width, x: head.x });
+  }
+});
+
+test("the header stays under the page strip, and rows pass behind it", async () => {
+  const { page } = await open({ part: "Example", state: "Overview", height: 320 });
+  await page.evaluate(() => {
+    document
+      .querySelector<HTMLElement>(".pg-page-content")
+      ?.style.setProperty("min-height", "2000px");
+  });
+  const table = await box(page.getByRole("table"));
+  await page.evaluate((top) => window.scrollTo(0, top + 20), table.y);
+  const strip = await box(page.locator(".pg-strip"));
+  const head = await box(page.locator(".pg-table-head"));
+  expect(head.y).toBeCloseTo(strip.y + strip.height, 0);
+  const above = await page.evaluate(
+    ({ x, y }) => Boolean(document.elementFromPoint(x, y)?.closest("thead")),
+    { x: head.x + 30, y: head.y + 12 },
+  );
+  expect(above).toBe(true);
+});
+
+test("Shift+Tab never leaves a focused row under the header", async () => {
+  const { page } = await open({ part: "DataTable", state: SERVICES, height: 500 });
+  await page.getByRole("link", { name: /Metrics 8/ }).focus();
+  const hidden = [];
+  for (let press = 0; press < 40; press += 1) {
+    await page.keyboard.press("Shift+Tab");
+    const gap = await page.evaluate(() => {
+      const row = document.activeElement?.closest(".pg-table-row");
+      const head = document.querySelector(".pg-table-head");
+      if (!row || !head) return 0;
+      return row.getBoundingClientRect().top - head.getBoundingClientRect().bottom;
+    });
+    if (gap < -1) hidden.push(gap);
+  }
+  expect(hidden).toEqual([]);
+});
+
+test("a table that scrolls sideways says so, and a keyboard can scroll it", async () => {
+  const { page } = await open({ part: "DataTable", width: 390 });
+  const state = page.locator('[data-state="Scrolls sideways instead of becoming cards"]');
+  const region = state.getByRole("group", { name: "Watched items" });
+  expect(await region.getAttribute("tabindex")).toBe("0");
+  expect(await state.getByText("Scroll sideways for more").isVisible()).toBe(true);
+  const edge = state.locator(".pg-table-sideways");
+  expect(await edge.getAttribute("data-more")).toBe("end");
+  await region.evaluate((element) => element.scrollTo(element.scrollWidth, 0));
+  await state.locator('[data-more="start"]').waitFor();
+  // Columns line up although rows are separate grids.
+  const starts = await state
+    .locator("tr")
+    .evaluateAll((rows) =>
+      rows.map((row) =>
+        [...row.children].map((cell) => Math.round(cell.getBoundingClientRect().x)).join(),
+      ),
+    );
+  expect(new Set(starts).size).toBe(1);
+
+  const wide = await open({ part: "DataTable", width: 1280 });
+  const roomy = wide.page.locator('[data-state="Scrolls sideways instead of becoming cards"]');
+  expect(await roomy.locator("[tabindex]").count()).toBe(0);
+});
+
+test("the search key focuses the field, and the hint is only for keyboards", async () => {
+  const { page } = await open({ part: "SearchField" });
+  const field = page.getByRole("searchbox").first();
+  await page.keyboard.press("/");
+  expect(await page.evaluate(() => document.activeElement?.getAttribute("type"))).toBe("search");
+  expect(await page.locator(".pg-search-hint").first().isVisible()).toBe(true);
+  await field.fill("tools");
+  await page.keyboard.press("Escape");
+  expect(await field.inputValue()).toBe("");
+
+  const phone = await open({ part: "SearchField", width: 390 });
+  expect(await phone.page.locator(".pg-search-hint").first().isVisible()).toBe(false);
+  const size = await phone.page
+    .getByRole("searchbox")
+    .first()
+    .evaluate((element) => ({
+      font: getComputedStyle(element).fontSize,
+      height: element.parentElement?.getBoundingClientRect().height,
+    }));
+  expect(size).toEqual({ font: "16px", height: 44 });
+});
+
+test("filters on a phone: the action, the search, then the rest", async () => {
+  const { page } = await open({ part: "FilterBar", width: 390 });
+  const bar = page.locator("search").first();
+  const [action, search, status] = [
+    await box(bar.getByRole("button", { name: "Add item" })),
+    await box(bar.getByRole("searchbox")),
+    await box(bar.getByRole("radiogroup")),
+  ];
+  expect(action.y).toBeLessThan(search.y);
+  expect(search.y).toBeLessThan(status.y);
+  expect(status.width).toBeGreaterThan(340);
+});
+
+test("LoadMore loads by itself in view, one part at a time", async () => {
+  const { page } = await open({ part: "Pagination", height: 400 });
+  const state = page.locator('[data-state="Loads by itself"]');
+  const rows = state.locator("li");
+  await state.scrollIntoViewIfNeeded();
+  await state.getByText("Start of history").waitFor();
+  expect(await rows.count()).toBe(40);
+  expect(await state.locator("[data-asked]").getAttribute("data-asked")).toBe("3");
+});

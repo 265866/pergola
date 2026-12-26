@@ -174,6 +174,32 @@ describe("DataTable", () => {
     expectFocus(field);
   });
 
+  test("draws only the rows that changed, whatever the page around it does", () => {
+    const drawn: string[] = [];
+    const counted = [
+      {
+        ...columns[0],
+        id: "id",
+        header: "Item",
+        cell: ({ id }: Item) => {
+          drawn.push(id);
+          return id;
+        },
+      },
+    ];
+    const at = (rows: readonly Item[], chosen: string) =>
+      table({ columns: counted, rows, rowState: ({ id }) => ({ selected: id === chosen }) });
+    const view = show(at(ITEMS, "beta"));
+    drawn.length = 0;
+    view.rerender(at([...ITEMS], "beta"));
+    expect(drawn).toEqual([]);
+    view.rerender(at(ITEMS, "gamma"));
+    expect(drawn).toEqual(["beta", "gamma"]);
+    drawn.length = 0;
+    view.rerender(at(ITEMS.with(1, { id: "alpha", size: 4 }), "gamma"));
+    expect(drawn).toEqual(["alpha"]);
+  });
+
   test("removing a row moves focus to Undo, and Undo gives it back to the row", async () => {
     function Removable() {
       const [gone, setGone] = useState<string | null>(null);

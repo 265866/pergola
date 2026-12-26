@@ -1,11 +1,13 @@
 import {
   type CSSProperties,
+  memo,
   type ReactElement,
   type ReactNode,
   type RefObject,
   useEffect,
   useId,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
@@ -137,8 +139,12 @@ export interface TableRowState {
 export interface DataTableProps<Row> {
   /** Names the table. Not shown. */
   label: string;
+  /**
+   * Keep the same list between renders: outside the component, or in `useMemo` with what its cells
+   * read. A row is drawn again only when it, its state or this list is a new object.
+   */
   columns: readonly TableColumn<Row>[];
-  /** Give `rows` or `groups`. */
+  /** Give `rows` or `groups`. Replace a row that changed. Never change one in place. */
   rows?: readonly Row[] | undefined;
   groups?: readonly TableGroup<Row>[] | undefined;
   /** The same for the same row, always. An edited row keeps its text because of it. */
@@ -329,7 +335,7 @@ interface RowProps<Row> {
   cuts: boolean;
 }
 
-function TableRow<Row>({ row, state, columns, places, cuts }: RowProps<Row>): ReactElement {
+function PlainRow<Row>({ row, state, columns, places, cuts }: RowProps<Row>): ReactElement {
   const text = useText();
   const labels = useLabels();
   const removedId = useId();
@@ -438,6 +444,22 @@ function TableRow<Row>({ row, state, columns, places, cuts }: RowProps<Row>): Re
     </>
   );
 }
+
+const alike = (a: object, b: object): boolean => {
+  const [before, after] = [new Map(Object.entries(a)), new Map(Object.entries(b))];
+  return (
+    before.size === after.size && [...before].every(([key, value]) => after.get(key) === value)
+  );
+};
+
+/**
+ * Drawn again only when its row, its state or the columns are other ones. In a list of hundreds,
+ * that is most of what a sort or a key typed in a search box would cost.
+ */
+const TableRow = memo(
+  PlainRow,
+  ({ state: before, ...was }, { state: after, ...is }) => alike(was, is) && alike(before, after),
+) as typeof PlainRow;
 
 function GroupRow<Row>({
   group,
@@ -629,7 +651,7 @@ export function DataTable<Row>({
   const text = useText();
   const head = useRef<HTMLTableRowElement>(null);
   const sideways = cardsBelow === false;
-  const places = placeOnCard(columns);
+  const places = useMemo(() => placeOnCard(columns), [columns]);
   const name = text(label);
 
   const arrange = (list: readonly Row[]) => (presorted ? list : sortRows(list, columns, sort));

@@ -602,8 +602,16 @@
       clip-path: inset(50%);
     }
 
+    .pg-table-head-row > .pg-table-head-cell.pg-table-head-cell {
+      display: flex;
+    }
+
     .pg-table-head .pg-table-sort {
       visibility: hidden;
+    }
+
+    .pg-table-sort > :is(.pg-table-head-text, .pg-sr-only) {
+      visibility: visible;
     }
 
     .pg-table-row.pg-table-row[data-mode="cells"] {
