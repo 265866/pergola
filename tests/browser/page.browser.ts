@@ -354,6 +354,14 @@ test("the words for that are the app's, and none come for a script that is not t
   await own.page.close();
   const off = await broken({ loadFailed: false });
   expect(await off.page.getByRole("alert").count()).toBe(0);
+  // An app may say it in its own way, such as in the place of a form that does nothing.
+  const isMarked = (page: Page) =>
+    page.evaluate(() => document.documentElement.hasAttribute("data-pg-failed"));
+  expect(await isMarked(off.page)).toBe(true);
+  off.mend();
+  await off.page.reload();
+  await off.page.waitForFunction(() => "started" in window);
+  expect(await isMarked(off.page)).toBe(false);
   await off.page.getByLabel("Name").press("Enter");
   await off.page.waitForTimeout(100);
   expect(new URL(off.page.url()).pathname).toBe("/broken");
