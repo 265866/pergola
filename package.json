@@ -32,6 +32,14 @@
     "./static.css": "./static.css",
     "./package.json": "./package.json"
   },
+  "imports": {
+    "#late/*": {
+      "pergola-whole": "./src/late/whole/*.tsx",
+      "pergola-late": "./src/late/fetched/*.tsx",
+      "production": "./src/late/fetched/*.tsx",
+      "default": "./src/late/whole/*.tsx"
+    }
+  },
   "bin": {
     "pergola-css": "./css-cli.ts",
     "pergola-theme-check": "./theme-check-cli.ts"

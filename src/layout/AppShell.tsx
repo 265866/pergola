@@ -156,17 +156,12 @@ export function AppShell({
   // For what is outside of the shell, and the window itself.
   useLayoutEffect(() => {
     const { dataset } = document.documentElement;
-    const says = {
-      pgTop: layout === "topbar" && "",
-      pgBar: bar && String(phoneBelow),
-      pgMenu: menuOpen && String(phoneBelow),
+    if (layout === "topbar") dataset.pgTop = "";
+    if (bar) dataset.pgBar = `${phoneBelow}`;
+    if (menuOpen) dataset.pgMenu = `${phoneBelow}`;
+    return () => {
+      for (const name of ["pgTop", "pgBar", "pgMenu"]) delete dataset[name];
     };
-    const clear = () => {
-      for (const name in says) delete dataset[name];
-    };
-    clear();
-    for (const [name, value] of Object.entries(says)) if (value !== false) dataset[name] = value;
-    return clear;
   }, [layout, bar, menuOpen, phoneBelow]);
 
   // Sticky parts sit under the banner, whose height depends on its text.

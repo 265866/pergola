@@ -179,7 +179,7 @@ test("tells the page of its layout, for what is outside of it, and takes that ba
   act(() => screen.getByRole("button", { name: "Open menu" }).click());
   expect(said()).toEqual({ ...before, pgMenu: "768" });
   rerender(<AppShell brand="Lookout" nav={nav} currentPath="#0" layout="topbar" />);
-  expect(said().pgTop).toBe("");
+  expect(document.documentElement.hasAttribute("data-pg-top")).toBe(true);
   unmount();
   expect(said()).toEqual(before);
 });

@@ -3,7 +3,10 @@ import { join } from "node:path";
 import type { Browser } from "playwright-core";
 import { launchEngine } from "./harness";
 
-/** Code that a page fetches only once it needs it: the menu of a page's actions. */
+/**
+ * Code that a page fetches once it needs it, or has nothing else to do: the menu of a page's actions, what keeps
+ * toasts off a dialog, and the window for what could not be copied.
+ */
 
 let browser: Browser;
 let server: Bun.Server<undefined>;
@@ -17,16 +20,27 @@ beforeAll(async () => {
     entrypoints: ["/entry.tsx"],
     files: {
       "/entry.tsx": `
+        import { useState } from "react";
         import { createRoot } from "react-dom/client";
-        import { AppShell, Page } from ${JSON.stringify(join(root, "index.ts"))};
+        import { AppShell, CopyButton, Page, toast, ToastHost } from ${JSON.stringify(join(root, "index.ts"))};
         const act = (id) => ({ id, label: id, onSelect: () => Object.assign(window, { did: id }) });
-        const actions = location.pathname === "/none" ? [act("Only")] : ["Check", "Copy", "Move", "Rename", "Erase"].map(act);
-        createRoot(document.body).render(
-          <AppShell brand="Lookout" currentPath="/"><Page title="Item" actions={actions} /></AppShell>);`,
+        const many = ["Check", "Copy", "Move", "Rename", "Erase"].map(act);
+        const App = () => {
+          const [actions, setActions] = useState(location.pathname === "/none" ? [act("Only")] : many);
+          Object.assign(window, { toast, more: () => setActions(many) });
+          return (
+            <AppShell brand="Lookout" currentPath="/">
+              <Page title="Item" actions={actions}><CopyButton value="abc" /></Page>
+              {location.pathname === "/toasts" ? <ToastHost /> : null}
+            </AppShell>);
+        };
+        createRoot(document.body).render(<App />);`,
     },
     root,
     target: "browser",
     splitting: true,
+    // Vite chooses this by itself.
+    conditions: ["pergola-late"],
     define: { "process.env.NODE_ENV": '"production"' },
   });
   const styles = await Bun.build({ entrypoints: [join(root, "styles.css")] });
@@ -88,11 +102,8 @@ test("a page whose actions are all buttons fetches no menu", async () => {
 });
 
 test("the button of a menu is there before the menu, stays the same one, and moves nothing", async () => {
-  let come = (_: boolean) => {};
-  answer = () =>
-    new Promise((resolve) => {
-      come = resolve;
-    });
+  const { promise, resolve: come } = Promise.withResolvers<boolean>();
+  answer = () => promise;
   const page = await open("/");
   const button = page.getByRole("button", { name: "More actions" });
   const drawn = await button.boundingBox();
@@ -118,7 +129,22 @@ test("the button of a menu is there before the menu, stays the same one, and mov
   await page.close();
 });
 
-test("a menu that cannot be fetched closes, and another press tries again", async () => {
+test("a page fetches its menu ahead, so one that comes after an update of the app still opens", async () => {
+  const page = await open("/none");
+  await page.waitForTimeout(1500);
+  expect(asked).toEqual([]);
+  while (asked.length === 0) await Bun.sleep(50);
+  await page.waitForTimeout(300);
+  const ahead = asked.length;
+  answer = async () => false;
+  await page.evaluate(() => (window as unknown as { more(): void }).more());
+  await page.getByRole("button", { name: "More actions" }).click();
+  await page.getByRole("menu", { name: "More actions" }).waitFor();
+  expect(asked).toHaveLength(ahead);
+  await page.close();
+}, 15_000);
+
+test("a menu whose file is gone says so and offers to reload, once for each press", async () => {
   answer = async () => false;
   const page = await open("/");
   const errors: Error[] = [];
@@ -126,14 +152,57 @@ test("a menu that cannot be fetched closes, and another press tries again", asyn
   const button = page.getByRole("button", { name: "More actions" });
   await page.waitForLoadState("networkidle");
   expect(errors).toEqual([]);
+  const message = page.getByRole("alert").filter({ hasText: "Could not load" });
+  expect(await message.count()).toBe(0);
   await button.click();
-  await page.waitForFunction(
-    () => document.querySelector('[aria-haspopup="menu"][aria-expanded="true"]') === null,
-  );
-  // The app's own report of errors hears of it.
+  await message.waitFor();
+  const box = await message.boundingBox();
+  expect(box?.height).toBeGreaterThan(20);
+  expect((box?.y ?? 0) + (box?.height ?? 0)).toBeLessThanOrEqual(720);
+  // The app's own report of errors hears of it, and nothing asks again by itself.
+  const before = asked.length;
+  await page.waitForTimeout(500);
+  expect(asked).toHaveLength(before);
   expect(errors).toHaveLength(1);
+  await message.getByRole("button", { name: "Dismiss" }).click();
+  await message.waitFor({ state: "detached" });
+  expect(await button.getAttribute("aria-expanded")).toBe("false");
+
+  await button.click();
+  await message.waitFor();
   answer = async () => true;
+  await Promise.all([
+    page.waitForEvent("load"),
+    message.getByRole("button", { name: "Reload the page" }).click(),
+  ]);
   await button.click();
   await page.getByRole("menu", { name: "More actions" }).waitFor();
+  expect(await message.count()).toBe(0);
+  await page.close();
+});
+
+test("a copy that fails with its window gone says so too, and later toasts still come", async () => {
+  answer = async () => false;
+  const page = await open("/toasts");
+  await page.evaluate(() => {
+    const refuse = () => Promise.reject(new Error("refused"));
+    Object.defineProperty(navigator, "clipboard", { value: { writeText: refuse } });
+    document.execCommand = () => false;
+  });
+  await page.getByRole("button", { name: "Copy", exact: true }).last().click();
+  const message = page.getByRole("alert").filter({ hasText: "Could not load" });
+  await message.waitFor();
+  await message.getByRole("button", { name: "Dismiss" }).click();
+  await message.waitFor({ state: "detached" });
+  await page.evaluate(() =>
+    (window as unknown as { toast(options: object): void }).toast({
+      tone: "danger",
+      title: "Could not save",
+    }),
+  );
+  const toast = page.locator(".pg-toast").filter({ hasText: "Could not save" });
+  await toast.waitFor();
+  await toast.getByRole("button", { name: "Dismiss" }).click();
+  await toast.waitFor({ state: "detached" });
   await page.close();
 });

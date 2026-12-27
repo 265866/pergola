@@ -8,6 +8,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import { useGuardAhead, withGuard } from "#late/toasts";
 import {
   IconAlert,
   IconCheckCircle,
@@ -72,8 +73,6 @@ const ICONS: Record<"ok" | "info" | "warning" | "danger", IconComponent> = {
 };
 
 const FOCUSABLE = "a[href], button";
-
-const loadGuard = () => import("./toastGuard");
 
 /** Counts down only while nothing holds the toasts, and keeps what was left when it stops. */
 function useLeave(item: ToastItem, held: boolean): void {
@@ -188,21 +187,15 @@ export function ToastHost({ max = DEFAULT_MAX }: ToastHostProps): ReactElement {
   useEffect(() => toasts.setMax(max), [max]);
   useLayoutEffect(() => (any ? reachOverDialogs() : undefined), [any]);
 
-  // Fetched ahead, for the toast that says the connection is gone.
-  useEffect(() => {
-    loadGuard().catch(() => {});
-  }, []);
+  useGuardAhead();
   useLayoutEffect(() => {
     const element = region.current;
     if (!any || !element) return;
     let isOver = false;
     let end = () => {};
-    loadGuard().then(
-      ({ guardToasts }) => {
-        if (!isOver) end = guardToasts(element, setCovered);
-      },
-      () => {},
-    );
+    withGuard((guard) => {
+      if (!isOver) end = guard(element, setCovered);
+    });
     return () => {
       isOver = true;
       end();

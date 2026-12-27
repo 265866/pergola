@@ -1,4 +1,5 @@
 import { type ComponentType, type ReactElement, useState } from "react";
+import { loadCopyByHand, useCopyAhead } from "#late/copy";
 import {
   type CopySource,
   newestCopy,
@@ -89,6 +90,7 @@ export function CopyControl({
   } | null>(null);
   const [open, setOpen] = useState(false);
   const { turn, now } = useTurn(value);
+  useCopyAhead();
   const copied = clipboard.state === "copied";
   const name = label ?? labels.copy;
   const iconSize = size === "sm" ? 13 : 14;
@@ -115,7 +117,7 @@ export function CopyControl({
     }
     try {
       const text = await (typeof source === "function" ? source() : source);
-      const { CopyByHand: Shown } = await import("./CopyByHand");
+      const Shown = await loadCopyByHand();
       if (isOver()) return;
       setByHand({ text, turn, Shown });
       setOpen(true);
