@@ -179,6 +179,10 @@ async function start(browser: Browser, stage: Stage): Promise<Counts> {
     });
     Object.assign(window, { made });
   });
+  // Placeholders wait 150 ms before they show. On a slow machine that ends before the data comes, and React hears of
+  // the end of each. So no animation moves on, however long the page takes.
+  await cdp.send("Animation.enable");
+  await cdp.send("Animation.setPlaybackRate", { playbackRate: 0 });
   await page.goto(`${site.url}start.html`);
   await page.evaluate(() => document.fonts.ready);
   const dates = () => page.evaluate(() => (window as unknown as Made).made.dates);
