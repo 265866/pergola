@@ -795,6 +795,47 @@ describe("a choice of segments", () => {
   });
 });
 
+test("a locked switch still shows whether it is on, in both themes", async () => {
+  for (const mode of ["light", "dark"] as const) {
+    const { page } = await open({ part: "Switch", mode });
+    const colors = await page.evaluate(() => {
+      const [first] = document.querySelectorAll<HTMLElement>(".pg-switch-track");
+      if (!first) return null;
+      const look = (checked: boolean) => {
+        const track = first.cloneNode(true) as HTMLElement;
+        track.setAttribute("aria-checked", String(checked));
+        track.setAttribute("aria-disabled", "true");
+        first.after(track);
+        const { opacity, backgroundColor } = getComputedStyle(track);
+        const canvas = document.createElement("canvas").getContext("2d");
+        if (!canvas) return [0, 0, 0];
+        for (const [color, share] of [
+          [getComputedStyle(document.body).backgroundColor, 1],
+          [backgroundColor, Number(opacity)],
+        ] as const) {
+          canvas.globalAlpha = share;
+          canvas.fillStyle = color;
+          canvas.fillRect(0, 0, 1, 1);
+        }
+        return [...canvas.getImageData(0, 0, 1, 1).data].slice(0, 3);
+      };
+      return [look(true), look(false)];
+    });
+    const light = (color: readonly number[] | undefined) => {
+      const [r = 0, g = 0, b = 0] = (color ?? []).map((part) => {
+        const share = part / 255;
+        return share <= 0.04045 ? share / 12.92 : ((share + 0.055) / 1.055) ** 2.4;
+      });
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    const [on, off] = [light(colors?.[0]), light(colors?.[1])];
+    expect([mode, (Math.max(on, off) + 0.05) / (Math.min(on, off) + 0.05) > 2]).toEqual([
+      mode,
+      true,
+    ]);
+  }
+});
+
 describe("toasts", () => {
   test("a pointer over them stops the clock", async () => {
     const { page } = await open({ part: "Toast", state: "Opened by hand" });

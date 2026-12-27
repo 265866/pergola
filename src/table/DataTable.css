@@ -650,6 +650,11 @@
       padding-block: 0;
     }
 
+    /* Cut at the side only: a button that reads as text answers to the height of its row. */
+    .pg-table-cell {
+      overflow-y: visible;
+    }
+
     .pg-table-undo {
       position: relative;
       margin-block: calc((var(--pg-touch) - 1lh) / 2);

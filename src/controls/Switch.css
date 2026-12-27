@@ -97,14 +97,17 @@
     margin-inline-start: calc(var(--pg-switch-width) + var(--pg-space-2));
   }
 
+  /* Only the thumb is dimmed. A dimmed track that is on looks like one that is off. */
   .pg-switch-track[aria-disabled] {
     cursor: not-allowed;
+  }
+
+  .pg-switch-track[aria-disabled]:not([aria-busy]) > .pg-switch-thumb {
     opacity: 0.55;
   }
 
   .pg-switch-track[aria-busy] {
     cursor: progress;
-    opacity: 1;
   }
 
   .pg-switch-track[aria-disabled] ~ .pg-switch-label {

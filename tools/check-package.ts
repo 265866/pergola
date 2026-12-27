@@ -13,11 +13,11 @@ const work = await mkdtemp(join(tmpdir(), "pergola-package-"));
 const FONTS = ["--external", "*.woff2"];
 
 const APP = `import { createRoot } from "react-dom/client";
-import { AppShell, Button, PergolaProvider } from "pergola";
+import { AppShell, Button, Page, PergolaProvider } from "pergola";
 import "./app.css";
 const root = document.getElementById("root");
 if (root) createRoot(root).render(
-  <PergolaProvider><AppShell brand="Lookout" currentPath="/"><Button>Save</Button></AppShell></PergolaProvider>,
+  <PergolaProvider><AppShell brand="Lookout" currentPath="/"><Page title="Items"><Button>Save</Button></Page></AppShell></PergolaProvider>,
 );
 `;
 const CSS = `@import "pergola/layers.css";
@@ -87,11 +87,18 @@ try {
     run([bun, vite, "build", "--outDir", "vite", "--logLevel", "error"], installed),
   ]);
   await Promise.all([checkOutput(installed, "bun"), checkOutput(installed, "vite")]);
+  // Bun has everything from the start. Vite's build fetches a menu once a page has one.
+  const scripts = async (folder: string) =>
+    (await Array.fromAsync(new Bun.Glob("**/*.js").scan(join(installed, folder)))).length;
+  const [withBun, withVite] = await Promise.all([scripts("bun"), scripts("vite")]);
+  if (withBun !== 1 || withVite < 2) {
+    throw new Error(`Bun made ${withBun} scripts, and Vite ${withVite}`);
+  }
   const cssTool = join(installed, "node_modules/.bin/pergola-css");
   await run([cssTool, "app.tsx", "--out", "pergola.css"], installed);
   await run([cssTool, "app.tsx", "--out", "pergola.css", "--check"], installed);
   const trimmed = await Bun.file(join(installed, "pergola.css")).text();
-  if (!trimmed.includes(".pg-sidebar") || trimmed.includes(".pg-table")) {
+  if (!trimmed.includes(".pg-sidebar") || trimmed.includes(".pg-table-box")) {
     throw new Error("pergola-css kept the wrong styles");
   }
   console.log("ok   pergola-css");
@@ -133,7 +140,7 @@ try {
     [bun, "vendor/pergola/css-cli.ts", "app.tsx", "vendor", "--out", "pergola.css"],
     copied,
   );
-  if ((await Bun.file(join(copied, "pergola.css")).text()).includes(".pg-table")) {
+  if ((await Bun.file(join(copied, "pergola.css")).text()).includes(".pg-table-box")) {
     throw new Error("pergola-css took the copy of the library for the app");
   }
   console.log("ok   copied as a folder behind a path alias, with bun build and Vite");

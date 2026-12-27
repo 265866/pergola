@@ -33,6 +33,13 @@
     "./package.json": "./package.json"
   },
   "imports": {
+    "#late/menu": {
+      "pergola-no-menu": "./src/late/none/menu.tsx",
+      "pergola-whole": "./src/late/whole/menu.tsx",
+      "pergola-late": "./src/late/fetched/menu.tsx",
+      "production": "./src/late/fetched/menu.tsx",
+      "default": "./src/late/whole/menu.tsx"
+    },
     "#late/*": {
       "pergola-whole": "./src/late/whole/*.tsx",
       "pergola-late": "./src/late/fetched/*.tsx",

@@ -98,7 +98,7 @@ describe("NeedsYouList", () => {
     expect(work.run).toHaveBeenCalledTimes(2);
   });
 
-  test("what was announced is masked as soon as the app masks its text", async () => {
+  test("what was announced goes when the app masks its text, and is not read again", async () => {
     const work = held();
     let hide = false;
     const formatText = (text: string) => (hide ? text.replaceAll(/\S+@\S+/g, "(hidden)") : text);
@@ -112,14 +112,20 @@ describe("NeedsYouList", () => {
     const view = render(list());
     await userEvent.click(button("Back up now: Sign in as ann@example.com"));
     await work.fail(new Error("No answer from bob@example.com"));
-    const spoken = screen.getByRole("status").firstChild;
+    expect(announced()).toBe("Sign in as ann@example.com: No answer from bob@example.com");
+    view.rerender(list());
     expect(announced()).toBe("Sign in as ann@example.com: No answer from bob@example.com");
     hide = true;
     view.rerender(list());
-    expect(announced()).toBe("Sign in as (hidden): No answer from (hidden)");
-    // The same element, so that hiding is no news.
-    expect(screen.getByRole("status").firstChild === spoken).toBe(true);
+    // Other words there would be news, and this result is an old one.
+    expect(announced()).toBe("");
     expect(document.body.innerHTML).not.toContain("@");
+    hide = false;
+    view.rerender(list());
+    expect(announced()).toBe("");
+    await userEvent.click(button("Back up now: Sign in as ann@example.com"));
+    await work.done("Signed in");
+    expect(announced()).toBe("Sign in as ann@example.com: Signed in");
   });
 
   test("a failure without a reason still says so", async () => {

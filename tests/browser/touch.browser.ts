@@ -72,6 +72,36 @@ test.each([
   expect(Math.min(...(widths ?? [0]))).toBeGreaterThanOrEqual(least);
 });
 
+test("a button that reads as text answers to 44px, in a line, in a table and by itself", async () => {
+  const { page } = await open({ part: "Button", width: 390 });
+  const missed = await page.evaluate(() => {
+    const link = document.querySelector<HTMLElement>('.pg-button[data-variant="link"]');
+    if (!link) return ["there is none"];
+    const places = {
+      text: '<p style="margin:60px 0">Some words <i></i> and more.</p>',
+      alone: '<div style="margin:60px 0"><i></i></div>',
+      table:
+        '<div class="pg-table-row" style="margin:60px 0;min-height:44px"><div class="pg-table-cell"><i></i></div></div>',
+    };
+    const out: string[] = [];
+    for (const [name, html] of Object.entries(places)) {
+      const box = document.createElement("div");
+      box.innerHTML = html;
+      document.body.append(box);
+      const own = link.cloneNode(true) as HTMLElement;
+      box.querySelector("i")?.replaceWith(own);
+      own.scrollIntoView({ block: "center" });
+      const { left, width, top, height } = own.getBoundingClientRect();
+      for (const away of [-20, 20]) {
+        const hit = document.elementFromPoint(left + width / 2, top + height / 2 + away);
+        if (hit?.closest("button, a") !== own) out.push(`${name}, ${away}px from its middle`);
+      }
+    }
+    return out;
+  });
+  expect(missed).toEqual([]);
+});
+
 describe("on the narrowest phone", () => {
   test("the page's name fits between the way back and a status", async () => {
     const { page } = await open({

@@ -543,3 +543,9 @@ test("useFormat gives the provider's settings and clock", () => {
     "1,234.50 | 1.2K | 2 items | 2.0 KB | 50% | −$1.50 | 1m | 1 h ago | Jun 4, 3:42 PM",
   );
 });
+
+test("an age in days is grouped as a number is", () => {
+  for (const days of [8, 999, 1000, 12_345, 1_234_567]) {
+    expect(formatAge(0, days * 86_400_000, "bare")).toBe(`${formatNumber(days)} d`);
+  }
+});
