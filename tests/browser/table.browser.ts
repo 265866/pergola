@@ -609,3 +609,28 @@ test("more to load has room around it under the rows of a section", async () => 
   const note = await box(state.getByText("2 of 1,204"));
   expect(Math.abs(note.x - row.x)).toBeLessThanOrEqual(1);
 });
+
+test("a control stands as well in a box of the app's own as right in its cell", async () => {
+  const { page } = await open({ part: "DataTable", width: 1280 });
+  const off = await page.evaluate(() => {
+    const cell = document.querySelector<HTMLElement>("tbody .pg-table-row .pg-table-cell");
+    const row = cell?.closest(".pg-table-row");
+    if (!cell || !row) return null;
+    const control =
+      '<div class="pg-switch" data-size="sm" data-bare><span class="pg-switch-row"><button type="button" class="pg-switch-track"></button></span></div>';
+    const at = (html: string) => {
+      cell.innerHTML = html;
+      const own = cell.querySelector(".pg-switch-track")?.getBoundingClientRect();
+      const all = row.getBoundingClientRect();
+      return own ? own.top + own.height / 2 - (all.top + all.height / 2) : Number.NaN;
+    };
+    const right = at(control);
+    return [
+      `<span>${control}</span>`,
+      `<span><span>${control}</span> on</span>`,
+      `<span style="display:inline-flex;align-items:center;gap:8px">${control}<span role="status"></span></span>`,
+      `<div>${control}</div>`,
+    ].map((html) => Math.abs(at(html) - right));
+  });
+  expect(Math.max(...(off ?? [99]))).toBeLessThan(0.6);
+});

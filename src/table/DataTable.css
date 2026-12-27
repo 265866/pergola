@@ -334,11 +334,9 @@
     padding-top: 5px;
   }
 
-  /* A small switch or box would hang from the text line instead. */
+  /* A small switch or box would hang from the text line instead, in a box of the app's own too. */
   :where(.pg-table-cell)
-    > :where(.pg-switch, .pg-copy, .pg-button-group, .pg-select, .pg-segments-group),
-  :where(.pg-table-cell) > :where(:enabled),
-  :where(.pg-table-cell) > * > :where(:enabled) {
+    :where(:enabled, .pg-switch, .pg-copy, .pg-button-group, .pg-select, .pg-segments-group) {
     vertical-align: middle;
   }
 
