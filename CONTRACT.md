@@ -220,8 +220,9 @@ Shades are worked out on the root, so setting `--pg-page` on an element lower do
 - **Strip:** crumbs or the page's name, then `stripEnd`, the updated time and Refresh. Refresh stays
   focused while busy, and a rejected promise is announced. A press while a read runs is kept, and reads once more
   after it: that read may have begun before what the reader wants to see. Newer data ends that failure, whoever read it.
-  A kept press calls the `onRefresh` that was there as it was pressed, so it does not follow the page to another item or
-  account. Until something has loaded, it says "Loading" while a read runs. It sticks under the banner.
+  A kept press is for one page and one function: with another `title` or another `onRefresh` it is dropped, and a failure
+  is said only on the page that it is of. So give the same function each time, as `reload` of `usePoll` is. One written
+  anew at each drawing loses the press. Until something has loaded, it says "Loading" while a read runs. It sticks under the banner.
 - **PageHeader states:** title only; count; status; one line of facts; one to many actions; actions that
   are busy or blocked; `end` content; a title that wraps anywhere.
 - **The menu** is there from the start, or fetched later where the build makes files, as "Late parts" says. Its button is
@@ -710,21 +711,28 @@ Shades are worked out on the root, so setting `--pg-page` on an element lower do
   open, Tab past the last button goes back into it.
 - Text passes through `useText()` when drawn, so hiding addresses changes toasts already open.
 - Publishes `--pg-toast-height` for pages that need it.
-- **While something covers the page they wait,** unseen, and their time does too:
+- **While something covers the page they wait.** One that waits is not in the page, so it is neither read out nor does its
+  time run. That begins when it shows, and goes on where it stopped when it comes back.
   - Under a dialog of the library, all but `danger`. That one shows above it and can be used, because it may be about what
     was just pressed there. The dialog gives way, down to its title, its buttons and 64px of its text.
-  - Under the phone's menu, and under a `<dialog>` that is modal, all of them. The browser lets nobody reach them there.
-  - Under any other dialog (`role="dialog"`, `role="alertdialog"`, `<dialog open>`), all of them for as long as it is where
-    they are. Beside it they show. One that is hidden, `inert` or `aria-hidden` is none.
-- Time runs only for a toast that can be seen. In a window too low for all of them the newest is in view, unless the
-  reader is in the list.
-- For half a second, a tap where a toast was does nothing, also when another toast is there by then. A finger that goes
-  down on a toast presses what it went down on or nothing, however long it stays down. Neither applies to a mouse or to
-  keys.
-- Where the build makes files, the code for taps and for dialogs of others is fetched once the page has nothing else to
-  do, or with the first toast. Until then, or without it, toasts wait only for the library's own.
+  - Under the phone's menu, and under whatever else calls `useLayer` or `openLayer`, all of them.
+  - **The library does not look for dialogs that are not its own.** Such a dialog, a `<dialog>` too, calls
+    `useLayer(isOpen)` if toasts should wait for it. Without that they show as if it was not there: over it, or, with a
+    `<dialog>` that is modal, where the browser lets nobody press them. To find that out, 0.1.3 to 0.1.5 watched the whole
+    page while a toast stood, and still missed cases.
+- **Nothing in the list changes under a finger:** from the moment a finger or a button goes down on it until the click, none
+  comes, goes or moves, and no time runs. What is asked for meanwhile happens after that.
+- **A press counts for the button that it began on,** if nothing in the list had moved for 0.4 seconds by then and the app has
+  not taken the toast back since. A click without a press counts at once: a key, a screen reader, a script.
+- One that leaves keeps its place empty for 0.4 seconds, which takes the second tap of two. Then the others move up. One that
+  only has to wait goes at once.
+- In a window less than 600px high, or 760px with a dialog open, only the newest shows. The others wait for it. One that is
+  too tall for its room scrolls, and begins with its title.
+- Of the quiet ones the oldest are dropped once there are more than `max`, also while they wait. So of five with an action
+  under a dialog, the last three come after it.
+- F6 goes to the newest one that shows, and back to where the reader was, also with a dialog in between.
 - **Phone:** under the strip, or at the very top while a dialog is open.
-- `data-over` on `pg-toasts`: a dialog of the library is open. `data-waits`: they wait, and are not to be seen.
+- `data-over` on `pg-toasts`: a dialog of the library is open. `pg-toast-place` is where one was a moment ago.
 - **Classes:** `pg-toasts`, `pg-toast`, `-icon`, `-words`, `-title`, `-detail`, `-action`, `-close`.
 - **Settled:** no toast is ever made inert by the limit, errors included.
 

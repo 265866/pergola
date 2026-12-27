@@ -5,37 +5,47 @@ and says so here.
 
 ## 0.1.6 - 2026-12-27
 
-An app has nothing to change, except the hashes in its policy if they are written down by hand.
-
 ### Changed
 
-- **Toasts wait while something covers the page,** and their time waits with them. They no longer look for another place.
-  Under a dialog of the library only a toast of tone `danger` shows, and the rest comes once it closes. Under the phone's
-  menu and under a `<dialog>` that is modal, all of them wait. Under any other dialog they wait for as long as it is where
-  they are. **What to do:** nothing. If the news belongs to the open dialog, say it in the dialog, as with `status`.
+- **Toasts wait while something covers the page,** and no longer look for another place. Under a dialog of the library only a
+  toast of tone `danger` shows. The rest comes once it closes, with the time that it had left, and so do all of them after
+  the phone's menu. **What to do:** if the news belongs to the open dialog, say it in the dialog, as with `status`. Of quiet
+  toasts the last `max` are kept while they wait, three by default, as when they show.
+- **The library no longer looks for dialogs that are not its own.** From 0.1.3 on it kept toasts off any
+  `role="dialog"`, and for that it watched the whole page while a toast stood. That cost work with every text that changed,
+  and it was still wrong for a dialog that was hidden, moved or faded in ways that nobody foresaw. **What to do:** call
+  `useLayer(isOpen)` in each dialog that is your own, comes from another package, or is a `<dialog>`. Toasts then wait
+  until it closes, and shortcuts rest as before. Without it a toast may cover the dialog, and under a modal `<dialog>` it
+  cannot be pressed. If you call `useLayer` for something else already, toasts wait for that too.
+- **A toast takes a press only once it has stood still for 0.4 seconds,** and only for the button that the press began on. A
+  key, a screen reader and a script press at once. **What to do:** nothing in an app. A browser test, or one with
+  `userEvent`, that presses a toast waits that long first. `fireEvent.click` and `element.click()` need no wait.
+- In a window less than 600px high, or 760px with a dialog open, one toast shows at a time, the newest.
 - `drawPage` writes another script into the page. **What to do:** take the hashes that it returns, as LOADING.md says.
 - The number on the phone's menu button counts the links under a link too, where that link has no count of its own.
+- With Vite, what toasts need is in the first file, and no longer in one of its own.
 
 ### Fixed
 
+- **A press on a toast runs what the finger went down on, or nothing.** When the toast left or was replaced meanwhile, the
+  action of the next one ran, or the page under it got the press. From the first touch until the click nothing in the
+  list changes now, and one that leaves keeps its place for 0.4 seconds, for the second tap of two.
 - **A menu whose file is still on its way takes nothing from a reader who has gone on.** It opened later all the same, took
-  the focus from another field, and Enter there ran its first action. Escape, a press elsewhere and focus that moves on
-  now end the wait. The button says that it is expanded only once the menu is there.
-- **A finger presses what it went down on, or nothing.** Held on a toast that left or was replaced meanwhile, it ran the
-  action of the next toast, or of the page under it.
+  the focus from another field, and Enter there ran an action. Any key, a press elsewhere and focus that moves on now end
+  the wait. The button says that it is expanded only once the menu is there.
 - **"Could not load" stays in view** beside a CopyButton with `quiet`. It faded with the button and could still be pressed,
   which loaded the page again.
-- A copy that waits for its text writes nothing once its button is gone, offers another value or was reset. A text is not
-  kept in memory for longer than a write may need it, nor by the window to copy by hand after it closes. That window does
-  not open for a button that is disabled by then.
-- A toast's time runs only while the toast can be seen, and in a low window the newest one is in view.
-- A dialog that stays in the page hidden no longer holds toasts back, and one that is moved over them is noticed.
+- A copy that waits for its text writes nothing once its button is gone, offers another value or was reset. No text is kept
+  in memory once the browser has done or refused what it was asked, nor by the window to copy by hand after it closes.
+  That window does not open for a button that is disabled by then.
+- A press on Refresh that waits for a read is dropped when the page gets another `title` or another `onRefresh` meanwhile. It
+  read another item or account twice. A failure is no longer said on the next page. **What to do:** give the same function
+  each time, as `reload` of `usePoll` is, or such a press is lost.
 - With two shells on a page, one that changes or goes no longer takes back what the other says on `<html>`. When an app
   fails as it takes over a page from `drawPage`, what that page said there goes too.
-- A press on Refresh that waits for a read calls the `onRefresh` of that moment. It called the next one, so another item or
-  account was read twice.
+- The phone's menu closes when `phoneBelow` changes. The page behind it stayed out of reach.
+- F6 goes back from a toast to where the reader was, also after a dialog was open in between.
 - The name beside a folded sidebar's icon goes with Escape, and when the sidebar unfolds.
-- While a toast stands, a text that changes elsewhere no longer makes the library look through the page.
 - LOADING.md: the example for files that outlast a release put the parts that come later into the first file.
 
 ## 0.1.5 - 2026-12-27
