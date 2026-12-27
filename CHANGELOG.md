@@ -17,6 +17,8 @@ and says so here.
 - `drawPage` writes another script into the page. **What to do:** take the hashes that it returns, as LOADING.md says.
 - A few boxes are elsewhere, for an app with styles or tests of its own that reach into the library: the phone's status is
   beside `pg-strip-end` and no longer in it, and what a `ThemeSwitch` shows of a choice is in a `pg-theme-switch-face`.
+- The library reads its own `package.json` to find some of its files. **What to do:** if you keep a copy of the library in
+  your app, copy that file too.
 - A search field, a text field and a combobox show their focus ring also while a button inside of them has the focus.
 - In a `FilterBar` on a phone, a `SegmentedControl` has the whole line only if it is right inside of the bar.
 

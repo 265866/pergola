@@ -41,10 +41,12 @@
     color: var(--pg-on-accent);
   }
 
+  /* A press goes through it to the radio button. */
   .pg-theme-switch-face {
     display: inline-flex;
     align-items: center;
     gap: 6px;
+    pointer-events: none;
   }
 
   @media (hover: hover) {
