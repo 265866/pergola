@@ -50,6 +50,14 @@ let unsay = () => {};
 let writes = 0;
 /** The latest write that has ended. The clipboard holds its text, unless one that began earlier ends after it. */
 let held = { write: 0, copy: 0, text: "" };
+/** How many writes are on their way. */
+let running = 0;
+
+/** Once none is left, nothing can end late any more, and a key or a password is not kept for longer. */
+function writeOver(): void {
+  running -= 1;
+  if (running === 0) held = { ...held, text: "" };
+}
 
 /**
  * Notes that a write has ended. No browser promises that writes end in the order they began, and none can be
@@ -148,6 +156,7 @@ async function copyNow(text: string, copy: number): Promise<boolean> {
   const clipboard = getClipboard();
   if (clipboard?.writeText) {
     writes += 1;
+    running += 1;
     const write = writes;
     try {
       await clipboard.writeText(text);
@@ -155,11 +164,15 @@ async function copyNow(text: string, copy: number): Promise<boolean> {
       return true;
     } catch {
       // Refused, such as in a frame without the permission. The older way may still be allowed.
+    } finally {
+      writeOver();
     }
   }
   if (copy !== newest || !copyByEvent(text)) return false;
   writes += 1;
+  running += 1;
   writeEnded(writes, copy, text);
+  writeOver();
   return true;
 }
 
@@ -167,6 +180,7 @@ async function copyLater(promise: Promise<string>, copy: number): Promise<boolea
   const clipboard = getClipboard();
   if (clipboard?.write && typeof ClipboardItem === "function") {
     writes += 1;
+    running += 1;
     const write = writes;
     try {
       const blob = promise.then((text) => {
@@ -181,6 +195,8 @@ async function copyLater(promise: Promise<string>, copy: number): Promise<boolea
       return true;
     } catch {
       // An older browser that takes no promises here, or a refusal.
+    } finally {
+      writeOver();
     }
   }
   const text = await promise;
