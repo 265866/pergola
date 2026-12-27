@@ -10,6 +10,7 @@ import {
   type Tone,
   useAppShell,
 } from "../../../index";
+import { openLayer } from "../../../src/provider/layers";
 import { expectFocus, show } from "../../render";
 
 const nav: NavItem[] = Array.from({ length: 7 }, (_, index) => ({
@@ -42,6 +43,16 @@ describe("the sidebar's width", () => {
     );
     fireEvent.keyDown(screen.getByTestId("editor"), { key: "b", ctrlKey: true });
     expect(shell()?.hasAttribute("data-collapsed")).toBe(false);
+  });
+
+  test("leaves Control+B alone while something is open over the page", () => {
+    show(<AppShell brand="Lookout" nav={nav} currentPath="#0" />);
+    const close = openLayer();
+    fireEvent.keyDown(window, { key: "b", ctrlKey: true });
+    expect(shell()?.hasAttribute("data-collapsed")).toBe(false);
+    close();
+    fireEvent.keyDown(window, { key: "b", ctrlKey: true });
+    expect(shell()?.hasAttribute("data-collapsed")).toBe(true);
   });
 
   test("still works when storage is blocked", () => {

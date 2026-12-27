@@ -26,6 +26,11 @@
     font-size: var(--pg-fs-meta);
   }
 
+  /* It is in view already. Without this, focus on a control of it would scroll the page to make room under it. */
+  .pg-shell[data-layout="sidebar"] .pg-strip :where(:any-link, :enabled) {
+    scroll-margin-top: calc(-1 * (var(--pg-sticky-top) + var(--pg-space-3)));
+  }
+
   /* Under a top bar, the strip scrolls away with the page. */
   .pg-shell[data-layout="topbar"] .pg-strip {
     position: static;
