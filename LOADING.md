@@ -60,7 +60,7 @@ export default {
         codeSplitting: {
           groups: [
             { name: "react", test: /node_modules\/(?:react|react-dom|scheduler)\//, priority: 2 },
-            { name: "pergola", test: /node_modules\/pergola\//, priority: 1 },
+            { name: "pergola", test: /node_modules\/pergola\//, tags: ["$initial"], priority: 1 },
           ],
         },
       },
@@ -69,7 +69,8 @@ export default {
 };
 ```
 
-It costs 1.2 KB on the first visit. Load pages that few people open with `React.lazy`.
+`tags` takes only what the page starts with. Without it, the file would also hold the parts that step 8 leaves for
+later. It costs 1.2 KB on the first visit. Load pages that few people open with `React.lazy`.
 
 Bun has no such groups. With `splitting: true`, it puts what two entries share in a file of its own. So give
 the build a second small page as an entry, one with only the frame, and the frame's file stays the same

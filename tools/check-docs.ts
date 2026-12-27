@@ -273,6 +273,8 @@ ${take("tsx", "startTransition(")}`,
   for (const name of ["react", "pergola"]) {
     if (!built.includes(`/${name}-`)) throw new Error(`Vite made no file for ${name}: ${built}`);
   }
+  // Only what the page starts with is in them. The rest still comes when it is needed.
+  if (!built.includes("/MenuPopup-")) throw new Error(`The menu is there from the start: ${built}`);
 
   const { App } = await load("src/App.tsx");
   if (!renderToString(createElement(App)).includes('data-router="top"')) {
