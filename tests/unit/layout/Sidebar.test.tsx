@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { AppShell, type Nav } from "../../../index";
-import { countAttention, findCurrent, isUnder, toGroups } from "../../../src/layout/nav";
+import { AppShell } from "../../../index";
+import { findCurrent, isUnder, type Nav, sumBadges, toGroups } from "../../../src/layout/nav";
 import { show } from "../../render";
 
 const nav: Nav = [
@@ -67,16 +67,27 @@ test("loose links around a group become groups of their own", () => {
   expect(groups.map((group) => group.title)).toEqual([undefined, "G", undefined]);
 });
 
-test("counts only what needs attention", () => {
-  expect(countAttention(nav)).toBe(2);
+test("adds up what the links show, in the worst of their tones", () => {
+  expect(sumBadges(nav)).toEqual({ count: 2, tone: "danger", words: undefined });
+  const calm: Nav = [
+    { label: "A", href: "/a", badge: { kind: "count", count: 9, label: "9 new", tone: "info" } },
+    { label: "B", href: "/b", badge: { kind: "count", count: "4", label: "4 running" } },
+    {
+      label: "C",
+      href: "/c",
+      badge: { kind: "count", count: 0, label: "0 failed", tone: "danger" },
+    },
+    { label: "D", href: "/d", badge: { kind: "dot", tone: "ok", label: "up" } },
+  ];
+  expect(sumBadges(calm)).toEqual({ count: 13, tone: "info", words: "9 new, 4 running" });
   expect(
-    countAttention([
-      { label: "A", href: "/a", badge: { kind: "alert", label: "overdue" } },
-      { label: "B", href: "/b", badge: { kind: "count", count: 9, label: "9 new", tone: "info" } },
-      { label: "C", href: "/c", badge: { kind: "dot", tone: "danger", label: "down" } },
-      { label: "D", href: "/d", badge: { kind: "dot", tone: "ok", label: "up" } },
+    sumBadges([
+      ...calm,
+      { label: "E", href: "/e", badge: { kind: "alert", label: "overdue" } },
+      { label: "F", href: "/f", badge: { kind: "dot", tone: "warning", label: "slow" } },
     ]),
-  ).toBe(2);
+  ).toEqual({ count: 15, tone: "danger", words: "9 new, 4 running, overdue, slow" });
+  expect(sumBadges([])).toEqual({ count: 0, tone: "neutral", words: undefined });
 });
 
 describe("in the page", () => {

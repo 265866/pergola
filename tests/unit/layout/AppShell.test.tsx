@@ -1,7 +1,15 @@
 import { describe, expect, test } from "bun:test";
 import { act, fireEvent, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { AppShell, isLayerOpen, type NavItem, Page, useAppShell } from "../../../index";
+import {
+  AppShell,
+  type AppShellProps,
+  isLayerOpen,
+  type NavItem,
+  Page,
+  type Tone,
+  useAppShell,
+} from "../../../index";
 import { expectFocus, show } from "../../render";
 
 const nav: NavItem[] = Array.from({ length: 7 }, (_, index) => ({
@@ -72,6 +80,38 @@ describe("the phone menu", () => {
     expectFocus(dialog);
     expect(document.querySelector("main")?.hasAttribute("inert")).toBe(true);
     expect(isLayerOpen()).toBe(true);
+  });
+
+  test("its button counts every badge, in the worst tone, or shows the number it is given", () => {
+    const count = (label: string, count: number, tone?: Tone): NavItem => ({
+      label,
+      href: `#${label}`,
+      badge: { kind: "count", count, label: `${count} ${label}`, tone },
+    });
+    const menu = (more: Partial<AppShellProps>) => (
+      <AppShell brand="Lookout" nav={nav} currentPath="#0" phoneNav="menu" {...more}>
+        <Page title="Overview" headline={<h1>Fine</h1>} />
+      </AppShell>
+    );
+    const drawn = () => {
+      const badge = document.querySelector<HTMLElement>(".pg-strip-menu .pg-nav-badge");
+      return badge && [badge.textContent, badge.dataset.tone];
+    };
+    const { rerender } = show(menu({}));
+    expect(drawn()).toBeNull();
+    rerender(menu({ nav: [count("running", 4), count("new", 3, "info")] }));
+    expect(drawn()).toEqual(["7", "info"]);
+    screen.getByRole("button", { name: "Open menu, 4 running, 3 new" });
+    rerender(menu({ nav: [count("failed", 2, "danger"), count("late", 1, "warning")] }));
+    expect(drawn()).toEqual(["3", "danger"]);
+    screen.getByRole("button", { name: "Open menu, 3 need attention" });
+    rerender(menu({ nav: [count("late", 1, "warning")], attention: 4 }));
+    expect(drawn()).toEqual(["4", "warning"]);
+    screen.getByRole("button", { name: "Open menu, 4 need attention" });
+    rerender(menu({ attention: 4 }));
+    expect(drawn()).toEqual(["4", "danger"]);
+    rerender(menu({ nav: [count("late", 1, "warning")], attention: 0 }));
+    expect(drawn()).toBeNull();
   });
 
   test("Escape closes it and focus goes back", async () => {

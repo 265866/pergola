@@ -68,6 +68,23 @@ describe("FormField", () => {
     expectGone(screen.queryByRole("alert"));
   });
 
+  test("a hint that says what is allowed can stay beside the error, and is read first", () => {
+    show(
+      <FormField
+        label="Name"
+        hint="Shown in alerts."
+        warning="Used elsewhere."
+        error="Taken."
+        keepHint
+      >
+        {field}
+      </FormField>,
+    );
+    const input = screen.getByRole("textbox");
+    expect(descriptionOf(input)).toEqual(["Shown in alerts.", "Taken."]);
+    expect(input.getAttribute("aria-invalid")).toBe("true");
+  });
+
   test("a warning keeps the hint, and does not mark the control as wrong", () => {
     show(
       <FormField label="Name" hint="Shown in alerts." warning="Used elsewhere.">

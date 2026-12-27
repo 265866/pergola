@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { Button, useAppShell } from "../../index";
+import { Button, StatusLabel, useAppShell } from "../../index";
 import { ExampleShell, LONG_NAV, PlainPage } from "../example/shell";
 import type { GalleryPage } from "../types";
 
@@ -45,6 +45,15 @@ export default {
           }
         >
           <PlainPage />
+        </ExampleShell>
+      ),
+    },
+    {
+      name: "A way back beside a status",
+      solo: true,
+      Demo: () => (
+        <ExampleShell phoneStatus={<StatusLabel tone="ok">Host connected</StatusLabel>}>
+          <PlainPage title="+1 (512) 555-0101" back={{ href: "#" }} onRefresh={undefined} />
         </ExampleShell>
       ),
     },

@@ -1,8 +1,8 @@
 import { describe, expect, jest, mock, test } from "bun:test";
-import { act, fireEvent, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
-import { type NeedsYouItem, NeedsYouList, useNeedsYouRuns } from "../../../index";
+import { type NeedsYouItem, NeedsYouList, PergolaProvider, useNeedsYouRuns } from "../../../index";
 import { expectFocus, NOW, show } from "../../render";
 
 const item = (id: string, more: Partial<NeedsYouItem> = {}): NeedsYouItem => ({
@@ -96,6 +96,30 @@ describe("NeedsYouList", () => {
     expect(announced()).toBe("The backup of a did not run: The disk is full");
     await userEvent.click(start);
     expect(work.run).toHaveBeenCalledTimes(2);
+  });
+
+  test("what was announced is masked as soon as the app masks its text", async () => {
+    const work = held();
+    let hide = false;
+    const formatText = (text: string) => (hide ? text.replaceAll(/\S+@\S+/g, "(hidden)") : text);
+    const list = () => (
+      <PergolaProvider now={() => NOW} formatText={(text) => formatText(text)}>
+        <NeedsYouList
+          items={[item("a", { title: "Sign in as ann@example.com", action: work.action })]}
+        />
+      </PergolaProvider>
+    );
+    const view = render(list());
+    await userEvent.click(button("Back up now: Sign in as ann@example.com"));
+    await work.fail(new Error("No answer from bob@example.com"));
+    const spoken = screen.getByRole("status").firstChild;
+    expect(announced()).toBe("Sign in as ann@example.com: No answer from bob@example.com");
+    hide = true;
+    view.rerender(list());
+    expect(announced()).toBe("Sign in as (hidden): No answer from (hidden)");
+    // The same element, so that hiding is no news.
+    expect(screen.getByRole("status").firstChild === spoken).toBe(true);
+    expect(document.body.innerHTML).not.toContain("@");
   });
 
   test("a failure without a reason still says so", async () => {

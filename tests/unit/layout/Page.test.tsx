@@ -38,23 +38,68 @@ test("a notice is between the title and the tabs", () => {
 });
 
 describe("Refresh", () => {
-  test("is busy until the promise settles, and keeps focus", async () => {
-    let finish = () => {};
+  /** A read that ends when the test says so. */
+  const held = () => {
+    const ends: ((worked: boolean) => void)[] = [];
     const onRefresh = mock(
       () =>
-        new Promise<void>((resolve) => {
-          finish = resolve;
+        new Promise<void>((resolve, reject) => {
+          ends.push((worked) => (worked ? resolve() : reject(new Error("no answer"))));
         }),
     );
+    return {
+      onRefresh,
+      end: (read: number, worked = true) => act(async () => ends[read]?.(worked)),
+    };
+  };
+
+  test("is busy until the promise settles, and keeps focus", async () => {
+    const { onRefresh, end } = held();
+    show(<Page title="Overview" headline={headline} onRefresh={onRefresh} />);
+    const button = screen.getByRole("button", { name: "Refresh" });
+    await userEvent.click(button);
+    expect(button.getAttribute("aria-busy")).toBe("true");
+    expect(button.querySelector("[data-spin]")).toBeTruthy();
+    expectFocus(button);
+    await end(0);
+    expect(onRefresh).toHaveBeenCalledTimes(1);
+    expect(button.hasAttribute("aria-busy")).toBe(false);
+  });
+
+  test("a press while it reads makes it read once more, however many there were", async () => {
+    const { onRefresh, end } = held();
     show(<Page title="Overview" headline={headline} onRefresh={onRefresh} />);
     const button = screen.getByRole("button", { name: "Refresh" });
     await userEvent.click(button);
     await userEvent.click(button);
+    await userEvent.click(button);
     expect(onRefresh).toHaveBeenCalledTimes(1);
+    // What was asked for later may not be in the answer that is on its way.
+    await end(0, false);
+    expect(onRefresh).toHaveBeenCalledTimes(2);
     expect(button.getAttribute("aria-busy")).toBe("true");
-    expectFocus(button);
-    await act(async () => finish());
+    expect(screen.getByRole("status").textContent).toBe("");
+    await end(1);
+    expect(onRefresh).toHaveBeenCalledTimes(2);
     expect(button.hasAttribute("aria-busy")).toBe(false);
+    expectFocus(button);
+  });
+
+  test("a press during a read that the app started itself waits for its end", async () => {
+    const { onRefresh, end } = held();
+    const page = (refreshing: boolean) => (
+      <Page title="Overview" headline={headline} refreshing={refreshing} onRefresh={onRefresh} />
+    );
+    const { rerender, unmount } = show(page(true));
+    await userEvent.click(screen.getByRole("button", { name: "Refreshing" }));
+    expect(onRefresh).not.toHaveBeenCalled();
+    rerender(page(false));
+    expect(onRefresh).toHaveBeenCalledTimes(1);
+    // One that is still asked for when the page goes is not.
+    await userEvent.click(screen.getByRole("button", { name: "Refreshing" }));
+    unmount();
+    await end(0);
+    expect(onRefresh).toHaveBeenCalledTimes(1);
   });
 
   test("announces a failure", async () => {

@@ -52,6 +52,82 @@ test("a tap on each edge of a small button presses that one, in a row and betwee
   );
 });
 
+test.each([
+  ["IconButton", ".pg-icon-button", 28],
+  ["CopyButton", ".pg-copy:has(> .pg-icon-button)", 28],
+])("%s keeps its width in a line that is too narrow", async (part, selector, least) => {
+  const { page } = await open({ part, width: 390 });
+  const widths = await page.evaluate((one) => {
+    const button = document.querySelector<HTMLElement>(one);
+    const line = document.createElement("div");
+    line.style.cssText = "display: flex; width: 120px";
+    const words = document.createElement("span");
+    words.textContent = "correct-horse-battery-staple-and-more";
+    if (!button) return null;
+    document.body.append(line);
+    line.append(words, button);
+    const inner = button.matches("button") ? button : button.querySelector("button");
+    return [button, inner].map((each) => each?.getBoundingClientRect().width ?? 0);
+  }, selector);
+  expect(Math.min(...(widths ?? [0]))).toBeGreaterThanOrEqual(least);
+});
+
+describe("on the narrowest phone", () => {
+  test("the page's name fits between the way back and a status", async () => {
+    const { page } = await open({
+      part: "AppShell",
+      state: "A way back beside a status",
+      width: 320,
+    });
+    const [name, wanted, back] = await page.evaluate(() => {
+      const title = document.querySelector<HTMLElement>(".pg-strip-title");
+      const button = document.querySelector(".pg-strip-back .pg-icon-button");
+      const { left = 0 } = button?.getBoundingClientRect() ?? {};
+      return [title?.clientWidth, title?.scrollWidth, left];
+    });
+    expect(name).toBe(wanted as number);
+    // What a finger hits begins 6px before the button, and is still on the page.
+    expect(back).toBeGreaterThanOrEqual(6);
+  });
+
+  test("a status that is too long gives way before the page's name does", async () => {
+    const { page } = await open({
+      part: "AppShell",
+      state: "A way back beside a status",
+      width: 320,
+    });
+    const widths = await page.evaluate(() => {
+      const label = document.querySelector(".pg-strip-phone-status .pg-status-text");
+      if (label) label.textContent = "Connected to the phone in the kitchen, 3 minutes behind";
+      const title = document.querySelector<HTMLElement>(".pg-strip-title");
+      const end = document.querySelector(".pg-strip-end")?.getBoundingClientRect();
+      return {
+        title: title?.clientWidth ?? 0,
+        end: end?.right ?? 999,
+        all: document.documentElement.scrollWidth,
+      };
+    });
+    expect(widths.title).toBeGreaterThan(100);
+    expect(widths.end).toBeLessThanOrEqual(320);
+    expect(widths.all).toBe(320);
+  });
+
+  test("a button with words on a line of its own stays clear of its row's edges", async () => {
+    const { page } = await open({ part: "ListRow", width: 320 });
+    const free = await page.getByRole("button", { name: "Remove it" }).evaluate((button) => {
+      const own = button.getBoundingClientRect();
+      const row = button.closest(".pg-row")?.getBoundingClientRect();
+      const text = button
+        .closest(".pg-row")
+        ?.querySelector(".pg-row-body")
+        ?.getBoundingClientRect();
+      return { below: (row?.bottom ?? 0) - own.bottom, above: own.top - (text?.bottom ?? 0) };
+    });
+    expect(free.below).toBeGreaterThanOrEqual(4);
+    expect(free.above).toBeGreaterThanOrEqual(3);
+  });
+});
+
 /**
  * Looks at everything on the page that is pressed. Its drawn edges have to be its own, and the room that it
  * takes beyond them may not lie over that of another.

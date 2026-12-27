@@ -195,3 +195,80 @@ test("a copy outside React is the newest one too", async () => {
   expect(writeText.mock.calls).toEqual([["second"]]);
   expect(result.current.state).toBe("idle");
 });
+
+describe("a write that ends after a newer one", () => {
+  /** A clipboard that holds a text once its write ends, whichever began first, as browsers may. */
+  function slowClipboard() {
+    const writes: { text: string; end: (worked?: boolean) => Promise<void> }[] = [];
+    const held = { text: "" };
+    setClipboard({
+      writeText: (text: string) =>
+        new Promise<void>((resolve, reject) => {
+          const end = async (worked = true) => {
+            if (worked) held.text = text;
+            await act(async () => (worked ? resolve() : reject(new Error("blocked"))));
+          };
+          writes.push({ text, end });
+        }),
+    });
+    return { writes, held };
+  }
+
+  test("does not stay: the newest text is written once more", async () => {
+    const { writes, held } = slowClipboard();
+    const { result } = renderHook(() => useClipboard());
+    let copies: Promise<boolean>[] = [];
+    act(() => {
+      copies = ["older", "newer"].map((text) => result.current.copy(text));
+    });
+    await writes[1]?.end();
+    expect(result.current.state).toBe("copied");
+    await writes[0]?.end();
+    expect(writes.map(({ text }) => text)).toEqual(["older", "newer", "newer"]);
+    await writes[2]?.end();
+    expect(held.text).toBe("newer");
+    expect(await Promise.all(copies)).toEqual([false, true]);
+    expect(result.current.state).toBe("copied");
+  });
+
+  test("nothing is written again when the order was right, or the older one failed", async () => {
+    const { writes, held } = slowClipboard();
+    const right = [copyText("older"), copyText("newer")];
+    await writes[0]?.end();
+    await writes[1]?.end();
+    expect(await Promise.all(right)).toEqual([false, true]);
+    const failed = [copyText("older"), copyText("newest")];
+    await writes[3]?.end();
+    await writes[2]?.end(false);
+    expect(await Promise.all(failed)).toEqual([false, true]);
+    expect(writes).toHaveLength(4);
+    expect(held.text).toBe("newest");
+  });
+
+  test("a copy that began meanwhile is not replaced either", async () => {
+    const { writes, held } = slowClipboard();
+    const copies = ["one", "two"].map((text) => copyText(text));
+    await writes[1]?.end();
+    await writes[0]?.end();
+    copies.push(copyText("three"));
+    await writes[3]?.end();
+    // The second writing of "two" ends last of all.
+    await writes[2]?.end();
+    await writes[4]?.end();
+    expect(await Promise.all(copies)).toEqual([false, true, true]);
+    expect(held.text).toBe("three");
+  });
+
+  test("says copied no longer when the newest text cannot be written again", async () => {
+    const { writes } = slowClipboard();
+    const { result } = renderHook(() => useClipboard());
+    act(() => {
+      void result.current.copy("older");
+      void result.current.copy("newer");
+    });
+    await writes[1]?.end();
+    await writes[0]?.end();
+    await writes[2]?.end(false);
+    expect(result.current.state).toBe("idle");
+  });
+});

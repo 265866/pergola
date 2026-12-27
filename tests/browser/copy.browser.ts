@@ -75,3 +75,34 @@ test("alone, it copies its text when that comes", async () => {
   expect(await page.locator("output").textContent()).toBe("1");
   await page.close();
 }, 30_000);
+
+test("what is pasted is the newest text, also when the write before it ends last", async () => {
+  const context = await browser.newContext();
+  // Without a window, Chromium refuses what the tab in front of somebody may do.
+  if (browser.browserType().name() === "chromium") {
+    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  }
+  const page = await context.newPage();
+  await page.goto(server.url.href);
+  await page.evaluate(() => {
+    const { clipboard } = navigator;
+    const write = clipboard.writeText.bind(clipboard);
+    let count = 0;
+    const slowFirst = async (text: string) => {
+      count += 1;
+      if (count === 1) await new Promise((resolve) => setTimeout(resolve, 400));
+      await write(text);
+    };
+    Object.defineProperty(clipboard, "writeText", { value: slowFirst });
+    Object.assign(window, { wrote: () => count });
+  });
+  await call(page, "next");
+  await page.getByRole("button", { name: "Second" }).click();
+  await page.getByRole("button", { name: "Third" }).click();
+  await page.waitForFunction(() => document.querySelector('[data-state="copied"]') !== null);
+  await page.waitForFunction(() => (window as unknown as { wrote(): number }).wrote() === 3);
+  await page.waitForTimeout(100);
+  expect(await pasted(page)).toBe("Cherry");
+  expect(await says(page, "Third")).toBe("copied");
+  await context.close();
+}, 30_000);
