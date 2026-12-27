@@ -708,3 +708,59 @@ test("a long version stays in the sidebar, beside its button", async () => {
   expect(version?.right).toBeLessThanOrEqual(button?.left as number);
   expect(button?.right).toBeLessThanOrEqual(200);
 });
+
+test("a wheel that counts in lines or pages moves a line of tabs as far as one that counts in pixels", async () => {
+  const { page } = await open({ part: "Tabs", width: 390 });
+  const moved = await page.evaluate(() => {
+    const list = document.querySelector<HTMLElement>('[data-state="More than fit"] .pg-tabs-list');
+    if (!list) return null;
+    const turn = (deltaMode: number, deltaY: number, isTaken = false) => {
+      list.scrollLeft = 0;
+      const event = new WheelEvent("wheel", { deltaMode, deltaY, bubbles: true, cancelable: true });
+      if (isTaken)
+        window.addEventListener("wheel", (one) => one.preventDefault(), {
+          capture: true,
+          once: true,
+          passive: false,
+        });
+      list.dispatchEvent(event);
+      return list.scrollLeft;
+    };
+    return {
+      pixels: turn(0, 48),
+      lines: turn(1, 3),
+      pages: turn(2, 1),
+      taken: turn(0, 48, true),
+      room: list.scrollWidth - list.clientWidth,
+      wide: list.clientWidth,
+    };
+  });
+  expect(moved?.pixels).toBe(48);
+  expect(moved?.lines).toBe(48);
+  expect(moved?.pages).toBe(Math.min(moved?.wide ?? 0, moved?.room ?? 0));
+  expect(moved?.taken).toBe(0);
+});
+
+test("Tab to a control of the strip leaves a page that was scrolled where it is", async () => {
+  const { page } = await open({
+    part: "PageHeader",
+    state: "A whole page",
+    width: 1280,
+    height: 400,
+  });
+  await page.evaluate(() => {
+    const more = document.createElement("div");
+    more.style.height = "3000px";
+    document.querySelector(".pg-page-content")?.append(more);
+    window.scrollTo(0, 900);
+  });
+  await page.waitForFunction(() => window.scrollY === 900);
+  const before = page.locator(".pg-strip").getByRole("link").first();
+  await before.evaluate((one) => (one as HTMLElement).focus({ preventScroll: true }));
+  await page.keyboard.press("Tab");
+  expect(await page.evaluate(() => document.activeElement?.closest(".pg-strip") !== null)).toBe(
+    true,
+  );
+  await page.waitForTimeout(100);
+  expect(await page.evaluate(() => window.scrollY)).toBe(900);
+});

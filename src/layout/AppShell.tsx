@@ -9,7 +9,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { useLayer } from "../provider/layers";
+import { isLayerOpen, useLayer } from "../provider/layers";
 import { alike } from "./alike";
 import { findCurrent, sumBadges, toGroups } from "./nav";
 import { PhoneNav, type PhoneNavItem } from "./PhoneNav";
@@ -144,7 +144,7 @@ export function AppShell({
     const toggle = (event: KeyboardEvent) => {
       if (event.key.toLowerCase() !== "b" || event.shiftKey || event.altKey) return;
       if (event.metaKey === event.ctrlKey || event.defaultPrevented || event.repeat) return;
-      if (isEditor(event.target)) return;
+      if (isEditor(event.target) || isLayerOpen()) return;
       event.preventDefault();
       setCollapsed(!collapsed);
     };

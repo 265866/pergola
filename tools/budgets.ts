@@ -38,17 +38,17 @@ import { type Counts, count } from "./count";
  */
 const BYTES = {
   button: { bun: 62_665, vite: 61_790, trimmed: 2_950 },
-  frame: { bun: 78_742, vite: 71_812, trimmed: 8_026 },
-  overview: { bun: 94_536, vite: 85_425, trimmed: 14_234 },
-  form: { bun: 87_178, vite: 81_742, trimmed: 9_640 },
-  everything: { bun: 123_188, vite: 114_700, trimmed: 19_600 },
+  frame: { bun: 78_742, vite: 71_812, trimmed: 8_180 },
+  overview: { bun: 94_536, vite: 85_425, trimmed: 14_373 },
+  form: { bun: 87_178, vite: 81_742, trimmed: 9_850 },
+  everything: { bun: 123_188, vite: 114_700, trimmed: 19_787 },
 } as const;
 /**
  * `styles.css`, which is the same for every page. In 0.1.2 it grew by 650 bytes, and the trimmed styles by what a page
  * uses of that: cards beside each other, what stands before and under a cell, and the room that a finger needs free
- * around each small target.
+ * around each small target. In 0.1.5 it grew by 150, for the targets that were still smaller than a finger.
  */
-const STYLES = { bun: 19_600, vite: 18_700 } as const;
+const STYLES = { bun: 19_858, vite: 18_907 } as const;
 
 /**
  * The same in every run. `calls` counts the script functions that ran. A frame that lands elsewhere adds

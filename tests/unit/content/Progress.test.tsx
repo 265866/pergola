@@ -64,3 +64,22 @@ describe("Meter", () => {
     expect(screen.getByRole("meter").getAttribute("aria-valuenow")).toBe("7");
   });
 });
+
+test("a value is given to a screen reader as it is, and never outside of the scale", () => {
+  const now = (role: string) => screen.getByRole(role).getAttribute("aria-valuenow");
+  for (const [value, shown] of [
+    [28, "28"],
+    [55, "55"],
+    [140, "100"],
+    [-3, "0"],
+  ] as const) {
+    const { unmount } = show(
+      <>
+        <Meter label="Storage" value={value} max={100} />
+        <Progress label="Copying" value={value} max={100} />
+      </>,
+    );
+    expect([now("meter"), now("progressbar")]).toEqual([shown, shown]);
+    unmount();
+  }
+});

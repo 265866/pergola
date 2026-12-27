@@ -19,6 +19,17 @@ const FILES = {
       <AppShell brand="Lookout" currentPath="/"><Page title="A"><CopyButton value="a" /></Page><ToastHost /></AppShell>);`,
   "/plain.tsx": `import { AppShell, CopyButton, Page, ToastHost } from ${from("index.ts")};
     Object.assign(globalThis, { parts: [AppShell, CopyButton, Page, ToastHost] });`,
+  "/crumbs.tsx": `import { AppShell, Breadcrumbs, CodeBlock, Page } from ${from("index.ts")};
+    Object.assign(globalThis, { parts: [AppShell, Breadcrumbs, CodeBlock, Page] });`,
+  "/server.tsx": `import { renderToString } from "react-dom/server";
+    import { Breadcrumbs, CodeBlock, Page } from ${from("index.ts")};
+    const [items, actions] = [[{ label: "A" }], ["a", "b", "c", "d"].map((id) => ({ id, label: id }))];
+    const said = { drawn: [], errors: [] };
+    for (const page of [<Breadcrumbs items={items} />, <CodeBlock code="a" copy={false} />,
+      <Breadcrumbs items={items} copy="a" />, <CodeBlock code="a" />, <Page title="A" actions={actions} />]) {
+      try { said.drawn.push(renderToString(page)); } catch (error) { said.errors.push(error.message); }
+    }
+    globalThis.said = said;`,
   "/page.tsx": `import { DataTable, Page } from ${from("index.ts")};
     export const More = () => <Page title="B"><DataTable label="B" rows={[]} rowKey={() => ""} columns={[]} /></Page>;`,
 };
@@ -70,6 +81,38 @@ describe("a build with Bun", () => {
     for (const part of PARTS) {
       expect([part, has(scripts, part), has(first, part)]).toEqual([part, 1, 0]);
     }
+  });
+
+  test("leaves the copy button out where nothing is copied, with the menu or without it", async () => {
+    const pages = ["/crumbs.tsx"];
+    const all = await build({ entrypoints: pages });
+    expect([has(all, "pg-copy-value"), has(all, "pg-menu-item-label")]).toEqual([1, 1]);
+    const noCopy = await build({ entrypoints: pages, conditions: ["pergola-no-copy"] });
+    expect([has(noCopy, "pg-copy-value"), has(noCopy, "pg-menu-item-label")]).toEqual([0, 1]);
+    const conditions = ["pergola-no-copy", "pergola-no-menu"];
+    const neither = await build({ entrypoints: pages, conditions });
+    expect([has(neither, "pg-copy"), has(neither, "pg-menu-item-label")]).toEqual([0, 0]);
+    // A button of the app's own is there all the same.
+    const own = await build({ entrypoints: ["/plain.tsx"], conditions });
+    expect(has(own, "pg-copy-value")).toBe(1);
+    const cut = await build({ splitting: true, conditions: [...conditions, "pergola-late"] });
+    expect([has(cut, "pg-menu-item-label"), has(cut, "max-height:calc(")]).toEqual([0, 1]);
+  });
+
+  test("a page that needs what was left out says so, on a server too", async () => {
+    const [script = ""] = await build({
+      entrypoints: ["/server.tsx"],
+      conditions: ["pergola-no-copy", "pergola-no-menu"],
+    });
+    const said: { drawn: string[]; errors: string[] } = await new Function(
+      `${script}; return globalThis.said;`,
+    )();
+    expect(said.drawn).toHaveLength(2);
+    expect(said.errors).toHaveLength(3);
+    expect(said.errors.slice(0, 2).every((error) => error.includes('"pergola-no-copy"'))).toBe(
+      true,
+    );
+    expect(said.errors[2]).toContain('"pergola-no-menu"');
   });
 
   test("leaves the menu out for an app that has none", async () => {

@@ -13,11 +13,11 @@ const work = await mkdtemp(join(tmpdir(), "pergola-package-"));
 const FONTS = ["--external", "*.woff2"];
 
 const APP = `import { createRoot } from "react-dom/client";
-import { AppShell, Button, Page, PergolaProvider } from "pergola";
+import { AppShell, Breadcrumbs, Button, Page, PergolaProvider } from "pergola";
 import "./app.css";
 const root = document.getElementById("root");
 if (root) createRoot(root).render(
-  <PergolaProvider><AppShell brand="Lookout" currentPath="/"><Page title="Items"><Button>Save</Button></Page></AppShell></PergolaProvider>,
+  <PergolaProvider><AppShell brand="Lookout" currentPath="/"><Page title="Items"><Breadcrumbs items={[{ label: "Items" }]} /><Button>Save</Button></Page></AppShell></PergolaProvider>,
 );
 `;
 const CSS = `@import "pergola/layers.css";
@@ -94,6 +94,45 @@ try {
   if (withBun !== 1 || withVite < 2) {
     throw new Error(`Bun made ${withBun} scripts, and Vite ${withVite}`);
   }
+  // An app without a menu and a copy button leaves both out, in the way that LOADING.md says.
+  const without = ["pergola-no-copy", "pergola-no-menu"];
+  const conditions = [...without, "module", "browser", "development|production"];
+  await Bun.write(
+    join(installed, "without.config.js"),
+    `export default { resolve: { conditions: ${JSON.stringify(conditions)} } };`,
+  );
+  const named = without.map((condition) => `--conditions=${condition}`);
+  const small = [
+    "--config",
+    "without.config.js",
+    "--outDir",
+    "vite-without",
+    "--logLevel",
+    "error",
+  ];
+  await Promise.all([
+    run([bun, "build", "./app.tsx", "--outdir", "bun-without", ...named, ...FONTS], installed),
+    run([bun, vite, "build", ...small], installed),
+  ]);
+  await Promise.all([
+    checkOutput(installed, "bun-without"),
+    checkOutput(installed, "vite-without"),
+  ]);
+  for (const [folder, left] of [
+    ["bun", true],
+    ["vite", true],
+    ["bun-without", false],
+    ["vite-without", false],
+  ] as const) {
+    const files = await Array.fromAsync(new Bun.Glob("**/*.js").scan(join(installed, folder)));
+    const texts = files.map((file) => Bun.file(join(installed, folder, file)).text());
+    const script = (await Promise.all(texts)).join("");
+    for (const part of ["pg-copy-value", "pg-menu-item-label"]) {
+      if (script.includes(part) !== left)
+        throw new Error(`${folder}: ${part} is ${left ? "not " : ""}there`);
+    }
+  }
+  console.log("ok   without a menu and a copy button, with bun build and Vite");
   const cssTool = join(installed, "node_modules/.bin/pergola-css");
   await run([cssTool, "app.tsx", "--out", "pergola.css"], installed);
   await run([cssTool, "app.tsx", "--out", "pergola.css", "--check"], installed);

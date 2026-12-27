@@ -334,11 +334,9 @@
     padding-top: 5px;
   }
 
-  /* A small switch or box would hang from the text line instead. */
+  /* A small switch or box would hang from the text line instead, in a box of the app's own too. */
   :where(.pg-table-cell)
-    > :where(.pg-switch, .pg-copy, .pg-button-group, .pg-select, .pg-segments-group),
-  :where(.pg-table-cell) > :where(:enabled),
-  :where(.pg-table-cell) > * > :where(:enabled) {
+    :where(:enabled, .pg-switch, .pg-copy, .pg-button-group, .pg-select, .pg-segments-group) {
     vertical-align: middle;
   }
 
@@ -648,6 +646,11 @@
     /* The room that icon buttons keep for a finger is the row's, up to its edges. */
     .pg-table-cell[data-kind="actions"] {
       padding-block: 0;
+    }
+
+    /* With the line above the row, so that a finger has 44px. */
+    .pg-table-link::after {
+      top: -1px;
     }
 
     /* Cut at the side only: a button that reads as text answers to the height of its row. */

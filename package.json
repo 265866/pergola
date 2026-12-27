@@ -1,6 +1,6 @@
 {
   "name": "pergola",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "description": "One layout and one set of React parts for dashboards.",
   "license": "MIT",
   "repository": {
@@ -39,6 +39,10 @@
       "pergola-late": "./src/late/fetched/menu.tsx",
       "production": "./src/late/fetched/menu.tsx",
       "default": "./src/late/whole/menu.tsx"
+    },
+    "#late/copy-button": {
+      "pergola-no-copy": "./src/late/none/copy-button.tsx",
+      "default": "./src/late/whole/copy-button.tsx"
     },
     "#late/*": {
       "pergola-whole": "./src/late/whole/*.tsx",

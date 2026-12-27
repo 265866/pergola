@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import type { Page } from "playwright-core";
 import { PARTS } from "../../contract/parts";
 import type { GalleryPage } from "../../gallery/types";
 import { galleryPages } from "./harness";
@@ -100,6 +101,98 @@ test("a button that reads as text answers to 44px, in a line, in a table and by 
     return out;
   });
   expect(missed).toEqual([]);
+});
+
+describe("a finger has 44px in both directions", () => {
+  /** How far from its middle a thing still answers, to each side, in half pixels and up to 60. */
+  const reach = (page: Page, selector: string) =>
+    page.evaluate((one) => {
+      const target = [...document.querySelectorAll<HTMLElement>(one)].find(
+        (each) => each.offsetWidth > 0,
+      );
+      if (!target) return null;
+      target.scrollIntoView({ block: "center", inline: "nearest" });
+      const box = target.getBoundingClientRect();
+      const [x, y] = [box.left + box.width / 2, box.top + box.height / 2];
+      const far = (across: number, down: number) => {
+        let away = 0;
+        while (away < 60) {
+          const hit = document.elementFromPoint(x + across * away, y + down * away);
+          if (!hit || (hit !== target && !target.contains(hit))) break;
+          away += 0.5;
+        }
+        return away;
+      };
+      return { across: far(-1, 0) + far(1, 0), down: far(0, -1) + far(0, 1) };
+    }, selector);
+
+  test.each([
+    ["the app's name", "Sidebar", "Groups and badges", ".pg-brand", 1024],
+    [
+      "the button that folds the sidebar",
+      "Sidebar",
+      "Groups and badges",
+      ".pg-sidebar-handle",
+      1024,
+    ],
+    ["a link of the folded sidebar", "Sidebar", "Collapsed", ".pg-nav-link", 1024],
+    ["a search field", "SearchField", undefined, ".pg-search-input", 390],
+  ] as const)("%s", async (_, part, state, selector, width) => {
+    const { page } = await open({ part, width, touch: true, ...(state ? { state } : {}) });
+    const found = await reach(page, selector);
+    expect(Math.min(found?.across ?? 0, found?.down ?? 0)).toBeGreaterThanOrEqual(43.5);
+  });
+
+  test("in the folded sidebar the app's icon and the button beside it share what there is", async () => {
+    const { page } = await open({ part: "Sidebar", state: "Collapsed", width: 1024, touch: true });
+    for (const selector of [".pg-brand", ".pg-sidebar-handle"]) {
+      const found = await reach(page, selector);
+      expect(found?.down).toBeGreaterThanOrEqual(43.5);
+      // Between the page's edge and the first word of the page there are no more than 81px.
+      expect(found?.across).toBeGreaterThanOrEqual(39.5);
+    }
+  });
+
+  test("a switch whose label is hidden, small or not", async () => {
+    const { page } = await open({ part: "Switch", width: 390 });
+    for (const size of ["md", "sm"]) {
+      await page.evaluate((one) => {
+        const own = document
+          .querySelector('.pg-switch[data-size="md"]')
+          ?.cloneNode(true) as Element;
+        own.setAttribute("data-bare", "");
+        own.setAttribute("data-size", one);
+        own.querySelector(".pg-switch-label")?.remove();
+        own.id = `bare-${one}`;
+        document.body.append(own);
+      }, size);
+      const found = await reach(page, `#bare-${size} .pg-switch-track`);
+      expect(Math.min(found?.across ?? 0, found?.down ?? 0)).toBeGreaterThanOrEqual(43.5);
+    }
+  });
+
+  test("a table's row that is one link, with nothing free between two", async () => {
+    const { page } = await open({ part: "DataTable", width: 1024, touch: true });
+    const pixels = await page.evaluate(() => {
+      const box = document.querySelector('[data-state="Sorted, whole rows are links"]');
+      const rows = [
+        ...(box?.querySelectorAll<HTMLElement>("tbody .pg-table-row[data-link]") ?? []),
+      ];
+      rows[2]?.scrollIntoView({ block: "center" });
+      const [from, to] = [rows[1]?.getBoundingClientRect(), rows[3]?.getBoundingClientRect()];
+      if (!from || !to) return [];
+      const hits = Array.from({ length: Math.ceil(to.bottom - from.top) }, (_, y) =>
+        document.elementFromPoint(from.left + 200, Math.round(from.top) + y),
+      );
+      return [1, 2, 3].map(
+        (row) =>
+          hits.filter((hit) => hit?.closest("a")?.closest(".pg-table-row") === rows[row]).length,
+      );
+    });
+    expect(pixels.slice(0, 2).every((count) => count >= 43)).toBe(true);
+    // Whole pixels, from rows that begin between two.
+    expect((pixels[0] ?? 0) + (pixels[1] ?? 0)).toBe(88);
+  });
 });
 
 describe("on the narrowest phone", () => {
