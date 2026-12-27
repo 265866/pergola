@@ -101,10 +101,18 @@ function useLeave(item: ToastItem, held: boolean): void {
  */
 const STILL = 400;
 
-/** One toast in the list. `gone` is the height of the place that it left. */
+/** The part of a card that the list shows, on the screen. */
+interface Box {
+  top: number;
+  left: number;
+  width: number;
+  height: number;
+}
+
+/** One toast. `gone` is where it was, for one that has left the list. */
 interface Slot {
   item: ToastItem;
-  gone: number | null;
+  gone: Box | null;
 }
 
 /** What is on the screen. It follows what there is to say, but never under a finger. */
@@ -128,17 +136,21 @@ function useView(region: RefObject<HTMLElement | null>, max: number, isPressed: 
     const wanted = all
       .filter(({ options }) => !cover || (isOver && options.tone === "danger"))
       .slice(isLow ? -1 : -Math.max(1, max));
-    const heightOf = ({ id }: ToastItem) =>
-      region.current?.querySelector(`[data-toast="${id}"]`)?.getBoundingClientRect().height ?? 0;
+    const boxOf = ({ id }: ToastItem): Box => {
+      const { current: list } = region;
+      const card = list?.querySelector(`[data-toast="${id}"]`);
+      if (!list || !card) return { top: 0, left: 0, width: 0, height: 0 };
+      const [own, room] = [card.getBoundingClientRect(), list.getBoundingClientRect()];
+      const top = Math.max(own.top, room.top);
+      const height = Math.max(0, Math.min(own.bottom, room.bottom) - top);
+      return { top, left: own.left, width: own.width, height };
+    };
     const places = [
       ...wanted.map((item) => ({ item, gone: null })),
-      // One that only waits is not in the page at all. An empty place is nobody's room: not that of the only toast in a
-      // low window, nor of what an app has opened over the page.
+      // One that only waits is not in the page at all. Nor is a place under what an app has opened over the page.
       ...view.places
-        .filter(
-          ({ item }) => !all.includes(item) && cover !== "all" && !(isLow && wanted.length > 0),
-        )
-        .map(({ item, gone }) => ({ item, gone: gone ?? heightOf(item) })),
+        .filter(({ item }) => !all.includes(item) && cover !== "all")
+        .map(({ item, gone }) => ({ item, gone: gone ?? boxOf(item) })),
     ].sort((a, b) => a.item.number - b.item.number);
     const isSame = ({ item, gone }: Slot, index: number) =>
       item === view.places[index]?.item && gone === view.places[index]?.gone;
@@ -155,15 +167,15 @@ function useView(region: RefObject<HTMLElement | null>, max: number, isPressed: 
   return { ...view, view, forget };
 }
 
-/** Where a toast was. The others move up only once a finger that was on its way has come. */
+/** Lies over where a toast was, and over what has moved there, for a finger that was on its way. */
 function Gone({
   item,
-  height,
+  box,
   held,
   onEnd,
 }: {
   item: ToastItem;
-  height: number;
+  box: Box;
   held: boolean;
   onEnd: (item: ToastItem) => void;
 }): ReactElement {
@@ -172,7 +184,7 @@ function Gone({
     const timer = setTimeout(onEnd, STILL, item);
     return () => clearTimeout(timer);
   }, [held, item, onEnd]);
-  return <div className="pg-toast-place" style={{ height }} />;
+  return <div className="pg-toast-place" style={{ ...box }} />;
 }
 
 /** What the page places the list by: its strip and banner above, and its bars below. */
@@ -189,22 +201,32 @@ function pin(list: HTMLElement): void {
 }
 
 /**
- * Pins the list while `isStill`. A press has done so already, before anything else could hear of it. It lets go in a turn
- * of its own, because the end of a press may be the beginning of an empty place.
+ * Since when each toast is where it is on the screen. `note` looks again. When it is the reader who scrolls, nothing has
+ * moved under them.
  */
-function usePin(region: RefObject<HTMLElement | null>, isStill: boolean, onMove: () => void): void {
-  const latest = useRef(onMove);
-  useLayoutEffect(() => {
+function useSpots(region: RefObject<HTMLElement | null>) {
+  const spots = useRef(new Map<string, { top: number; since: number }>());
+  const note = (isReader: boolean) => {
     const { current: list } = region;
-    if (isStill && list) pin(list);
-    if (isStill || !list?.style.getPropertyValue(EDGES[0])) return;
-    const timer = setTimeout(() => {
-      const pinned = edgesOf(list).join();
-      for (const name of EDGES) list.style.removeProperty(name);
-      if (edgesOf(list).join() !== pinned) latest.current();
-    });
-    return () => clearTimeout(timer);
-  }, [region, isStill]);
+    const cards = list?.querySelectorAll<HTMLElement>(".pg-toast") ?? [];
+    const before = spots.current;
+    spots.current = new Map();
+    if (!list || cards.length === 0) return;
+    // Not where the card is drawn, which slides in.
+    const start = list.getBoundingClientRect().top - list.scrollTop;
+    for (const card of cards) {
+      const id = card.getAttribute("data-toast") ?? "";
+      const top = start + card.offsetTop;
+      const old = before.get(id);
+      const isSame = old && (isReader || Math.abs(old.top - top) < 1);
+      spots.current.set(id, { top, since: isSame ? old.since : performance.now() });
+    }
+  };
+  const isStill = (card: Element | null) => {
+    const spot = spots.current.get(card?.getAttribute("data-toast") ?? "");
+    return spot !== undefined && performance.now() - spot.since >= STILL;
+  };
+  return { note, isStill };
 }
 
 /** Until when a press holds the list if nothing is heard of its end, such as of a pen that was lifted elsewhere. */
@@ -224,7 +246,7 @@ interface Press {
  * And such a click counts only for the control that it began on, once that had stood still. A key, a screen reader
  * and a script press with a click alone, which always counts.
  */
-function usePresses(movedAt: RefObject<number>) {
+function usePresses(isStill: (card: Element | null) => boolean) {
   const [isPressed, setPressed] = useState(false);
   /** By their pointers. What is not in here any more counts for nothing. */
   const [presses] = useState(() => new Map<number, Press>());
@@ -258,7 +280,7 @@ function usePresses(movedAt: RefObject<number>) {
       onPointerDownCapture(event: PointerEvent<HTMLElement>) {
         pin(event.currentTarget);
         const on = (event.target as Element).closest("a, button");
-        const isReady = performance.now() - movedAt.current >= STILL;
+        const isReady = isStill((event.target as Element).closest(".pg-toast"));
         keep(event.pointerId, { on, isReady, isUp: false });
       },
       onPointerUp({ pointerId }: PointerEvent) {
@@ -369,16 +391,12 @@ function ToastCard({ item, held }: { item: ToastItem; held: boolean }): ReactEle
 export function ToastHost({ max = DEFAULT_MAX }: ToastHostProps): ReactElement {
   const labels = useLabels();
   const region = useRef<HTMLElement>(null);
-  /** When something in the list last came, went or moved. */
-  const movedAt = useRef(0);
-  const { isPressed, handlers, leave } = usePresses(movedAt);
+  const { note, isStill } = useSpots(region);
+  const { isPressed, handlers, leave } = usePresses(isStill);
   const { view, places, isOver, forget } = useView(region, max, isPressed);
   const shown = places.filter(({ gone }) => gone === null);
   const any = shown.length > 0;
   const newest = shown[shown.length - 1]?.item;
-  usePin(region, isPressed || shown.length < places.length, () => {
-    movedAt.current = performance.now();
-  });
   /** The list is taller than its room, and some of it out of view. */
   const [isCut, setCut] = useState(false);
   /** Where focus was before it came to the toasts. */
@@ -396,14 +414,26 @@ export function ToastHost({ max = DEFAULT_MAX }: ToastHostProps): ReactElement {
   );
 
   useEffect(() => toasts.setMax(max), [max]);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: each time the view is another.
+  // Each new one is read from its title on, unless the reader is at a control in the list, which stays in view.
   useLayoutEffect(() => {
-    movedAt.current = performance.now();
-  }, [view]);
-  // Each new one is read from its title on.
-  useLayoutEffect(() => {
-    if (newest && region.current) region.current.scrollTop = 0;
+    const { current: list } = region;
+    const { activeElement } = document;
+    if (!newest || !list) return;
+    if (list.contains(activeElement)) activeElement?.scrollIntoView({ block: "nearest" });
+    else list.scrollTop = 0;
   }, [newest]);
+  // Each time the list is drawn, and after all that may have moved it.
+  useLayoutEffect(() => note(false));
+  // A press has pinned the list. It goes where the page has it in a turn of its own, once the click has done its work.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `note` only reads refs.
+  useLayoutEffect(() => {
+    if (isPressed) return;
+    const timer = setTimeout(() => {
+      for (const name of EDGES) region.current?.style.removeProperty(name);
+      note(false);
+    });
+    return () => clearTimeout(timer);
+  }, [isPressed]);
   useLayoutEffect(() => (any ? reachOverDialogs() : undefined), [any]);
 
   // Pages and dialogs keep their buttons clear of this height.
@@ -415,8 +445,8 @@ export function ToastHost({ max = DEFAULT_MAX }: ToastHostProps): ReactElement {
     const measure = () => {
       root.style.setProperty("--pg-toast-height", `${Math.ceil(element.offsetHeight) + 16}px`);
       // Not `scrollHeight`, which counts the way that a toast still has to slide.
-      const last = element.lastElementChild as HTMLElement;
-      setCut(last.offsetTop + last.offsetHeight > element.clientHeight + 1);
+      const last = [...element.querySelectorAll<HTMLElement>(".pg-toast")].pop();
+      setCut(!!last && last.offsetTop + last.offsetHeight > element.clientHeight + 1);
     };
     measure();
     const observer = typeof ResizeObserver === "function" ? new ResizeObserver(measure) : null;
@@ -504,6 +534,7 @@ export function ToastHost({ max = DEFAULT_MAX }: ToastHostProps): ReactElement {
       aria-live="polite"
       aria-relevant="additions"
       {...handlers}
+      onScroll={() => note(true)}
       onKeyDown={keyDown}
       onPointerEnter={(event) => {
         if (event.pointerType !== "touch") setOver(true);
@@ -542,7 +573,7 @@ export function ToastHost({ max = DEFAULT_MAX }: ToastHostProps): ReactElement {
             held={over || inside || hidden || isPressed || isCut}
           />
         ) : (
-          <Gone key={item.id} item={item} height={gone} held={isPressed} onEnd={forget} />
+          <Gone key={item.id} item={item} box={gone} held={isPressed} onEnd={forget} />
         ),
       )}
     </section>

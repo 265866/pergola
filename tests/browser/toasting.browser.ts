@@ -277,11 +277,42 @@ test("time stands still while the list is taller than its room", async () => {
   await page.waitForTimeout(900);
   expect(await titles(page)).toEqual(["Moved one", "Moved two", "Moved three"]);
   for (const id of long) await dismiss(page, id);
-  await page.waitForFunction(() => document.querySelectorAll(".pg-toasts > *").length === 1);
-  expect(await titles(page)).toEqual(["Moved three"]);
+  await cards(page).nth(1).waitFor({ state: "detached" });
   await cards(page).waitFor({ state: "detached", timeout: 1500 });
   await close();
 }, 15_000);
+
+test("a new one leaves the control that has the focus in view", async () => {
+  // Two that are taller together than the room at 320 by 600, and F6 and Tab to the button of the second.
+  const { page, close } = await open(320, 600);
+  const detail = "A long story of what went wrong, and of what comes of it. ".repeat(7);
+  await offer(page, ["a", "b"], { detail });
+  await page.locator("#under").focus();
+  await page.keyboard.press("F6");
+  await page.keyboard.press("Tab");
+  const look = () =>
+    page.evaluate(() => {
+      const { activeElement } = document;
+      const own = activeElement?.getBoundingClientRect();
+      const list = document.querySelector(".pg-toasts")?.getBoundingClientRect();
+      if (!own || !list) return null;
+      const isSeen = own.top >= list.top - 1 && own.bottom <= list.bottom + 1;
+      return [activeElement?.textContent, isSeen, window.scrollY];
+    });
+  expect(await look()).toEqual(["Undo", true, 0]);
+  await offer(page, ["c"]);
+  await page.waitForTimeout(290);
+  expect(await titles(page)).toEqual(["Moved a", "Moved b", "Moved c"]);
+  expect(await look()).toEqual(["Undo", true, 0]);
+  // Also when one above it goes for a newer one about the same thing.
+  await offer(page, ["d"], { about: "x", detail });
+  await offer(page, ["e"], { about: "x" });
+  await painted(page);
+  expect(await look()).toEqual(["Undo", true, 0]);
+  await page.keyboard.press("Enter");
+  expect(await heard(page)).toBe("b");
+  await close();
+});
 
 test("one that takes another's place in a low window shows at once, from its title on", async () => {
   const { page, close } = await open(667, 375);
@@ -365,26 +396,84 @@ describe("a press on a toast", () => {
     await close();
   });
 
+  test.each([
+    [320, 568],
+    [667, 375],
+    [390, 844],
+  ])(
+    "twice on Undo, 180ms apart at %d by %d, runs Undo alone, also when another toast follows at once",
+    async (width, height) => {
+      const { page, close } = await open(width, height, true, "/?shell");
+      await page.evaluate(() => {
+        const { toast, heard } = window as unknown as Toasting;
+        const onSelect = () => {
+          heard.push("undo");
+          toast({ tone: "ok", title: "Saved" });
+        };
+        const action = { id: "undo", label: "Undo", onSelect };
+        toast({ tone: "ok", title: "Moved", detail: "To the other list.", action });
+      });
+      await page.waitForTimeout(470);
+      const at = await middle(page, ".pg-toast-action");
+      // The page's own button is right under Undo.
+      const under = await page.locator("#under").boundingBox();
+      expect(at[1]).toBeGreaterThan(under?.y ?? 9999);
+      expect(at[1]).toBeLessThan((under?.y ?? 0) + (under?.height ?? 0));
+      await page.touchscreen.tap(...at);
+      await page.waitForTimeout(180);
+      // The next toast is there, from its title on, and does not reach that far down.
+      expect(await titles(page)).toEqual(["Saved"]);
+      const saved = await cards(page).boundingBox();
+      expect((saved?.y ?? 9999) + (saved?.height ?? 0)).toBeLessThan(at[1]);
+      await page.touchscreen.tap(...at);
+      await painted(page);
+      expect(await heard(page)).toBe("undo");
+      // After the 400ms the page has its button back.
+      await page.waitForTimeout(500);
+      await page.touchscreen.tap(...at);
+      expect(await heard(page)).toBe("page");
+      await close();
+    },
+  );
+
+  test("counts 200ms after another toast came, if its own had not moved, and not if it had", async () => {
+    // At the top on a phone, the first stays where it is as another comes under it.
+    const phone = await open(390, 844);
+    await offer(phone.page, ["first"]);
+    await phone.page.waitForTimeout(470);
+    const at = await middle(phone.page, ".pg-toast-action");
+    await add(phone.page, 1, { tone: "ok", title: "Second" });
+    await phone.page.waitForTimeout(200);
+    expect(await middle(phone.page, ".pg-toast-action")).toEqual(at);
+    await phone.page.touchscreen.tap(...at);
+    expect(await heard(phone.page)).toBe("first");
+    await phone.close();
+    // At the bottom of a wide window it moves up.
+    const wide = await open(1280, 800, false);
+    await offer(wide.page, ["first"]);
+    await wide.page.waitForTimeout(470);
+    await add(wide.page, 1, { tone: "ok", title: "Second" });
+    await wide.page.waitForTimeout(200);
+    await wide.page.mouse.click(...(await middle(wide.page, ".pg-toast-action")));
+    expect(await heard(wide.page)).toBe("");
+    await wide.page.waitForTimeout(470);
+    await wide.page.mouse.click(...(await middle(wide.page, ".pg-toast-action")));
+    expect(await heard(wide.page)).toBe("first");
+    await wide.close();
+  });
+
   test("twice on the first of two closes one", async () => {
     const { page, close } = await open(390, 844);
     await add(page, 2);
     await still(page);
     const at = await middle(page, ".pg-toast-close");
-    const second = await cards(page).last().boundingBox();
     await page.touchscreen.tap(...at);
     await cards(page).nth(1).waitFor({ state: "detached" });
-    // The other one has not moved up yet.
-    expect(await cards(page).boundingBox()).toEqual(second);
+    // The other one has moved up at once, and its button is there now.
+    expect(await middle(page, ".pg-toast-close")).toEqual(at);
     await page.touchscreen.tap(...at);
     expect(await cards(page).count()).toBe(1);
-    await page.waitForFunction(
-      (top) => (document.querySelector(".pg-toast")?.getBoundingClientRect().top ?? top) < top,
-      second?.y ?? 0,
-    );
-    // Nor does it take a press the moment it has.
-    await page.touchscreen.tap(...at);
-    expect(await cards(page).count()).toBe(1);
-    await page.waitForTimeout(900);
+    await page.waitForTimeout(500);
     await page.touchscreen.tap(...at);
     await cards(page).waitFor({ state: "detached" });
     expect(await heard(page)).toBe("");

@@ -20,7 +20,8 @@
   }
 
   .pg-toast-place {
-    flex: none;
+    position: fixed;
+    z-index: 1;
   }
 
   .pg-toast {

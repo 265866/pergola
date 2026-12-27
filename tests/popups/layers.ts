@@ -286,6 +286,8 @@ for (const row of [false, true]) {
       for (const dismiss of [true, false]) {
         await page.evaluate(() => window.lab.notify("danger"));
         await visible(alert);
+        // Where the last one was, an empty box takes every press for 400ms.
+        await page.waitForTimeout(450);
         await hit(button("Undo"));
         await key("F6");
         check(await within(alert), "F6 did not reach toast over confirmation");

@@ -22,7 +22,7 @@ import { type Counts, count } from "./count";
  * take 120 bytes more than those of 0.1.3.
  *
  * In 0.1.6 nothing of the toasts comes late any more. What Vite put in a file of its own was 1,100 bytes. So `form` and
- * `everything` start with 1,100 to 1,400 more there, and fetch 0 to 400 more in all than in 0.1.5. The others with a frame
+ * `everything` start with 1,500 to 1,700 more there, and fetch about 500 more in all than in 0.1.5. The others with a frame
  * grew by 50 to 600: the wait for a menu that comes late ends with whatever the reader does next, and what a shell, a
  * refresh or a tooltip says is taken back where it is due.
  *
