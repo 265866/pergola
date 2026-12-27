@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { join } from "node:path";
+import { bundle } from "../../bundle";
 
 /**
  * What a build with Bun makes of the parts that others fetch late. Bun cuts a script up for every `import()`, and
@@ -27,7 +28,7 @@ async function build(options: {
   conditions?: string[];
   entrypoints?: string[];
 }): Promise<string[]> {
-  const { outputs } = await Bun.build({
+  return bundle({
     entrypoints: ["/app.tsx"],
     files: FILES,
     root: ROOT,
@@ -35,7 +36,6 @@ async function build(options: {
     define: { "process.env.NODE_ENV": '"production"' },
     ...options,
   });
-  return Promise.all(outputs.map((output) => output.text()));
 }
 const has = (scripts: readonly string[], text: string) =>
   scripts.filter((script) => script.includes(text)).length;

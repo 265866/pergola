@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { join } from "node:path";
 import { getQuickJS } from "quickjs-emscripten";
 import { isBuilt, PARTS } from "../../contract/parts";
+import { bundle } from "../bundle";
 
 /**
  * Runs the package in QuickJS, an engine with no window, document, timers, console or Intl, as an
@@ -9,8 +10,8 @@ import { isBuilt, PARTS } from "../../contract/parts";
  */
 const ROOT = join(import.meta.dir, "../..");
 
-async function bundle(source: string): Promise<string> {
-  const result = await Bun.build({
+async function script(source: string): Promise<string> {
+  const [output] = await bundle({
     entrypoints: ["/entry.tsx"],
     files: { "/entry.tsx": source },
     root: ROOT,
@@ -19,9 +20,7 @@ async function bundle(source: string): Promise<string> {
     minify: false,
     define: { "process.env.NODE_ENV": '"production"' },
   });
-  const [output] = result.outputs;
-  if (!output) throw new AggregateError(result.logs, "no bundle");
-  return output.text();
+  return output ?? "";
 }
 
 async function run(code: string, read: string): Promise<unknown> {
@@ -53,7 +52,7 @@ test("the engine really has none of a browser's globals", async () => {
 });
 
 test("a server without anything answers polls", async () => {
-  const code = await bundle(
+  const code = await script(
     `import { answerPolls } from ${JSON.stringify(join(ROOT, "poll-server.ts"))};
      const answer = answerPolls();
      const ask = (data, ifNoneMatch) =>
@@ -73,7 +72,7 @@ const REACT_NEEDS = `globalThis.TextEncoder = class { encode(text) { return text
   globalThis.MessageChannel = class { constructor() { this.port1 = {}; this.port2 = { postMessage() {} }; } };`;
 
 test("a server without anything draws a page for a strict policy", async () => {
-  const code = await bundle(
+  const code = await script(
     `import { renderToString } from "react-dom/server";
      import { DataTable } from ${JSON.stringify(join(ROOT, "index.ts"))};
      import { strictMarkup } from ${JSON.stringify(join(ROOT, "page.ts"))};
@@ -90,7 +89,7 @@ test("a server without anything draws a page for a strict policy", async () => {
 });
 
 test("the whole package loads", async () => {
-  const code = await bundle(
+  const code = await script(
     `import * as pergola from ${JSON.stringify(join(ROOT, "index.ts"))};
      globalThis.names = Object.keys(pergola);`,
   );
@@ -108,7 +107,7 @@ test("every built part renders to a string", async () => {
     (slug, index) =>
       `import page${index} from ${JSON.stringify(join(ROOT, "gallery/parts", `${slug}.tsx`))};`,
   );
-  const code = await bundle(
+  const code = await script(
     `import { renderToStaticMarkup } from "react-dom/server";
      import { PergolaProvider } from ${JSON.stringify(join(ROOT, "index.ts"))};
      ${pages.join("\n")}
