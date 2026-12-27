@@ -1,27 +1,25 @@
-import { type ComponentType, type ReactElement, useEffect, useState } from "react";
+import { type ReactElement, useEffect, useState } from "react";
 import type { MenuProps } from "./Menu";
-import { MenuButton, type MenuPopupProps } from "./MenuButton";
+import { type DrawMenu, MenuButton, type MenuPopupProps } from "./MenuButton";
 
-type Popup = ComponentType<MenuPopupProps>;
-
-let loaded: Popup | null = null;
+let loaded: DrawMenu | null = null;
 
 /** A bundler that writes one file has it there. Any other makes a file of it. */
-async function load(): Promise<Popup> {
-  loaded ??= (await import("./MenuPopup")).MenuPopup;
+async function load(): Promise<DrawMenu> {
+  loaded ??= (await import("./MenuPopup")).drawMenu;
   return loaded;
 }
 
 /** Draws nothing until what it waits for has come. The menu is open by then, unless it was closed again. */
 function LaterPopup(props: MenuPopupProps): ReactElement | null {
-  const [come, setCome] = useState(() => loaded);
+  const [draw, setDraw] = useState(() => loaded);
   const [{ setOpen }] = useState(props);
   useEffect(() => {
-    if (come) return;
+    if (draw) return;
     let isOver = false;
     void load().then(
-      (popup) => {
-        if (!isOver) setCome(() => popup);
+      (come) => {
+        if (!isOver) setDraw(() => come);
       },
       (error: unknown) => {
         // Another press tries again.
@@ -32,10 +30,11 @@ function LaterPopup(props: MenuPopupProps): ReactElement | null {
     return () => {
       isOver = true;
     };
-  }, [come, setOpen]);
-  const Popup = come;
-  return Popup && <Popup {...props} />;
+  }, [draw, setOpen]);
+  return draw?.(props) ?? null;
 }
+
+const drawLater: DrawMenu = (props) => <LaterPopup {...props} />;
 
 /**
  * A `Menu` for a part that often has none. Its button is there from the start, and what it opens is fetched as
@@ -45,5 +44,5 @@ export function LaterMenu(props: MenuProps): ReactElement {
   useEffect(() => {
     load().catch(() => {});
   }, []);
-  return <MenuButton {...props} popup={LaterPopup} />;
+  return <MenuButton {...props} draw={drawLater} />;
 }

@@ -1,5 +1,4 @@
 import {
-  type ComponentType,
   cloneElement,
   type HTMLAttributes,
   type ReactElement,
@@ -25,6 +24,9 @@ export interface MenuPopupProps extends Pick<MenuProps, "items" | "label"> {
   setOpen: (open: boolean) => void;
 }
 
+/** Not a component of its own, which would be one more to draw each time. */
+export type DrawMenu = (props: MenuPopupProps) => ReactElement;
+
 /** The button of a menu, which knows nothing of what it opens. A menu that loads later has the same one. */
 export function MenuButton({
   items,
@@ -35,8 +37,8 @@ export function MenuButton({
   open: given,
   onOpenChange,
   defaultOpen = false,
-  popup: Popup,
-}: MenuProps & { popup: ComponentType<MenuPopupProps> }): ReactElement {
+  draw,
+}: MenuProps & { draw: DrawMenu }): ReactElement {
   const [own, setOwn] = useState(defaultOpen);
   const open = given ?? own;
   const [by, setBy] = useState<OpenedBy>("pointer");
@@ -85,18 +87,7 @@ export function MenuButton({
           press.onKeyDown(event);
         },
       })}
-      {open ? (
-        <Popup
-          id={id}
-          items={items}
-          label={label}
-          align={align}
-          by={by}
-          held={held}
-          opener={opener}
-          setOpen={setOpen}
-        />
-      ) : null}
+      {open ? draw({ id, items, label, align, by, held, opener, setOpen }) : null}
     </>
   );
 }

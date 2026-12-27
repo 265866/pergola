@@ -50,6 +50,13 @@ describe("cssFor", () => {
     expect(css.trimStart()).toStartWith("@layer theme, base, components, pergola, utilities;");
   });
 
+  test("has the styles of what the library itself fetches later", () => {
+    const page = of('import { Page } from "pergola";');
+    expect(page).toContain(".pg-menu-item");
+    expect(page).toContain(".pg-popup-outside");
+    expect(of('import { CopyButton } from "pergola";')).toContain(".pg-dialog-footer");
+  });
+
   test("reads names over several lines, renamed ones, and classes in plain markup", () => {
     expect(of('import {\n  Page,\n  Dialog as Box,\n} from "pergola";')).toContain(".pg-dialog");
     expect(of('<a class="pg-cover">')).toContain(".pg-cover");

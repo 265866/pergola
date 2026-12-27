@@ -1,7 +1,7 @@
 import type { ReactElement, ReactNode } from "react";
 import type { ActionItem, ControlSize } from "../lib/types";
 import { MenuButton } from "./MenuButton";
-import { MenuPopup } from "./MenuPopup";
+import { drawMenu } from "./MenuPopup";
 
 export interface MenuSeparator {
   kind: "separator";
@@ -50,5 +50,5 @@ export interface MenuProps {
 
 /** A menu of actions, links and choices. On a phone it opens from the bottom of the screen. */
 export function Menu(props: MenuProps): ReactElement {
-  return <MenuButton {...props} popup={MenuPopup} />;
+  return <MenuButton {...props} draw={drawMenu} />;
 }

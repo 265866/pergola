@@ -10,7 +10,7 @@ import { useText } from "../provider/text";
 import { FieldContext, isGiven } from "./field";
 import { markPlace, returnTo } from "./focus";
 import type { MenuChoice, MenuEntry, MenuHeading, MenuNote } from "./Menu";
-import type { MenuPopupProps } from "./MenuButton";
+import type { DrawMenu, MenuPopupProps } from "./MenuButton";
 import {
   Portal,
   useFirstFocus,
@@ -53,14 +53,12 @@ function toSections(items: readonly MenuEntry[]): MenuSection[] {
   return filled.map((section, index) => ({ ...section, divided: section.divided && index > 0 }));
 }
 
-/** The open menu. */
-export function MenuPopup(props: MenuPopupProps): ReactElement {
-  return (
-    <Portal className="pg-menu-portal">
-      <Popup {...props} />
-    </Portal>
-  );
-}
+/** Draws the open menu at the end of the page. */
+export const drawMenu: DrawMenu = (props) => (
+  <Portal className="pg-menu-portal">
+    <Popup {...props} />
+  </Portal>
+);
 
 function Popup({
   id,
