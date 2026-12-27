@@ -17,7 +17,7 @@ and says so here.
   `useLayer(isOpen)` in each dialog that is your own, comes from another package, or is a `<dialog>`. Toasts then wait
   until it closes, and shortcuts rest as before. Without it a toast may cover the dialog, and under a modal `<dialog>` it
   cannot be pressed. If you call `useLayer` for something else already, toasts wait for that too.
-- **A toast takes a press only once it has stood still for 0.4 seconds,** and only for the button that the press began on. A
+- **A toast takes a press only once it has been in its place for 0.4 seconds,** and only for the button that the press began on. A
   key, a screen reader and a script press at once. **What to do:** nothing in an app. A browser test, or one with
   `userEvent`, that presses a toast waits that long first. `fireEvent.click` and `element.click()` need no wait.
 - In a window less than 600px high, or 760px with a dialog open, one toast shows at a time, the newest.
@@ -29,8 +29,8 @@ and says so here.
 
 - **A press on a toast runs what the finger went down on, or nothing.** When the toast left or was replaced meanwhile, the
   action of the next one ran, or the page under it got the press. From the first touch until the click nothing in the
-  list changes now, nor does it move with the page's banner, for 3 seconds at most. One that leaves keeps its place for
-  0.4 seconds, for the second tap of two.
+  list changes now, nor does it move with the page's banner, for 3 seconds at most. Where one was, an
+  empty box takes every press for 0.4 seconds, for the second tap of two.
 - No toast leaves unseen: time stands still while the list is taller than its room.
 - **A menu whose file is still on its way takes nothing from a reader who has gone on.** It opened later all the same, took
   the focus from another field, and Enter there ran an action. Any key, a press elsewhere and focus that moves on now end
