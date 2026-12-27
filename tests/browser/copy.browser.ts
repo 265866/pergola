@@ -129,6 +129,89 @@ test.if((process.env.PERGOLA_ENGINE ?? "chromium") === "chromium")(
   30_000,
 );
 
+test.if((process.env.PERGOLA_ENGINE ?? "chromium") === "chromium")(
+  "whatever is refused, and whichever ends first, no text is kept after both have ended",
+  async () => {
+    const page = await browser.newPage();
+    await page.goto(server.url.href);
+    const count = await page.evaluate(async () => {
+      const { copyText } = window as unknown as {
+        copyText(source: string | (() => string | Promise<string>)): Promise<boolean>;
+      };
+      const turn = () => new Promise((resolve) => setTimeout(resolve));
+      const no = () => new Error("refused");
+      document.execCommand = () => false;
+      let runs = 0;
+      const flags = [true, false];
+      for (const isFirstAllowed of flags)
+        for (const isNextAllowed of flags)
+          for (const comes of ["early", "between", "last"])
+            for (const isNextEarly of flags) {
+              runs += 1;
+              const name = (which: string) => ["sesame", which, runs].join("-");
+              const [text, first, next] = [0, 0, 0].map(() => Promise.withResolvers<void>()) as [
+                PromiseWithResolvers<void>,
+                PromiseWithResolvers<void>,
+                PromiseWithResolvers<void>,
+              ];
+              const clipboard = {
+                write: async ([item]: ClipboardItem[]) => {
+                  await first.promise;
+                  await item?.getType("text/plain");
+                },
+                writeText: () => next.promise,
+              };
+              Object.defineProperty(navigator, "clipboard", {
+                value: clipboard,
+                configurable: true,
+              });
+              // The first waits for its text. The browser may refuse it before there is any.
+              const one = copyText(() => text.promise.then(() => name("one")));
+              if (comes === "early") {
+                text.resolve();
+                await turn();
+              }
+              const end = async (it: PromiseWithResolvers<void>, isAllowed: boolean) => {
+                if (isAllowed) it.resolve();
+                else it.reject(no());
+                await turn();
+              };
+              if (!isNextEarly) await end(first, isFirstAllowed);
+              if (comes === "between") {
+                text.resolve();
+                await turn();
+              }
+              const two = copyText(() => name("two"));
+              await end(next, isNextAllowed);
+              if (isNextEarly) await end(first, isFirstAllowed);
+              text.resolve();
+              await Promise.all([one, two]);
+              await turn();
+            }
+      // A fresh one after all of them, as the review did.
+      Object.defineProperty(navigator, "clipboard", {
+        value: { writeText: async () => {} },
+        configurable: true,
+      });
+      await copyText(() => ["sesame", "fresh", runs].join("-"));
+      await turn();
+      return runs;
+    });
+    expect(count).toBe(24);
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send("HeapProfiler.enable");
+    await cdp.send("HeapProfiler.collectGarbage");
+    let heap = "";
+    cdp.on("HeapProfiler.addHeapSnapshotChunk", ({ chunk }) => {
+      heap += chunk;
+    });
+    await cdp.send("HeapProfiler.takeHeapSnapshot", {});
+    expect([...new Set(heap.match(/sesame-(?:one|two|fresh)-\d+/g))]).toEqual([]);
+    await page.close();
+  },
+  30_000,
+);
+
 test("what is pasted is the newest text, also when the write before it ends last", async () => {
   const context = await browser.newContext();
   // Without a window, Chromium refuses what the tab in front of somebody may do.
