@@ -3,6 +3,41 @@
 Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a minor version may break things,
 and says so here.
 
+## 0.1.6 - 2026-12-27
+
+An app has nothing to change, except the hashes in its policy if they are written down by hand.
+
+### Changed
+
+- **Toasts wait while something covers the page,** and their time waits with them. They no longer look for another place.
+  Under a dialog of the library only a toast of tone `danger` shows, and the rest comes once it closes. Under the phone's
+  menu and under a `<dialog>` that is modal, all of them wait. Under any other dialog they wait for as long as it is where
+  they are. **What to do:** nothing. If the news belongs to the open dialog, say it in the dialog, as with `status`.
+- `drawPage` writes another script into the page. **What to do:** take the hashes that it returns, as LOADING.md says.
+- The number on the phone's menu button counts the links under a link too, where that link has no count of its own.
+
+### Fixed
+
+- **A menu whose file is still on its way takes nothing from a reader who has gone on.** It opened later all the same, took
+  the focus from another field, and Enter there ran its first action. Escape, a press elsewhere and focus that moves on
+  now end the wait. The button says that it is expanded only once the menu is there.
+- **A finger presses what it went down on, or nothing.** Held on a toast that left or was replaced meanwhile, it ran the
+  action of the next toast, or of the page under it.
+- **"Could not load" stays in view** beside a CopyButton with `quiet`. It faded with the button and could still be pressed,
+  which loaded the page again.
+- A copy that waits for its text writes nothing once its button is gone, offers another value or was reset. A text is not
+  kept in memory for longer than a write may need it, nor by the window to copy by hand after it closes. That window does
+  not open for a button that is disabled by then.
+- A toast's time runs only while the toast can be seen, and in a low window the newest one is in view.
+- A dialog that stays in the page hidden no longer holds toasts back, and one that is moved over them is noticed.
+- With two shells on a page, one that changes or goes no longer takes back what the other says on `<html>`. When an app
+  fails as it takes over a page from `drawPage`, what that page said there goes too.
+- A press on Refresh that waits for a read calls the `onRefresh` of that moment. It called the next one, so another item or
+  account was read twice.
+- The name beside a folded sidebar's icon goes with Escape, and when the sidebar unfolds.
+- While a toast stands, a text that changes elsewhere no longer makes the library look through the page.
+- LOADING.md: the example for files that outlast a release put the parts that come later into the first file.
+
 ## 0.1.5 - 2026-12-27
 
 An app has nothing to change.
@@ -38,7 +73,10 @@ An app has nothing to change.
   LOADING.md lists: `pergola-whole`, `pergola-late`, and `pergola-no-menu` for an app without menus in its pages, whose one
   script is 5 kB smaller with it. **For a Vite build into one script,** add `pergola-whole`.
 - With Vite, the parts that come later are fetched as soon as the page has nothing else to do. So a page that stays open
-  while the app is updated has its menu.
+  while the app is updated has its menu. The window to copy by hand is fetched ahead only on plain HTTP, where a browser
+  may well refuse to copy. Elsewhere it comes with the first copy that fails.
+- There is a new label, `reload`. **What to do:** nothing with `labels` on the provider. An app that keeps a whole
+  `PergolaLabels` of its own adds it, or TypeScript refuses that.
 - `drawPage` writes another script into the page. **What to do:** take the hashes that it returns, as LOADING.md says.
 - A few boxes are elsewhere, for an app with styles or tests of its own that reach into the library: the phone's status is
   beside `pg-strip-end` and no longer in it, and what a `ThemeSwitch` shows of a choice is in a `pg-theme-switch-face`.
