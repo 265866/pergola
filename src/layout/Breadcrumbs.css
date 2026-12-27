@@ -78,8 +78,12 @@
 
     .pg-crumb[href] {
       min-width: var(--pg-touch);
-      text-align: start;
+      text-align: center;
       padding-block: calc((var(--pg-touch) - 1lh) / 2);
+    }
+
+    .pg-crumbs-item:first-child > .pg-crumb {
+      text-align: start;
     }
   }
 }
