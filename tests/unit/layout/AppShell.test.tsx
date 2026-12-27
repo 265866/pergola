@@ -216,6 +216,19 @@ test("a menu that was opened under another width is closed", () => {
   }
 });
 
+test("a menu closes when the frame gets a top bar instead", () => {
+  const shell = (layout: "sidebar" | "topbar") => (
+    <AppShell brand="Lookout" nav={nav} currentPath="#0" layout={layout}>
+      <Page title="A" />
+    </AppShell>
+  );
+  const { rerender } = show(shell("sidebar"));
+  act(() => screen.getByRole("button", { name: "Open menu" }).click());
+  rerender(shell("topbar"));
+  expect(isLayerOpen()).toBe(false);
+  expect(document.querySelector("main")?.hasAttribute("inert")).toBe(false);
+});
+
 test("two shells each say what is theirs, and one that goes takes back only that", () => {
   const { dataset } = document.documentElement;
   const both = (hasTop: boolean) => (

@@ -84,7 +84,7 @@ export function AppShell({
   const [collapsed, setCollapsed] = useStoredFlag(collapsedKey, defaultCollapsed);
   /** The `phoneBelow` that the menu was opened under. With another one it may be no menu any more. */
   const [menuAt, setMenuAt] = useState<number | null>(null);
-  const menuOpen = menuAt === phoneBelow;
+  const menuOpen = menuAt === phoneBelow && layout === "sidebar";
   if (menuAt !== null && !menuOpen) setMenuAt(null);
   const [menuUsed, setMenuUsed] = useState(false);
   const [barHidden, setBarHidden] = useState(false);
