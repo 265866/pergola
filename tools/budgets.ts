@@ -8,7 +8,13 @@ import { type Counts, count } from "./count";
  */
 
 /**
- * Script and styles of a page that is built with Bun and with Vite. A build may be 1% larger.
+ * Script and styles that a page starts with, built with Bun and with Vite. Each app has another page that is fetched
+ * when it is opened. A build may be 1% larger.
+ *
+ * In 0.1.3 the menu of a page's actions is fetched only once there is one, and sorting cards needs no list of the
+ * library's own. So `frame` and `overview` start with 3,900 to 5,000 bytes less. The other limits are what 0.1.2 has,
+ * measured in the same way, and higher than they were: until then the apps had no second page, and to cut an
+ * app's script in two costs Bun 2,000 to 6,000 bytes by itself.
  *
  * What was added before 0.1.0, against the first measure, and why:
  * - `frame`, 800 bytes with Bun: a popup follows its control and gives focus back to one that is there. One order of
@@ -26,11 +32,11 @@ import { type Counts, count } from "./count";
  * when they change.
  */
 const BYTES = {
-  button: { bun: 59_978, vite: 60_953, trimmed: 2_772 },
-  frame: { bun: 75_311, vite: 74_332, trimmed: 7_796 },
-  overview: { bun: 90_577, vite: 89_143, trimmed: 14_085 },
-  form: { bun: 81_800, vite: 80_341, trimmed: 9_395 },
-  everything: { bun: 114_755, vite: 112_375, trimmed: 19_423 },
+  button: { bun: 62_665, vite: 61_790, trimmed: 2_772 },
+  frame: { bun: 74_440, vite: 71_812, trimmed: 7_853 },
+  overview: { bun: 90_070, vite: 85_425, trimmed: 14_085 },
+  form: { bun: 85_990, vite: 81_161, trimmed: 9_484 },
+  everything: { bun: 121_099, vite: 113_435, trimmed: 19_423 },
 } as const;
 /**
  * `styles.css`, which is the same for every page. In 0.1.2 it grew by 650 bytes, and the trimmed styles by what a page

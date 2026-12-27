@@ -22,10 +22,21 @@ interface Starts {
 const APPS = ["button", "frame", "overview", "form", "everything"] as const;
 const HOUR = 3_600_000;
 
+/**
+ * The app with a page that is fetched when it is opened. Without one, the library's own `import()` would be the
+ * only reason to cut the script up. An app that does it at all has such a page.
+ */
+async function addLaterPage(stage: Stage, app: string): Promise<void> {
+  const source = `import "./${app}";
+Object.assign(window, { open: () => import("./later") });\n`;
+  await Bun.write(join(stage.work, `apps/${app}-paged.tsx`), source);
+}
+
 async function bytes(stage: Stage): Promise<Counts> {
+  await Promise.all(APPS.map((app) => addLaterPage(stage, app)));
   const jobs = APPS.flatMap((app) => (["bun", "vite"] as const).map((one) => [app, one] as const));
   const measure = async (app: string, bundler: Bundler) => {
-    const { js, css } = await build(stage, app, bundler);
+    const { js, css } = await build(stage, `${app}-paged`, bundler);
     const first = add(js.filter((file) => file.first).map(({ code }) => sizes(code)));
     return {
       [`${app}.${bundler}.js`]: first.brotli,
