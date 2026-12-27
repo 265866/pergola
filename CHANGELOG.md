@@ -20,7 +20,7 @@ and says so here.
   keeps toasts off a dialog, and the window of a CopyButton that may not copy, come later too. **What to do:** serve
   every script that the build writes, not only the first. A test that presses "More actions" waits for the menu, as with
   `findByRole`. A Bun build with `splitting: true` and no `import()` of its own is better without that option, as
-  LOADING.md says.
+  LOADING.md says. In one script, everything is still there from the start, and it is 0.1 to 3 kB larger than before.
 - The phone's menu button adds up all counts and alerts of its links, and red or yellow dots, in the worst of their
   tones. Until now it counted red ones only. Its name reads what the badges say, such as "Open menu, 4 running, 3 new",
   or "3 need attention" when all of them do. **What to do:** give `attention` for another number, and 0 for none.
