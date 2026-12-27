@@ -78,7 +78,7 @@
 
     .pg-crumb[href] {
       min-width: var(--pg-touch);
-      text-align: center;
+      text-align: start;
       padding-block: calc((var(--pg-touch) - 1lh) / 2);
     }
   }
