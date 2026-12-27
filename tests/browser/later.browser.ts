@@ -75,7 +75,7 @@ const open = async (path: string) => {
   const page = await browser.newPage();
   page.setDefaultTimeout(5000);
   await page.goto(new URL(path, server.url).href);
-  await page.getByRole("heading", { name: "Item" }).waitFor();
+  await page.getByRole("heading", { name: "Item" }).waitFor({ state: "attached" });
   return page;
 };
 
@@ -132,11 +132,8 @@ test("a menu that cannot be fetched closes, and another press tries again", asyn
   );
   // The app's own report of errors hears of it.
   expect(errors).toHaveLength(1);
-  // Chromium asks for the file again. The others keep what they were told until the page is loaded anew.
-  if (browser.browserType().name() === "chromium") {
-    answer = async () => true;
-    await button.click();
-    await page.getByRole("menu", { name: "More actions" }).waitFor();
-  }
+  answer = async () => true;
+  await button.click();
+  await page.getByRole("menu", { name: "More actions" }).waitFor();
   await page.close();
 });
