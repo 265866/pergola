@@ -118,6 +118,43 @@ const EVENTS = [
   "dblclick",
 ] as const;
 
+let left: { box: Box; until: number; isGone: boolean }[] = [];
+let gesture: "free" | "toast" | "stopped" = "free";
+
+const isOnToast = ({ target }: Event) =>
+  target instanceof Element && target.closest(".pg-toast") !== null;
+
+function begin(event: PointerEvent): typeof gesture {
+  if (event.pointerType === "mouse") return "free";
+  const { clientX: x, clientY: y } = event;
+  const now = performance.now();
+  left = left.filter(({ until }) => until > now);
+  const isOn = isOnToast(event);
+  const isStopped = left.some(
+    // Another toast may be where one went, and the second tap is not for that either.
+    ({ box, isGone }) =>
+      (isGone || !isOn) && x >= box.left && x <= box.right && y >= box.top && y <= box.bottom,
+  );
+  if (isStopped) return "stopped";
+  return isOn ? "toast" : "free";
+}
+
+function guard(event: Event): void {
+  if (event.type === "pointerdown") gesture = begin(event as PointerEvent);
+  // A key or a screen reader presses a button with a click that no finger began.
+  if (event.type === "click" && (event as MouseEvent).detail === 0) return;
+  if (gesture === "free" || (gesture === "toast" && isOnToast(event))) return;
+  event.stopImmediatePropagation();
+  if (event.cancelable) event.preventDefault();
+}
+
+let rest: ReturnType<typeof setTimeout> | undefined;
+/** Not for longer than it takes: a page that may stop a touch scrolls only once its script has answered. */
+const stopGuard = () => {
+  gesture = "free";
+  for (const type of EVENTS) window.removeEventListener(type, guard, { capture: true });
+};
+
 /**
  * Stops the second tap of a double tap on Dismiss, a tap on a toast that has just gone or moved, and one that
  * began on a toast and ended after it. A mouse holds the toasts while it is over them, so it needs none of this.
@@ -141,10 +178,10 @@ function guardTaps(toasts: HTMLElement): () => void {
     );
   };
   let places = read();
-  let left: { box: Box; until: number; isGone: boolean }[] = [];
   const follow = () => {
     const now = read();
     const time = performance.now();
+    left = left.filter(({ until }) => until > time);
     for (const [id, box] of places) {
       const next = now.get(id);
       if (!next) left.push({ box, until: time + GONE, isGone: true });
@@ -157,47 +194,23 @@ function guardTaps(toasts: HTMLElement): () => void {
     places = read();
   };
 
-  let gesture: "free" | "toast" | "stopped" = "free";
-  const isOnToast = ({ target }: Event) =>
-    target instanceof Element && toasts.contains(target) && target.closest(".pg-toast") !== null;
-  const start = (event: PointerEvent): typeof gesture => {
-    if (event.pointerType === "mouse") return "free";
-    const { clientX: x, clientY: y, timeStamp } = event;
-    left = left.filter(({ until }) => until > timeStamp);
-    const isOn = isOnToast(event);
-    const isStopped = left.some(
-      // Another toast may be where one went, and the second tap is not for that either.
-      ({ box, isGone }) =>
-        (isGone || !isOn) && x >= box.left && x <= box.right && y >= box.top && y <= box.bottom,
-    );
-    if (isStopped) return "stopped";
-    return isOn ? "toast" : "free";
-  };
-  const guard = (event: Event) => {
-    if (event.type === "pointerdown") gesture = start(event as PointerEvent);
-    // A key or a screen reader presses a button with a click that no finger began.
-    if (event.type === "click" && (event as MouseEvent).detail === 0) return;
-    if (gesture === "free" || (gesture === "toast" && isOnToast(event))) return;
-    event.stopImmediatePropagation();
-    if (event.cancelable) event.preventDefault();
-  };
-
+  clearTimeout(rest);
+  // The same function twice is one listener.
+  for (const type of EVENTS)
+    window.addEventListener(type, guard, { capture: true, passive: false });
   const changes = new MutationObserver(follow);
   changes.observe(toasts, { childList: true, subtree: true, attributeFilter: ["style"] });
   const sizes = new ResizeObserver(follow);
   sizes.observe(toasts);
   toasts.addEventListener("scroll", settle);
-  for (const type of EVENTS)
-    window.addEventListener(type, guard, { capture: true, passive: false });
   return () => {
     follow();
     changes.disconnect();
     sizes.disconnect();
     toasts.removeEventListener("scroll", settle);
     // The last toast may still get the second tap.
-    setTimeout(() => {
-      for (const type of EVENTS) window.removeEventListener(type, guard, { capture: true });
-    }, GONE);
+    clearTimeout(rest);
+    rest = setTimeout(stopGuard, GONE);
   };
 }
 

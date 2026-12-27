@@ -34,7 +34,7 @@ and says so here.
 - NeedsYouList hides what it announced as soon as the app's `formatText` hides it. The sentence was kept as it was first
   read out, with an address in it.
 - When a copy that was overtaken ends after the newer one, the newer text is written once more. No browser promises the
-  order. If it refuses the second time, "Copied" goes.
+  order. Firefox and Safari allow it within about five seconds of a press. If it is refused, "Copied" goes.
 - IconButton and CopyButton keep their width in a narrow line, and with it what a finger hits.
 - On a phone, toasts no longer cover an open dialog that the app draws itself, nor push the buttons of the library's own
   out of a low window. They take the room above or under it, or wait until it closes, and their time waits with them.

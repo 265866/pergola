@@ -15,7 +15,8 @@ for, not which app asked.
 - `bun run gallery` serves every part in every state.
 - `bun test tests/unit/<folder>` runs one group's tests. `bun run test:browser` drives Chromium.
   One file alone is `PERGOLA_BROWSER=1 bun test --timeout 30000 ./tests/browser/<file>`. With
-  `PERGOLA_ENGINE=firefox` or `webkit` as well, `tabs.browser.ts`, `early.browser.ts` and `copy.browser.ts` run in that engine.
+  `PERGOLA_ENGINE=firefox` or `webkit` as well, the files `tabs`, `early`, `copy`, `later` and
+  `toasting` run in that engine.
 - `bun run test:popups` drives dialogs, menus, selects, comboboxes and toasts. `--browser firefox` or
   `webkit` picks another engine, and `--only <case>` one case.
 - `bun run screenshots:update <Part>` saves new pictures for the parts named. **Look at them** before
