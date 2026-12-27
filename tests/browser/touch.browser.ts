@@ -72,6 +72,36 @@ test.each([
   expect(Math.min(...(widths ?? [0]))).toBeGreaterThanOrEqual(least);
 });
 
+test("a button that reads as text answers to 44px, in a line, in a table and by itself", async () => {
+  const { page } = await open({ part: "Button", width: 390 });
+  const missed = await page.evaluate(() => {
+    const link = document.querySelector<HTMLElement>('.pg-button[data-variant="link"]');
+    if (!link) return ["there is none"];
+    const places = {
+      text: '<p style="margin:60px 0">Some words <i></i> and more.</p>',
+      alone: '<div style="margin:60px 0"><i></i></div>',
+      table:
+        '<div class="pg-table-row" style="margin:60px 0;min-height:44px"><div class="pg-table-cell"><i></i></div></div>',
+    };
+    const out: string[] = [];
+    for (const [name, html] of Object.entries(places)) {
+      const box = document.createElement("div");
+      box.innerHTML = html;
+      document.body.append(box);
+      const own = link.cloneNode(true) as HTMLElement;
+      box.querySelector("i")?.replaceWith(own);
+      own.scrollIntoView({ block: "center" });
+      const { left, width, top, height } = own.getBoundingClientRect();
+      for (const away of [-20, 20]) {
+        const hit = document.elementFromPoint(left + width / 2, top + height / 2 + away);
+        if (hit?.closest("button, a") !== own) out.push(`${name}, ${away}px from its middle`);
+      }
+    }
+    return out;
+  });
+  expect(missed).toEqual([]);
+});
+
 describe("on the narrowest phone", () => {
   test("the page's name fits between the way back and a status", async () => {
     const { page } = await open({
@@ -90,26 +120,64 @@ describe("on the narrowest phone", () => {
     expect(back).toBeGreaterThanOrEqual(6);
   });
 
-  test("a status that is too long gives way before the page's name does", async () => {
+  /** What is drawn of the name and of the status, and what each of them needs. */
+  const strip = async (name: string, status: string, more: { back: boolean; age: string }) => {
     const { page } = await open({
       part: "AppShell",
       state: "A way back beside a status",
       width: 320,
     });
-    const widths = await page.evaluate(() => {
-      const label = document.querySelector(".pg-strip-phone-status .pg-status-text");
-      if (label) label.textContent = "Connected to the phone in the kitchen, 3 minutes behind";
-      const title = document.querySelector<HTMLElement>(".pg-strip-title");
-      const end = document.querySelector(".pg-strip-end")?.getBoundingClientRect();
-      return {
-        title: title?.clientWidth ?? 0,
-        end: end?.right ?? 999,
-        all: document.documentElement.scrollWidth,
-      };
-    });
-    expect(widths.title).toBeGreaterThan(100);
-    expect(widths.end).toBeLessThanOrEqual(320);
-    expect(widths.all).toBe(320);
+    return page.evaluate(
+      ([title, state, { back, age }]) => {
+        const at = (selector: string) => document.querySelector<HTMLElement>(selector);
+        const [named, said] = [at(".pg-strip-title"), at(".pg-strip-phone-status .pg-status-text")];
+        const end = at(".pg-strip-end");
+        if (!named || !said || !end) throw new Error("There is no strip");
+        named.textContent = title;
+        said.textContent = state;
+        end.textContent = age;
+        if (!back) at(".pg-strip-back")?.remove();
+        const [own, other] = [named.getBoundingClientRect(), said.getBoundingClientRect()];
+        return {
+          name: { is: named.clientWidth, needs: named.scrollWidth },
+          status: { is: said.clientWidth, needs: said.scrollWidth },
+          apart: other.left - own.right,
+          end: Math.max(other.right, end.getBoundingClientRect().right),
+          page: document.documentElement.scrollWidth,
+        };
+      },
+      [name, status, more] as const,
+    );
+  };
+
+  test("a name and a status that both fit are both whole", async () => {
+    for (const [name, status, more] of [
+      ["Services", "3 down, 2 unknown", { back: false, age: "just now" }],
+      ["Services", "3 down, 2 unknown", { back: true, age: "" }],
+      ["example/a-long-name", "Up", { back: false, age: "just now" }],
+    ] as const) {
+      const shown = await strip(name, status, more);
+      expect([name, shown.name.is, shown.status.is]).toEqual([
+        name,
+        shown.name.needs,
+        shown.status.needs,
+      ]);
+      expect(shown.apart).toBeGreaterThanOrEqual(8);
+      expect(shown.end).toBeLessThanOrEqual(320);
+    }
+  });
+
+  test("a long status is cut, and the page's name stays whole or gets as much", async () => {
+    const LONG = "Connected to the phone in the kitchen, 3 minutes behind";
+    const short = await strip("Services", LONG, { back: true, age: "just now" });
+    expect(short.name.is).toBe(short.name.needs);
+    expect(short.status.is).toBeLessThan(short.status.needs);
+    expect(short.status.is).toBeGreaterThan(60);
+    const both = await strip("example/a-long-name-of-an-item", LONG, { back: true, age: "" });
+    expect(both.name.is).toBeGreaterThan(100);
+    // The status has a dot before its words, and is as wide with that.
+    expect(Math.abs(both.name.is - both.status.is)).toBeLessThan(25);
+    for (const { page, end } of [short, both]) expect([page, end <= 320]).toEqual([320, true]);
   });
 
   test("a button with words on a line of its own stays clear of its row's edges", async () => {

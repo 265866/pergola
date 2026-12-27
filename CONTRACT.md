@@ -45,7 +45,7 @@ tests its own logic with a passed-in value and lists the wait in its report.
 
 | Part                                | Needs                                                      |
 | ----------------------------------- | ---------------------------------------------------------- |
-| PageHeader                          | LaterMenu (D), MetaRow (B)                                 |
+| PageHeader                          | Menu (D) through `#late/menu`, MetaRow (B)                 |
 | PageStrip (built)                   | Breadcrumbs (A), UpdatedAgo (E)                            |
 | SignInScreen                        | Callout (B)                                                |
 | SettingsLayout                      | nothing                                                    |
@@ -97,7 +97,15 @@ inside it, and nothing that has a class. `styles.css` does not have it: a page o
 15. **Motion** uses `--pg-press` and `--pg-move`, which reduced motion turns off.
 16. **Two breakpoints**, 768px and 1192px. 1024px is only for `phoneBelow`. Parts inside a page follow
     the width of `@container pg-content`, not the window.
-17. **No dependency but React.** The library owns its popups: focus, placement, keys and typing ahead for
+17. **No `:has()`.** With one anywhere, Chromium checks it for every text that comes or goes. `check:css` refuses it.
+    A part sets an attribute, or styles what is inside of it. What the frame says to the whole page is on `<html>`:
+    `data-pg-top` for a top bar, `data-pg-bar` and `data-pg-menu` with the width below which the phone's bar or open menu
+    counts, and `data-pg-tabs` for tabs that stay, until those have measured themselves. `AppShell` sets them, and
+    `drawPage` for the first paint.
+18. **Late parts.** What few pages need is behind `#late/…`, which package.json points at `src/late/whole`, for a build
+    that has it from the start, or at `src/late/fetched`, which fetches it. Vite's production build takes the second, and
+    everything else the first. Never write `import()` anywhere else.
+19. **No dependency but React.** The library owns its popups: focus, placement, keys and typing ahead for
     Dialog, ConfirmDialog, Menu, Select and Combobox are in `popup.tsx`, `press.ts`, `focus.ts` and `overDialog.ts`.
     Everything else is plain HTML. `bun run test:popups` holds them to the ARIA patterns by keyboard,
     pointer, touch and accessibility tree. `verify` runs it in Chromium. After a change to a popup, run it
@@ -214,11 +222,11 @@ Shades are worked out on the root, so setting `--pg-page` on an element lower do
   Until something has loaded, it says "Loading" while a read runs. It sticks under the banner.
 - **PageHeader states:** title only; count; status; one line of facts; one to many actions; actions that
   are busy or blocked; `end` content; a title that wraps anywhere.
-- **The menu** is fetched as soon as a page has actions that need one, and not before. Its button is drawn from the
-  start and stays the same element. Pressed too early, it opens once the menu has come. When that cannot be fetched, it
-  closes, the app's error report hears of it, and another press tries again.
-- **Strip on a phone:** a status takes at most 40% of the width, and a `StatusLabel` is cut there with an ellipsis, so
-  the page's name keeps the rest.
+- **The menu** is there from the start, or fetched later where the build makes files, as "Late parts" says. Its button is
+  the same either way. Pressed too early, it opens once the menu has come. When that cannot be fetched, a message says
+  so and offers to load the page again, the app's error report hears of it, and another press tries again.
+- **Strip on a phone:** the age and Refresh take what they need. The name and the status each get what they need of the
+  rest, and half of it when both are too long. A `StatusLabel` is then cut with an ellipsis.
 - **Actions:** on a desktop up to three are buttons and the rest are in a menu. Buttons keep the order
   the app gives. The `primary` one and those marked `keep` are chosen first. `danger` ones always go to
   the menu when it exists, last. An action with a `disabledReason` shows it under the button, or in the
@@ -379,7 +387,7 @@ Shades are worked out on the root, so setting `--pg-page` on an element lower do
 - **Phone:** title, tag, age and the short label. The detail is behind the first row's toggle for all but
   the first item.
 - What it announced stays in the page for a screen reader, and is formatted anew with each draw. So text that the app
-  begins to hide is hidden there too.
+  begins to hide goes there too. It is empty then, because in other words it would be read out again.
 - A first load draws two items as tall as real ones. An empty list that refreshes keeps its calm line, and
   one that never loaded does not say that nothing waits.
 - **Classes:** `pg-needs`, `pg-needs-count`, `pg-needs-item`, `-icon`, `-head`, `-title`, `-code`,
@@ -706,7 +714,8 @@ Shades are worked out on the root, so setting `--pg-page` on an element lower do
   the dialog closes.
 - For half a second, a tap where a toast was does nothing, also when another toast is there by then. A tap that began on a
   toast never ends on something else. Neither applies to a mouse or to keys.
-- The code for these two is fetched once the page has started. Until then, or without it, toasts have their usual place.
+- Where the build makes files, the code for these two is fetched once the page has nothing else to do, or with the first
+  toast. Until then, or without it, toasts have their usual place.
 - **Phone:** under the strip, or at the very top while a dialog is open.
 - **Classes:** `pg-toasts`, `pg-toast`, `-icon`, `-words`, `-title`, `-detail`, `-action`, `-close`.
 - **Settled:** no toast is ever made inert by the limit, errors included.
@@ -838,7 +847,7 @@ Shades are worked out on the root, so setting `--pg-page` on an element lower do
 - **States:** idle, copied, failed with the value shown; icon only or with its label; quiet.
 - Copies exactly `value`. A tick for two seconds and a polite "Copied" each time. When blocked it never
   says "Copied": it calls `onFailed`, or shows the whole value in a selected field. That field is in a
-  small dialog, because a table would clip it. Its code is fetched when that first happens.
+  small dialog, because a table would clip it. That is a late part too, and says so when its file is gone.
 - All of that belongs to one press. With another `value` the button is as if it was never pressed, and a slow copy
   of the one before it says nothing. A function is called once for a press, and what it made is also what the small
   dialog shows. Two functions look the same to it, so give it a `key`.

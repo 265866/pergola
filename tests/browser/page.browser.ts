@@ -3,6 +3,7 @@ import { join } from "node:path";
 import type { Browser, Page } from "playwright-core";
 import { createElement } from "react";
 import { renderToString } from "react-dom/server";
+import { AppShell, Page as ItemPage, Tabs } from "../../index";
 import { type DrawnPage, drawPage, type PageOptions, strictMarkup } from "../../page";
 import { app } from "../fixtures/drawn/app";
 import { Forms } from "../fixtures/drawn/formApp";
@@ -398,6 +399,76 @@ test("a sidebar that the reader folded is folded before the script, and stays so
     expect(problems).toEqual([]);
     await page.close();
   }
+});
+
+/** What a page keeps free for what stays in view, inside of the shell and in the window itself. */
+const kept = (page: Page) =>
+  page.evaluate(() => {
+    const read = (element: Element | null, name: string) =>
+      element ? getComputedStyle(element).getPropertyValue(name) : "";
+    const root = document.documentElement;
+    return {
+      content: read(document.querySelector(".pg-page-content"), "padding-bottom"),
+      above: read(root, "scroll-padding-top"),
+      below: read(root, "scroll-padding-bottom"),
+    };
+  });
+
+test("a phone's page keeps the same room free before its script as after it", async () => {
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  await page.goto(new URL("inside", server.url).href, { waitUntil: "commit" });
+  await page.getByRole("heading", { name: "Items", exact: true }).waitFor();
+  expect(await page.getByText("example/tools").count()).toBe(0);
+  const early = await kept(page);
+  expect(Number.parseFloat(early.content)).toBeGreaterThan(58);
+  expect(Number.parseFloat(early.below)).toBeGreaterThan(58);
+  await page.getByText("example/tools").waitFor();
+  expect(await kept(page)).toEqual(early);
+  // A server that only writes the markup has at least the content right.
+  const { parts } = await drawPage({ app, title: "Items", scripts: [] });
+  const markup = parts.body.replace(/<script>.*<\/script>/s, "");
+  const plain = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  await plain.setContent(`<link rel="stylesheet" href="${server.url.href}app.css">${markup}`);
+  await plain.waitForFunction(() => getComputedStyle(document.body).margin === "0px");
+  expect((await kept(plain)).content).toBe(early.content);
+  await plain.close();
+  await page.close();
+});
+
+test("a drawn page says what sticks: a top bar, tabs, and neither", async () => {
+  const draw = async (layout: "topbar" | "sidebar", sticky: boolean) => {
+    const tabs = createElement(Tabs, {
+      label: "Views",
+      sticky,
+      current: "all",
+      tabs: [{ id: "all", label: "All", href: "#all" }],
+    });
+    const { html } = await drawPage({
+      app: createElement(
+        AppShell,
+        { brand: "Lookout", layout, currentPath: "/", nav: [{ label: "Items", href: "/" }] },
+        createElement(ItemPage, { title: "Items", tabs }),
+      ),
+      title: "Items",
+      stylesheets: [`${server.url.href}app.css`],
+      scripts: [],
+    });
+    const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+    await page.setContent(html);
+    await page.waitForFunction(() => getComputedStyle(document.body).margin === "0px");
+    const { above } = await kept(page);
+    const said = await page.evaluate(() =>
+      Object.keys(document.documentElement.dataset).filter((name) =>
+        /^pg(Top|Bar|Tabs)/.test(name),
+      ),
+    );
+    await page.close();
+    return [Number.parseFloat(above), said];
+  };
+  // The strip or the bar, the line of tabs, and 12px.
+  expect(await draw("sidebar", false)).toEqual([44 + 12, ["pgBar"]]);
+  expect(await draw("sidebar", true)).toEqual([44 + 38 + 12, ["pgBar", "pgTabs"]]);
+  expect(await draw("topbar", true)).toEqual([52 + 38 + 12, ["pgTop", "pgTabs"]]);
 });
 
 test("the parts of a drawn page work in a page that the app's own build made", async () => {

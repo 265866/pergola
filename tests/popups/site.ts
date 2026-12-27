@@ -26,7 +26,8 @@ export async function site(checkout: string, speech: boolean, ssr: boolean) {
     await mkdir(example, { recursive: true });
     await cp(join(checkout, "src"), join(root, "src"), { recursive: true });
     for (const file of await readdir(checkout))
-      if (/\.(?:tsx?|css)$/.test(file)) await copyFile(join(checkout, file), join(root, file));
+      if (/^package\.json$|\.(?:tsx?|css)$/.test(file))
+        await copyFile(join(checkout, file), join(root, file));
     for (const file of ["fixture.tsx", "scenes.tsx", "client.tsx", "server.tsx"])
       await copyFile(join(import.meta.dir, file), join(example, file));
     const installed = await Bun.file(join(checkout, "node_modules/react/package.json")).exists();

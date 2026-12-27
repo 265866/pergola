@@ -156,6 +156,34 @@ test("the app can open the menu itself", () => {
   expect(screen.getByRole("dialog")).toBeTruthy();
 });
 
+test("tells the page of its layout, for what is outside of it, and takes that back", () => {
+  const said = () =>
+    Object.fromEntries(
+      Object.entries(document.documentElement.dataset).filter(([name]) =>
+        /^pg(Top|Bar|Menu)/.test(name),
+      ),
+    );
+  const before = said();
+  const { rerender, unmount } = show(
+    <AppShell brand="Lookout" nav={nav.slice(0, 3)} currentPath="#0" />,
+  );
+  expect(said()).toEqual({ ...before, pgBar: "768" });
+  rerender(<AppShell brand="Lookout" nav={nav.slice(0, 3)} currentPath="#0" phoneBelow={1024} />);
+  expect(said()).toEqual({ ...before, pgBar: "1024" });
+  rerender(
+    <AppShell brand="Lookout" nav={nav} currentPath="#0">
+      <Page title="Overview" />
+    </AppShell>,
+  );
+  expect(said()).toEqual(before);
+  act(() => screen.getByRole("button", { name: "Open menu" }).click());
+  expect(said()).toEqual({ ...before, pgMenu: "768" });
+  rerender(<AppShell brand="Lookout" nav={nav} currentPath="#0" layout="topbar" />);
+  expect(document.documentElement.hasAttribute("data-pg-top")).toBe(true);
+  unmount();
+  expect(said()).toEqual(before);
+});
+
 test("a top bar has no menu to open, so nothing can block the page behind one", () => {
   function Opener() {
     const { setMenuOpen } = useAppShell();

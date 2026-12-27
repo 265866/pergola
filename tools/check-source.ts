@@ -60,7 +60,9 @@ for (const file of files) {
     }
     if ((ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) && node.moduleSpecifier) {
       const to = (node.moduleSpecifier as ts.StringLiteral).text;
-      const base = join(dirname(file), to);
+      // Which of the ways to load a part late is for the build to say. The others hold less.
+      const late = to.startsWith("#late/");
+      const base = late ? to.replace("#late", "src/late/whole") : join(dirname(file), to);
       const next = [`${base}.ts`, `${base}.tsx`, `${base}/index.ts`].find((one) => files.has(one));
       if (next && loads(node)) imports.set(file, [...(imports.get(file) ?? []), next]);
     }
@@ -68,7 +70,7 @@ for (const file of files) {
       const from = (node.moduleSpecifier as ts.StringLiteral).text;
       if (/\.(?:css|json)$/.test(from)) report(node, "a part never imports a stylesheet");
       if (/\.tsx?$/.test(from)) report(node, "import without the file extension");
-      if (!from.startsWith(".") && !/^(?:react|react-dom)(?:\/|$)/.test(from)) {
+      if (!/^(?:\.|#late\/|(?:react|react-dom)(?:\/|$))/.test(from)) {
         report(node, `${from} is not a dependency of the library`);
       }
     }

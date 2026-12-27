@@ -70,6 +70,12 @@ for (const file of files) {
     if (!LAYERLESS.has(file) && !inLayer(rule)) report(line, "put every rule in @layer pergola");
     for (const selector of rule.selectors) {
       if (/#[\w-]/.test(selector)) report(line, `no ids in selectors: ${selector}`);
+      if (selector.includes(":has(")) {
+        report(
+          line,
+          `no :has(), which Chromium checks with every text that comes or goes: ${selector}`,
+        );
+      }
       const bare = selector.replace(/\[[^\]]*\]|"[^"]*"/g, "");
       for (const [, name = ""] of bare.matchAll(/\.([\w-]+)/g)) {
         if (!name.startsWith("pg-")) {

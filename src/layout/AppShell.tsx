@@ -152,6 +152,22 @@ export function AppShell({
     return () => window.removeEventListener("keydown", toggle);
   }, [layout, collapsed, setCollapsed]);
 
+  const bar = phone === "bar" && !barHidden;
+  // For what is outside of the shell, and the window itself.
+  useLayoutEffect(() => {
+    const { dataset } = document.documentElement;
+    const say = (name: string, value: string) => {
+      // Said again, it would make the browser look at the page again.
+      if (dataset[name] !== value) dataset[name] = value;
+    };
+    if (layout === "topbar") say("pgTop", "");
+    if (bar) say("pgBar", `${phoneBelow}`);
+    if (menuOpen) say("pgMenu", `${phoneBelow}`);
+    return () => {
+      for (const name of ["pgTop", "pgBar", "pgMenu"]) delete dataset[name];
+    };
+  }, [layout, bar, menuOpen, phoneBelow]);
+
   // Sticky parts sit under the banner, whose height depends on its text.
   const hasBanner = Boolean(banner);
   useLayoutEffect(() => {
@@ -220,7 +236,7 @@ export function AppShell({
         <main className="pg-shell-main" id={MAIN_ID} tabIndex={-1} inert={menuOpen}>
           {children}
         </main>
-        {phone === "bar" && !barHidden ? (
+        {bar ? (
           <PhoneBar
             items={items}
             current={findCurrent(phoneItems ? phoneItems.filter(isLink) : nav, currentPath)}
