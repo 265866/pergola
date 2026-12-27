@@ -308,6 +308,10 @@ export default defineConfig({
 The commands are files in the copy: `bun vendor/pergola/css-cli.ts src --out src/pergola.css` and
 `bun vendor/pergola/theme-check-cli.ts src/theme.css`.
 
+A test that builds the app with `Bun.build`, in Bun 1.3 and with the library linked into the project as in a workspace,
+says `Could not resolve: "#late/menu"`. Run it as `bun test ./tests/build.test.ts`, with `./`. Without that, `bun test` looks
+through the project first, and Bun 1.3 then no longer finds some files. Bun 1.4 does, and so does `bun build` in both.
+
 ## Develop
 
 ```sh
