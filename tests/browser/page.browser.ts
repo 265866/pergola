@@ -471,6 +471,73 @@ test("a drawn page says what sticks: a top bar, tabs, and neither", async () => 
   expect(await draw("topbar", true)).toEqual([52 + 38 + 12, ["pgTop", "pgTabs"]]);
 });
 
+test("what a drawn page says goes when the app fails as it takes over, and stays when it does not", async () => {
+  const root = JSON.stringify(join(ROOT, "index.ts"));
+  const files = {
+    "/frame.tsx": `import { AppShell, Page, Tabs } from ${root};
+      const tabs = <Tabs label="Views" sticky current="all" tabs={[{ id: "all", label: "All", href: "#all" }]} />;
+      export const frame = <AppShell brand="Lookout" layout="topbar" phoneNav="bar" nav={[{ label: "Items", href: "/" }]}
+        currentPath="/"><Page title="Items" tabs={tabs} /></AppShell>;`,
+    "/start.tsx": `import { Component } from "react"; import { hydrateRoot } from "react-dom/client";
+      import { frame } from "/frame.tsx";
+      class Boundary extends Component { state = { failed: false };
+        static getDerivedStateFromError() { return { failed: true }; }
+        render() { return this.state.failed ? <main>Plain</main> : this.props.children; } }
+      const Fails = () => { throw new Error("no"); };
+      hydrateRoot(document.getElementById("root"),
+        <Boundary>{location.pathname === "/fails" ? <Fails /> : frame}</Boundary>, { onRecoverableError() {} });
+      const root = document.getElementById("root");
+      const look = () => root.querySelector("main") && (!root.querySelector(".pg-shell") || location.pathname !== "/fails")
+        ? requestAnimationFrame(() => requestAnimationFrame(() => { document.title = "ready"; })) : requestAnimationFrame(look);
+      look();`,
+  };
+  const built = await Bun.build({
+    entrypoints: ["/start.tsx", "/frame.tsx"],
+    files,
+    root: ROOT,
+    target: "browser",
+    naming: "[name].[ext]",
+    define: { "process.env.NODE_ENV": '"production"' },
+  });
+  const script = await built.outputs.find(({ path }) => path.endsWith("start.js"))?.text();
+  const nav = [{ label: "Items", href: "/" }];
+  const tabs = createElement(Tabs, {
+    label: "Views",
+    sticky: true,
+    current: "all",
+    tabs: [{ id: "all", label: "All", href: "#all" }],
+  });
+  const { html } = await drawPage({
+    app: createElement(
+      AppShell,
+      { brand: "Lookout", layout: "topbar", phoneNav: "bar", nav, currentPath: "/" },
+      createElement(ItemPage, { title: "Items", tabs }),
+    ),
+    title: "Items",
+    scripts: ["/start.js"],
+  });
+  for (const [path, left] of [
+    ["fails", []],
+    ["works", ["pgTop", "pgBar"]],
+  ] as const) {
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    await page.route("**/*", (route) =>
+      route.request().url().endsWith("/start.js")
+        ? route.fulfill({ contentType: "text/javascript", body: script ?? "" })
+        : route.fulfill({ contentType: "text/html", body: html }),
+    );
+    await page.goto(new URL(path, server.url).href);
+    await page.waitForFunction(() => document.title === "ready");
+    const said = await page.evaluate(() =>
+      Object.keys(document.documentElement.dataset).filter((name) =>
+        /^pg(Top|Bar|Tabs)/.test(name),
+      ),
+    );
+    expect([path, said]).toEqual([path, [...left]]);
+    await page.close();
+  }
+});
+
 test("the parts of a drawn page work in a page that the app's own build made", async () => {
   const { parts, hashes } = await drawPage({ app, title: "Items", scripts: ["/app.js"] });
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
