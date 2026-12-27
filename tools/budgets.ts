@@ -63,6 +63,10 @@ const WORK: Record<string, Record<string, number>> = {
   },
   // A drawn page on a phone: the script takes over, eight rows come, and then a count in the navigation.
   start: { rendered: 164, commits: 4, domWrites: 36, layouts: 2, calls: 32_319, dates: 0 },
+  // A chart's library writes 600 texts to measure them. The browser may not look at the rest of the page for that. With
+  // one rule such as `:root:has(.pg-dialog)` it is 602 elements or more, and with those of 0.1.3 it was 485,000.
+  labels: { styles: 601, styled: 2 },
+  "labels-dialog": { styles: 601, styled: 2 },
   // 70 rows and a poll every 30 seconds.
   "hour-hidden": { wakeups: 0, polls: 0, rendered: 0, domWrites: 0 },
   "hour-visible": { wakeups: 3_246, polls: 120, rendered: 14_885, domWrites: 9_125 },

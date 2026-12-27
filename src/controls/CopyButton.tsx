@@ -94,6 +94,8 @@ export function CopyControl({
   const iconSize = size === "sm" ? 13 : 14;
   const icon = copied ? <IconCheck size={iconSize} /> : <IconCopy size={iconSize} />;
 
+  const hasWords = showLabel || disabledReason !== undefined;
+
   const copy = async () => {
     const source = typeof value === "function" ? once(value) : value;
     const copying = clipboard.copy(source);
@@ -123,8 +125,13 @@ export function CopyControl({
   };
 
   return (
-    <span className="pg-copy" data-quiet={quiet || undefined} data-state={clipboard.state}>
-      {showLabel || disabledReason !== undefined ? (
+    <span
+      className="pg-copy"
+      data-quiet={quiet || undefined}
+      data-icon={hasWords ? undefined : ""}
+      data-state={clipboard.state}
+    >
+      {hasWords ? (
         <Button size={size} icon={icon} disabledReason={disabledReason} onClick={copy}>
           <span className="pg-copy-label" data-text={text(name)} data-other={labels.copied}>
             {copied ? labels.copied : text(name)}

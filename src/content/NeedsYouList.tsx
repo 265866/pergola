@@ -423,7 +423,7 @@ function Item({
   return (
     <li ref={row} className="pg-needs-item" data-severity={severity} data-tone={tone}>
       <span className="pg-needs-icon">{icon ?? TONE_ICON[tone]}</span>
-      <div className="pg-needs-head pg-cover-host">
+      <div className="pg-needs-head pg-cover-host" data-toggles={detail ? "" : undefined}>
         <p className="pg-needs-meta">
           {severity === undefined ? null : <SeverityTag severity={severity} />}
           {category || dated ? (

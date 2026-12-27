@@ -1377,7 +1377,7 @@
     outline: none;
   }
 
-  .pg-text-field:has(.pg-text-field-input:focus) {
+  .pg-text-field:focus-within {
     border-color: var(--pg-focus);
     outline: 1px solid var(--pg-focus);
   }
@@ -1417,7 +1417,7 @@
   }
 
   @media (hover: hover) {
-    .pg-text-field:hover:not([data-blocked], :has(.pg-text-field-input:focus)) {
+    .pg-text-field:hover:not([data-blocked], :focus-within) {
       border-color: var(--pg-input-border-hover);
     }
 
@@ -1430,7 +1430,7 @@
     border-color: var(--pg-danger);
   }
 
-  .pg-text-field[data-invalid]:has(.pg-text-field-input:focus) {
+  .pg-text-field[data-invalid]:focus-within {
     outline-color: var(--pg-danger);
   }
 

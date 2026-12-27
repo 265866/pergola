@@ -15,6 +15,9 @@ export type Counts = Record<string, number>;
 interface Made {
   made: { dates: number };
 }
+interface Texts {
+  labels: { measure(count: number): number; dialog(open: boolean): void };
+}
 interface Starts {
   start: { begin(): void; answer(text: string): void; badge(count: number): void };
 }
@@ -213,6 +216,35 @@ async function start(browser: Browser, stage: Stage): Promise<Counts> {
   return { ...counts, "start.dates": after - before };
 }
 
+/**
+ * A page with a chart on a phone, whose library writes 600 texts one after the other, to measure them. Not one of the
+ * page's own elements may be styled anew for that.
+ */
+async function labels(browser: Browser, stage: Stage, open: boolean): Promise<Counts> {
+  const site = await openSite(stage, ["labels"]);
+  const context = await browser.newContext({ ...PHONE, ...STILL });
+  const { page, cdp, problems } = await openTab(context, site);
+  await page.addInitScript(installProbe, { count: true, clock: "still", at: 0 } as const);
+  await page.goto(`${site.url}labels.html`);
+  await page.locator("tbody tr").nth(39).waitFor({ state: "attached" });
+  await page.evaluate(() => document.fonts.ready);
+  if (open) {
+    await page.evaluate(() => (window as unknown as Texts).labels.dialog(true));
+    await page.getByRole("dialog").waitFor();
+  }
+  await page.evaluate(() => window.probe.quiet());
+  let sum = 0;
+  const work = await countWork(browser, page, cdp, async () => {
+    sum = await page.evaluate(() => (window as unknown as Texts).labels.measure(600));
+  });
+  if (sum === 0) throw new Error("No text had a width");
+  await context.close();
+  await site.close();
+  if (problems.length > 0) throw new Error(`labels: ${problems.join("; ")}`);
+  const name = open ? "labels-dialog" : "labels";
+  return { [`${name}.styles`]: work.styles, [`${name}.styled`]: work.styled };
+}
+
 /** What pressing Enter on something does, up to the moment the page is still again. */
 async function press(
   browser: Browser,
@@ -277,6 +309,8 @@ export async function count(
       inBrowser((browser) => start(browser, stage)),
       inBrowser((browser) => hour(browser, stage, true)),
       inBrowser((browser) => hour(browser, stage, false)),
+      inBrowser((browser) => labels(browser, stage, false)),
+      inBrowser((browser) => labels(browser, stage, true)),
       ...[MENU, ...(presses ? PRESSES : [])].map((scene) =>
         inBrowser((browser) => press(browser, stage, scene)),
       ),

@@ -18,7 +18,7 @@ import {
 } from "../lib/icons";
 import type { ActionItem } from "../lib/types";
 import { useLabels } from "../provider/context";
-import { isLayerOpen } from "../provider/layers";
+import { isLayerOpen, useIsDialogOpen } from "../provider/layers";
 import { useText } from "../provider/text";
 import { Button } from "./Button";
 import { isGiven } from "./field";
@@ -167,6 +167,7 @@ export function ToastHost({ max = DEFAULT_MAX }: ToastHostProps): ReactElement {
   // More problems than fit wait here, and come back when there is room.
   const shown = all.slice(-Math.max(1, max));
   const any = shown.length > 0;
+  const isOver = useIsDialogOpen();
   const region = useRef<HTMLElement>(null);
   /** Where focus was before it came to the toasts. */
   const before = useRef<Place | null>(null);
@@ -289,6 +290,7 @@ export function ToastHost({ max = DEFAULT_MAX }: ToastHostProps): ReactElement {
     <section
       className="pg-toasts"
       ref={region}
+      data-over={isOver || undefined}
       role={any ? "region" : undefined}
       aria-label={any ? labels.notifications : undefined}
       aria-keyshortcuts={any ? "F6" : undefined}

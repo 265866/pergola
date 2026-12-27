@@ -280,7 +280,12 @@ function Pick(props: ComboboxPickProps): ReactElement {
   if (trigger === "input") {
     return (
       <span className="pg-combobox" data-trigger={trigger} aria-owns={choices.owns}>
-        <span className="pg-combobox-box" data-size={props.size ?? "md"}>
+        <span
+          className="pg-combobox-box"
+          data-size={props.size ?? "md"}
+          data-invalid={choices.control["aria-invalid"] || undefined}
+          data-blocked={choices.control["aria-disabled"] || undefined}
+        >
           <input
             {...PLAIN}
             role="combobox"
@@ -350,7 +355,12 @@ function Free(props: ComboboxFreeProps): ReactElement {
   useEarlyText(control, value, type);
   return (
     <span className="pg-combobox" data-trigger="input" aria-owns={choices.owns}>
-      <span className="pg-combobox-box" data-size={props.size ?? "md"}>
+      <span
+        className="pg-combobox-box"
+        data-size={props.size ?? "md"}
+        data-invalid={choices.control["aria-invalid"] || undefined}
+        data-blocked={choices.control["aria-disabled"] || undefined}
+      >
         <input
           {...PLAIN}
           role="combobox"
