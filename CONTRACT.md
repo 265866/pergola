@@ -43,22 +43,22 @@ stub, which draws a dashed box with its name, so a test looks for a role or a na
 part. Hooks and format helpers that are not built throw. Until group E lands, a group that needs one
 tests its own logic with a passed-in value and lists the wait in its report.
 
-| Part                                | Needs                                                       |
-| ----------------------------------- | ----------------------------------------------------------- |
-| PageHeader                          | Menu (D), MetaRow (B)                                       |
-| PageStrip (built)                   | Breadcrumbs (A), UpdatedAgo (E)                             |
-| SignInScreen                        | Callout (B)                                                 |
-| SettingsLayout                      | nothing                                                     |
-| NeedsYouList                        | SeverityTag (B), `confirm` (D), RelativeTime (E)            |
-| Timeline                            | RelativeTime, `dayKey`, `formatDate` (E)                    |
-| KeyValue, CodeBlock                 | CopyButton (D)                                              |
-| DataTable                           | Select (D) for the sort menu, EmptyState and ErrorState (B) |
-| SearchField                         | useShortcuts (E), Keys (D) for the hint                     |
-| CopyButton                          | useClipboard (E)                                            |
-| ConfirmDialog                       | KeyValue, Callout (B)                                       |
-| ShortcutSheet                       | useShortcutList (E)                                         |
-| useUnsavedGuard                     | `confirm` (D)                                               |
-| RelativeTime, UpdatedAgo, Countdown | the format helpers (E)                                      |
+| Part                                | Needs                                                      |
+| ----------------------------------- | ---------------------------------------------------------- |
+| PageHeader                          | LaterMenu (D), MetaRow (B)                                 |
+| PageStrip (built)                   | Breadcrumbs (A), UpdatedAgo (E)                            |
+| SignInScreen                        | Callout (B)                                                |
+| SettingsLayout                      | nothing                                                    |
+| NeedsYouList                        | SeverityTag (B), `confirm` (D), RelativeTime (E)           |
+| Timeline                            | RelativeTime, `dayKey`, `formatDate` (E)                   |
+| KeyValue, CodeBlock                 | CopyButton (D)                                             |
+| DataTable                           | NativeSelect (D) to sort cards, EmptyState, ErrorState (B) |
+| SearchField                         | useShortcuts (E), Keys (D) for the hint                    |
+| CopyButton                          | useClipboard (E)                                           |
+| ConfirmDialog                       | KeyValue, Callout (B)                                      |
+| ShortcutSheet                       | useShortcutList (E)                                        |
+| useUnsavedGuard                     | `confirm` (D)                                              |
+| RelativeTime, UpdatedAgo, Countdown | the format helpers (E)                                     |
 
 ### Running text
 
@@ -98,7 +98,7 @@ inside it, and nothing that has a class. `styles.css` does not have it: a page o
 16. **Two breakpoints**, 768px and 1192px. 1024px is only for `phoneBelow`. Parts inside a page follow
     the width of `@container pg-content`, not the window.
 17. **No dependency but React.** The library owns its popups: focus, placement, keys and typing ahead for
-    Dialog, ConfirmDialog, Menu, Select and Combobox are in `popup.tsx`, `focus.ts` and `overDialog.ts`.
+    Dialog, ConfirmDialog, Menu, Select and Combobox are in `popup.tsx`, `press.ts`, `focus.ts` and `overDialog.ts`.
     Everything else is plain HTML. `bun run test:popups` holds them to the ARIA patterns by keyboard,
     pointer, touch and accessibility tree. `verify` runs it in Chromium. After a change to a popup, run it
     with `--browser firefox` and `--browser webkit` too.
@@ -190,6 +190,9 @@ Shades are worked out on the root, so setting `--pg-page` on an element lower do
 ### NavBadge (built)
 
 - A count hides at 0. Text such as "100+" shows as it is. A dot always shows, also on the current link.
+- On a phone the menu's button adds up what the links show: every count and alert, and each dot that is red or
+  yellow. It has the worst of their tones. Its name reads their labels, or how many need attention when all of them
+  do. `attention` on `AppShell` gives another number, and 0 hides it.
 - It is hidden from screen readers. The link reads its `label` after its own name.
 - **Classes:** `pg-nav-badge`, `pg-nav-dot`, `pg-nav-dot-text`, `pg-nav-dot-mark`.
 
@@ -206,10 +209,16 @@ Shades are worked out on the root, so setting `--pg-page` on an element lower do
   h1. Without one, `PageHeader` is. It sets the window's title. `notice` is under the title and above the
   tabs, for a callout that belongs to all of them.
 - **Strip:** crumbs or the page's name, then `stripEnd`, the updated time and Refresh. Refresh stays
-  focused while busy, and a rejected promise is announced. Newer data ends that failure, whoever read it.
+  focused while busy, and a rejected promise is announced. A press while a read runs is kept, and reads once more
+  after it: that read may have begun before what the reader wants to see. Newer data ends that failure, whoever read it.
   Until something has loaded, it says "Loading" while a read runs. It sticks under the banner.
 - **PageHeader states:** title only; count; status; one line of facts; one to many actions; actions that
   are busy or blocked; `end` content; a title that wraps anywhere.
+- **The menu** is fetched as soon as a page has actions that need one, and not before. Its button is drawn from the
+  start and stays the same element. Pressed too early, it opens once the menu has come. When that cannot be fetched, it
+  closes, the app's error report hears of it, and another press tries again.
+- **Strip on a phone:** a status takes at most 40% of the width, and a `StatusLabel` is cut there with an ellipsis, so
+  the page's name keeps the rest.
 - **Actions:** on a desktop up to three are buttons and the rest are in a menu. Buttons keep the order
   the app gives. The `primary` one and those marked `keep` are chosen first. `danger` ones always go to
   the menu when it exists, last. An action with a `disabledReason` shows it under the button, or in the
@@ -369,6 +378,8 @@ Shades are worked out on the root, so setting `--pg-page` on an element lower do
 - Without a `severity` an item has no tag, and its tone is neutral.
 - **Phone:** title, tag, age and the short label. The detail is behind the first row's toggle for all but
   the first item.
+- What it announced stays in the page for a screen reader, and is formatted anew with each draw. So text that the app
+  begins to hide is hidden there too.
 - A first load draws two items as tall as real ones. An empty list that refreshes keeps its calm line, and
   one that never loaded does not say that nothing waits.
 - **Classes:** `pg-needs`, `pg-needs-count`, `pg-needs-item`, `-icon`, `-head`, `-title`, `-code`,
@@ -536,7 +547,7 @@ Shades are worked out on the root, so setting `--pg-page` on an element lower do
   because the link is over the rest.
 - **Narrow:** columns of priority 4, 3 and 2 leave under 960, 760 and 600px of the table's own width.
   Under `cardsBelow` each row is a card: `card.line` and `card.side` place the cells, all columns are
-  back, and a sort menu stands above the rows. Two columns never share a place: the second gets its own
+  back, and a sort menu, which is the browser's own picker, stands above the rows. Two columns never share a place: the second gets its own
   line. All of it is container queries, with no measuring.
   `cardColumns="fit"` puts as many cards beside each other as have 300px each. They read from left to right, are as
   tall as their neighbors, and a group's line, or a row with a line `below`, takes the whole width.
@@ -608,7 +619,8 @@ Shades are worked out on the root, so setting `--pg-page` on an element lower do
 
 ### IconButton (built)
 
-- Named by `label`, which is also the tooltip unless there is a `title`. `spin` turns its own icon while busy, for Refresh.
+- Named by `label`, which is also the tooltip unless there is a `title`. `spin` turns its own icon while busy, for Refresh. With `aria-busy`
+  in the place of `busy` it still takes a press. It never shrinks in a narrow line.
 - Drawn at 28 or 32px with a 44px area on touch, which its margin keeps free. With `href` it is a link, and
   a button in the same place while it is busy or disabled. So the ref may get either element.
 - **Classes:** `pg-icon-button`, `-icon`, `-badge`, with `pg-button`.
@@ -688,6 +700,13 @@ Shades are worked out on the root, so setting `--pg-page` on an element lower do
   open, Tab past the last button goes back into it.
 - Text passes through `useText()` when drawn, so hiding addresses changes toasts already open.
 - Above dialogs, and usable while one is open. Publishes `--pg-toast-height` for pages that need it.
+- They never cover an open dialog, the library's or another with `role="dialog"`, `role="alertdialog"` or `<dialog open>`.
+  Where their usual place would, they take the room above or under it and scroll there. One of the library's gives way
+  down to its title, its buttons and 64px of its text. With less than 48px left they wait, and so does their time, until
+  the dialog closes.
+- For half a second, a tap where a toast was does nothing, also when another toast is there by then. A tap that began on a
+  toast never ends on something else. Neither applies to a mouse or to keys.
+- The code for these two is fetched once the page has started. Until then, or without it, toasts have their usual place.
 - **Phone:** under the strip, or at the very top while a dialog is open.
 - **Classes:** `pg-toasts`, `pg-toast`, `-icon`, `-words`, `-title`, `-detail`, `-action`, `-close`.
 - **Settled:** no toast is ever made inert by the limit, errors included.
@@ -697,7 +716,7 @@ Shades are worked out on the root, so setting `--pg-page` on an element lower do
 - **States:** hint, error, warning, optional, required, tag, action; a hidden label; a reserved line.
 - Wires `id`, `aria-describedby`, `aria-invalid` and `aria-required` through context for the library's
   controls and through a function for others. `aria-describedby` names only what is drawn. An error
-  replaces the hint. It is not an alert: the app moves focus with `focusFirstInvalid`.
+  replaces the hint, unless there is `keepHint`. It is not an alert: the app moves focus with `focusFirstInvalid`.
 - One control per field, because its label names one. A dialog or popup inside starts afresh.
 - `FieldGroup` is a real `<fieldset>` and never sets `disabled` on it, which would drop focus.
 - **Phone:** fields in a row stack.
@@ -819,7 +838,7 @@ Shades are worked out on the root, so setting `--pg-page` on an element lower do
 - **States:** idle, copied, failed with the value shown; icon only or with its label; quiet.
 - Copies exactly `value`. A tick for two seconds and a polite "Copied" each time. When blocked it never
   says "Copied": it calls `onFailed`, or shows the whole value in a selected field. That field is in a
-  small dialog, because a table would clip it.
+  small dialog, because a table would clip it. Its code is fetched when that first happens.
 - All of that belongs to one press. With another `value` the button is as if it was never pressed, and a slow copy
   of the one before it says nothing. A function is called once for a press, and what it made is also what the small
   dialog shows. Two functions look the same to it, so give it a `key`.
@@ -906,6 +925,9 @@ Shades are worked out on the root, so setting `--pg-page` on an element lower do
   first one comes back. Without it, or with a function, call `reset()`.
 - A page has one clipboard, so all copies on it are counted together, in every button and hook and in `copyText()`. The
   newest wins. An older one that still waits writes nothing and says nothing.
+- No browser promises that two writes end in the order they began, and one that has begun cannot be called back. When an
+  older one ends after the newest, the newest text is written once more. If the browser refuses that, because the press
+  was too long ago, "Copied" goes, since it is no longer true.
 - `state` goes back to "idle" before each copy, so a live region says "Copied" each time.
 - On plain HTTP a promise must settle within the few seconds that the browser still counts as the click.
 
