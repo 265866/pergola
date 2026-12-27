@@ -118,10 +118,11 @@ function tellPage(markup: string, rootId: string): string {
 
 /**
  * Whoever takes the page over says these for itself. When what was drawn is replaced by something else, because the
- * app failed as it took over, nobody does. The parts that hold these are watched, not all that changes in them.
+ * app failed as it took over, nobody does. Only what the page and these parts are in is watched, not all that changes
+ * in them, and it keeps none of them.
  */
 const TAKE_BACK = (rootId: string) =>
-  `const q=[[".pg-shell",["pgTop","pgBar"]],['.pg-tabs[data-sticky]',["pgTabs"]]].map(([c,n])=>[document.querySelector(c),c,n]),m=new MutationObserver(()=>{for(const[e,c,n]of q)if(e&&!e.isConnected&&!document.querySelector(c))for(const x of n)delete h[x]});for(const[e]of q)if(e)for(const p of[e.parentNode,document.getElementById(${literal(rootId)})])m.observe(p,{childList:true})`;
+  `const f=c=>document.querySelector(c),q=[".pg-shell",".pg-tabs[data-sticky]"],m=new MutationObserver(()=>{if(!f(q[0])){delete h.pgTop;delete h.pgBar}if(!f(q[1]))delete h.pgTabs});for(const c of q)if(f(c))m.observe(f(c).parentNode,{childList:true});m.observe(document.getElementById(${literal(rootId)}),{childList:true})`;
 
 /**
  * The first date a page writes takes long, in one piece. A page that waits for its data, and will say when that

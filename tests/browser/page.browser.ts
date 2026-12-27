@@ -484,11 +484,12 @@ test("what a drawn page says goes when the app fails as it takes over, and stays
         static getDerivedStateFromError() { return { failed: true }; }
         render() { return this.state.failed ? <main>Plain</main> : this.props.children; } }
       const Fails = () => { throw new Error("no"); };
+      window.drawn = new WeakRef(document.querySelector(".pg-shell"));
       hydrateRoot(document.getElementById("root"),
         <Boundary>{location.pathname === "/fails" ? <Fails /> : frame}</Boundary>, { onRecoverableError() {} });
       const root = document.getElementById("root");
       const look = () => root.querySelector("main") && (!root.querySelector(".pg-shell") || location.pathname !== "/fails")
-        ? requestAnimationFrame(() => requestAnimationFrame(() => { document.title = "ready"; })) : requestAnimationFrame(look);
+        ? requestAnimationFrame(() => requestAnimationFrame(() => { window.isReady = true; })) : requestAnimationFrame(look);
       look();`,
   };
   const built = await Bun.build({
@@ -527,13 +528,20 @@ test("what a drawn page says goes when the app fails as it takes over, and stays
         : route.fulfill({ contentType: "text/html", body: html }),
     );
     await page.goto(new URL(path, server.url).href);
-    await page.waitForFunction(() => document.title === "ready");
+    await page.waitForFunction(() => "isReady" in window);
     const said = await page.evaluate(() =>
       Object.keys(document.documentElement.dataset).filter((name) =>
         /^pg(Top|Bar|Tabs)/.test(name),
       ),
     );
     expect([path, said]).toEqual([path, [...left]]);
+    // What was drawn is let go once it is replaced.
+    const cdp = await page.context().newCDPSession(page);
+    for (let time = 0; time < 3; time += 1) await cdp.send("HeapProfiler.collectGarbage");
+    const isKept = await page.evaluate(
+      () => (window as unknown as { drawn: WeakRef<Element> }).drawn.deref() !== undefined,
+    );
+    expect([path, isKept]).toEqual([path, path === "works"]);
     await page.close();
   }
 });
