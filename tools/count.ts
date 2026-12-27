@@ -166,7 +166,7 @@ async function start(browser: Browser, stage: Stage): Promise<Counts> {
     drawn: { start: await drawAhead(stage) },
   });
   const context = await browser.newContext({ ...PHONE, ...STILL });
-  const { page, cdp, problems } = await openTab(context, site);
+  const { page, cdp, problems } = await openTab(context, site, { counts: true });
   await page.addInitScript(installProbe, { count: true, clock: "still", at: 0 } as const);
   await page.addInitScript(() => {
     const made = { dates: 0 };
@@ -227,7 +227,7 @@ async function start(browser: Browser, stage: Stage): Promise<Counts> {
 async function labels(browser: Browser, stage: Stage, open: boolean): Promise<Counts> {
   const site = await openSite(stage, ["labels"]);
   const context = await browser.newContext({ ...PHONE, ...STILL });
-  const { page, cdp, problems } = await openTab(context, site);
+  const { page, cdp, problems } = await openTab(context, site, { counts: true });
   await page.addInitScript(installProbe, { count: true, clock: "still", at: 0 } as const);
   await page.goto(`${site.url}labels.html`);
   await page.locator("tbody tr").nth(39).waitFor({ state: "attached" });
@@ -257,7 +257,7 @@ async function press(
 ): Promise<Counts> {
   const site = await openSite(stage, ["workbench"], { minify: false });
   const context = await browser.newContext({ ...DESKTOP, ...STILL });
-  const { page, cdp, problems } = await openTab(context, site);
+  const { page, cdp, problems } = await openTab(context, site, { counts: true });
   await page.addInitScript(installProbe, { count: true, clock: "still", at: 0 } as const);
   await page.goto(`${site.url}workbench.html?rows=${rows}`);
   await page.waitForFunction(

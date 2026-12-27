@@ -65,9 +65,35 @@ export interface Tab {
   problems: string[];
 }
 
-export async function openTab(context: BrowserContext, site: Site): Promise<Tab> {
+/** How long a page may take to show something, in milliseconds. */
+const PATIENCE = 8000;
+/** What `exercise` takes on a machine that has nothing else to do, on the slow side. */
+const USUAL = 100;
+
+/** A fixed piece of work, which takes as much longer as the machine is slow or busy. */
+function exercise(): number {
+  let sum = 0;
+  for (let index = 0; index < 40_000_000; index += 1) sum = (sum + index) % 1_000_003;
+  return sum;
+}
+
+/**
+ * How long to wait where work is counted and nothing is timed: longer by as much as this machine is slower than
+ * usual now, up to five times. So a page that is slow by itself still fails, and one on a busy machine does not.
+ */
+async function patienceNow(page: Page): Promise<number> {
+  const begun = performance.now();
+  await page.evaluate(exercise);
+  return PATIENCE * Math.min(5, Math.max(1, (performance.now() - begun) / USUAL));
+}
+
+export async function openTab(
+  context: BrowserContext,
+  site: Site,
+  { counts = false }: { counts?: boolean } = {},
+): Promise<Tab> {
   const page = await context.newPage();
-  page.setDefaultTimeout(8000);
+  page.setDefaultTimeout(counts ? await patienceNow(page) : PATIENCE);
   const problems: string[] = [];
   page.on("console", (message) => {
     if (message.type() === "error" || message.type() === "warning") problems.push(message.text());

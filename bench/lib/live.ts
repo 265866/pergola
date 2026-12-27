@@ -14,7 +14,7 @@ export async function openLive(
   { rows, every, count }: { rows: number; every: number | null; count: boolean },
 ) {
   const context = await browser.newContext({ ...DESKTOP, ...STILL });
-  const { page, cdp, problems } = await openTab(context, site);
+  const { page, cdp, problems } = await openTab(context, site, { counts: count });
   await page.addInitScript(installProbe, { count, clock: "pretend", at: AT } as const);
   await page.addInitScript(
     (live) => Object.assign(window, { live: { ...live, polls: 0, reload: async () => {} } }),
