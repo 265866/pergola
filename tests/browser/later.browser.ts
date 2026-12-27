@@ -137,14 +137,20 @@ test("the button of a menu is there before the menu, stays the same one, and mov
 });
 
 test("a menu that comes late takes nothing from a reader who has gone on", async () => {
-  for (const leave of ["Escape", "focus", "press"] as const) {
+  for (const leave of ["Escape", "focus", "press", "type"] as const) {
     const { promise, resolve: come } = Promise.withResolvers<boolean>();
     asked = [];
     answer = () => promise;
     const page = await open("/");
     const field = page.getByRole("textbox", { name: "Name" });
     while (asked.length === 0) await Bun.sleep(5);
-    await page.getByRole("button", { name: "More actions" }).press("Enter");
+    if (leave === "type") {
+      // A press of the mouse leaves the focus in the field.
+      await field.focus();
+      await page.getByRole("button", { name: "More actions" }).click();
+      expect(await field.evaluate((element) => element === document.activeElement)).toBe(true);
+      await page.keyboard.type("Ada");
+    } else await page.getByRole("button", { name: "More actions" }).press("Enter");
     if (leave === "Escape") await page.keyboard.press("Escape");
     if (leave === "press") await page.mouse.click(600, 500);
     if (leave === "focus") {
@@ -157,7 +163,11 @@ test("a menu that comes late takes nothing from a reader who has gone on", async
     await page.waitForTimeout(150);
     expect([leave, await page.getByRole("menu").count()]).toEqual([leave, 0]);
     expect(await page.evaluate(() => document.activeElement?.tagName)).toBe(before);
-    if (leave === "focus") await page.keyboard.press("Enter");
+    if (leave === "focus" || leave === "type") {
+      await page.keyboard.type("r");
+      await page.keyboard.press("Enter");
+      expect(await field.inputValue()).toBe("Adar");
+    }
     expect(await page.evaluate(() => "did" in window)).toBe(false);
     // Another press opens it.
     await page.getByRole("button", { name: "More actions" }).press("Enter");
@@ -324,6 +334,8 @@ test("a copy that fails with its window gone says so too, and later toasts still
   );
   const toast = page.locator(".pg-toast").filter({ hasText: "Could not save" });
   await toast.waitFor();
+  // A toast takes a press only once it has stood still.
+  await page.waitForTimeout(450);
   await toast.getByRole("button", { name: "Dismiss" }).click();
   await toast.waitFor({ state: "detached" });
   await page.close();

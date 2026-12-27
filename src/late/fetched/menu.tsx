@@ -11,11 +11,12 @@ async function load(): Promise<DrawMenu> {
   return loaded;
 }
 
-const EVENTS = ["keydown", "pointerdown", "focusin", "blur"];
+const EVENTS = ["keydown", "beforeinput", "pointerdown", "focusin", "blur"];
 
 /**
- * Stands for a menu that was asked for and has not come. It would take the focus, so whatever ends an open menu ends
- * the wait: Escape, a press elsewhere, and focus that goes on. Another press after a failure tries again.
+ * Stands for a menu that was asked for and has not come. It would take the focus, so whatever the reader does next ends
+ * the wait: any key, also in a field that kept the focus, a press elsewhere, and focus that goes on. Another press
+ * after a failure tries again.
  */
 function Waiting({
   opener,
@@ -50,10 +51,14 @@ function Waiting({
     const cancel = (event: Event) => {
       const { type, target } = event;
       if (type === "keydown") {
-        if ((event as KeyboardEvent).key !== "Escape") return;
-        // Only this, and not the dialog that the button is in.
-        event.preventDefault();
-        event.stopPropagation();
+        const { key, repeat } = event as KeyboardEvent;
+        // The key that asked for the menu is still down.
+        if (repeat) return;
+        if (key === "Escape") {
+          // Only this, and not the dialog that the button is in.
+          event.preventDefault();
+          event.stopPropagation();
+        }
       } else if (type === "blur") {
         // The window's own: focus is in a frame, or in another window.
         if (target !== window) return;
