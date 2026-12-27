@@ -88,8 +88,9 @@ inside it, and nothing that has a class. `styles.css` does not have it: a page o
 11. **Blocked is not gone.** Busy and disabled controls use `aria-disabled` and keep focus. A reason is
     written on the page. A tooltip is never the only place for a fact.
 12. **Fingers.** Anything pressed answers to 44px where the pointer is coarse, and shares none of that room with
-    anything else: a margin or the part around it keeps it free. Only the sidebar's handle is 41px wide, between the
-    app's name and the page. Inputs use `--pg-fs-input`, which is 16px there. Nothing makes the page scroll sideways at 320px.
+    anything else: a margin or the part around it keeps it free. Only in the folded sidebar, the app's icon and the
+    handle beside it have 40px each, because the page begins 81px from the edge. Inputs use `--pg-fs-input`, which is
+    16px there. Nothing makes the page scroll sideways at 320px.
 13. **Popups** are built on `src/controls/popup.tsx`, use the `--pg-z-*` tokens and carry `pg-` classes.
     A key pressed in a popup closes only the top layer.
 14. **Text is never cut unless a prop asks for it.** Addresses, hashes and keys are never shortened,

@@ -138,11 +138,11 @@
     }
 
     /* Alone it is too narrow. With words beside it, those are pressed too. */
-    .pg-switch[data-size="sm"][data-bare] > .pg-switch-row > .pg-switch-track {
-      margin-inline: calc((var(--pg-touch) - 28px) / 2);
+    .pg-switch[data-bare] > .pg-switch-row > .pg-switch-track {
+      margin-inline: calc((var(--pg-touch) - var(--pg-switch-width)) / 2);
     }
 
-    .pg-switch[data-size="sm"][data-bare] > .pg-switch-row > .pg-switch-track::before {
+    .pg-switch[data-bare] > .pg-switch-row > .pg-switch-track::before {
       inset-inline: calc((100% - var(--pg-touch)) / 2);
     }
   }
