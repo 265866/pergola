@@ -88,6 +88,14 @@ test("adds up what the links show, in the worst of their tones", () => {
     ]),
   ).toEqual({ count: 15, tone: "danger", words: "9 new, 4 running, overdue, slow" });
   expect(sumBadges([])).toEqual({ count: 0, tone: "neutral", words: undefined });
+  // Links under a link count too, unless that one has a count, which is often of them.
+  const running = { kind: "count", count: 5, label: "5 running", tone: "info" } as const;
+  const items = [{ label: "Inner", href: "/a/b", badge: running }];
+  const inner = { count: 5, tone: "info", words: "5 running" } as const;
+  expect(sumBadges([{ label: "A", href: "/a", items }])).toEqual(inner);
+  const well = { kind: "dot", tone: "ok", label: "Well" } as const;
+  expect(sumBadges([{ label: "A", href: "/a", badge: well, items }])).toEqual(inner);
+  expect(sumBadges([{ label: "A", href: "/a", badge: running, items }])).toEqual(inner);
 });
 
 describe("in the page", () => {

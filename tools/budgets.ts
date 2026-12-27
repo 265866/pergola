@@ -21,6 +21,11 @@ import { type Counts, count } from "./count";
  * off a dialog, and the rest is what the changelog of 0.1.3 lists. Styles without `:has()` need a few attributes and
  * take 120 bytes more than those of 0.1.3.
  *
+ * In 0.1.6 nothing of the toasts comes late any more. What Vite put in a file of its own was 1,100 bytes. So `form` and
+ * `everything` start with 1,500 to 1,700 more there, and fetch about 500 more in all than in 0.1.5. The others with a frame
+ * grew by 50 to 600: the wait for a menu that comes late ends with whatever the reader does next, and what a shell, a
+ * refresh or a tooltip says is taken back where it is due.
+ *
  * What was added before 0.1.0, against the first measure, and why:
  * - `frame`, 800 bytes with Bun: a popup follows its control and gives focus back to one that is there. One order of
  *   open layers decides on Escape, focus and covering. A failed refresh ends with newer data.
@@ -39,9 +44,9 @@ import { type Counts, count } from "./count";
 const BYTES = {
   button: { bun: 62_665, vite: 61_790, trimmed: 2_950 },
   frame: { bun: 78_742, vite: 71_812, trimmed: 8_180 },
-  overview: { bun: 94_536, vite: 85_425, trimmed: 14_373 },
-  form: { bun: 87_178, vite: 81_742, trimmed: 9_850 },
-  everything: { bun: 123_188, vite: 114_700, trimmed: 19_787 },
+  overview: { bun: 94_536, vite: 85_800, trimmed: 14_373 },
+  form: { bun: 87_178, vite: 82_700, trimmed: 9_850 },
+  everything: { bun: 123_188, vite: 115_400, trimmed: 19_787 },
 } as const;
 /**
  * `styles.css`, which is the same for every page. In 0.1.2 it grew by 650 bytes, and the trimmed styles by what a page
@@ -72,6 +77,9 @@ const WORK: Record<string, Record<string, number>> = {
   // one rule such as `:root:has(.pg-dialog)` it is 602 elements or more, and with those of 0.1.3 it was 485,000.
   labels: { styles: 601, styled: 2 },
   "labels-dialog": { styles: 601, styled: 2 },
+  // The same under a warning that stays. For a text that changes elsewhere, nobody looks through the page or asks where
+  // something is. In 0.1.5 it was 26 times.
+  "labels-toast": { styles: 601, styled: 2, reads: 0 },
   // 70 rows and a poll every 30 seconds.
   "hour-hidden": { wakeups: 0, polls: 0, rendered: 0, domWrites: 0 },
   "hour-visible": { wakeups: 3_246, polls: 120, rendered: 14_885, domWrites: 9_125 },

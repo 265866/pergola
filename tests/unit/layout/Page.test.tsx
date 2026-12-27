@@ -102,6 +102,40 @@ describe("Refresh", () => {
     expect(onRefresh).toHaveBeenCalledTimes(1);
   });
 
+  test("a press that waits is for the page that it was made on, and so is a failure", async () => {
+    const reads: string[] = [];
+    const fail = (item: string) => async () => {
+      reads.push(item);
+      throw new Error("no answer");
+    };
+    const [readA, readB] = [fail("a"), fail("b")];
+    const page = (title: string, refreshing: boolean, onRefresh?: () => unknown) => (
+      <Page title={title} refreshing={refreshing} onRefresh={onRefresh} updatedAt={null} />
+    );
+    const said = () => screen.getAllByRole("status").map((status) => status.textContent);
+    // The app then shows another item, the same function reads another page, or there is nothing to refresh.
+    for (const [title, onRefresh] of [
+      ["Item", readB],
+      ["Other", readA],
+      ["Item", undefined],
+    ] as const) {
+      const { rerender, unmount } = show(page("Item", true, readA));
+      await userEvent.click(screen.getByRole("button", { name: "Refreshing" }));
+      rerender(page(title, true, onRefresh));
+      rerender(page(title, false, onRefresh));
+      await act(async () => {});
+      expect(reads).toEqual([]);
+      expect(said()).not.toContain("Could not refresh");
+      unmount();
+    }
+    // One that failed, or fails later, says so on its own page alone.
+    const { rerender } = show(page("Item", false, readA));
+    await userEvent.click(screen.getByRole("button", { name: "Refresh" }));
+    expect(said()).toContain("Could not refresh");
+    rerender(page("Other", false, readA));
+    expect(said()).not.toContain("Could not refresh");
+  });
+
   test("announces a failure", async () => {
     show(
       <Page

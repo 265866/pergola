@@ -171,9 +171,10 @@ for (const tone of ["info", "danger"] as const) {
     `ax-toast-${tone}`,
     "status",
     1,
-    `Show ${tone} toast over Editor`,
+    tone === "danger" ? "Show danger toast over Editor" : "Show info toast",
     async ({ open, page, role, focus, dialog }) => {
-      await open("dialog");
+      // Over a dialog only a problem shows.
+      if (tone === "danger") await open("dialog");
       await page.evaluate((t) => window.lab.notify(t), tone);
       const type = tone === "danger" ? "alert" : "status";
       await role(type).waitFor();
@@ -185,7 +186,7 @@ for (const tone of ["info", "danger"] as const) {
       );
       get("StaticText", tone === "danger" ? "Save failed" : "Saved");
       get("button", "Undo");
-      await focus(dialog);
+      if (tone === "danger") await focus(dialog);
     },
     { chromium: true },
   );

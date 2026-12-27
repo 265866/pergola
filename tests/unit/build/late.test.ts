@@ -50,8 +50,8 @@ async function build(options: {
 }
 const has = (scripts: readonly string[], text: string) =>
   scripts.filter((script) => script.includes(text)).length;
-/** A line that only the open menu has, one of the toasts' guard, and one of the window to copy by hand. */
-const PARTS = ["pg-menu-item-label", "max-height:calc(", "pg-copy-value"];
+/** A word that only the open menu has, and one of the window to copy by hand. */
+const PARTS = ["pg-menu-item-label", "pg-copy-value"];
 
 describe("a build with Bun", () => {
   test("in one script has every part, and wraps none of them", async () => {
@@ -96,7 +96,7 @@ describe("a build with Bun", () => {
     const own = await build({ entrypoints: ["/plain.tsx"], conditions });
     expect(has(own, "pg-copy-value")).toBe(1);
     const cut = await build({ splitting: true, conditions: [...conditions, "pergola-late"] });
-    expect([has(cut, "pg-menu-item-label"), has(cut, "max-height:calc(")]).toEqual([0, 1]);
+    expect([has(cut, "pg-menu-item-label"), has(cut, "pg-copy-value")]).toEqual([0, 1]);
   });
 
   test("a page that needs what was left out says so, on a server too", async () => {

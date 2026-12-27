@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { act, fireEvent, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { StrictMode } from "react";
 import {
   AppShell,
   type AppShellProps,
@@ -193,6 +194,61 @@ test("tells the page of its layout, for what is outside of it, and takes that ba
   expect(document.documentElement.hasAttribute("data-pg-top")).toBe(true);
   unmount();
   expect(said()).toEqual(before);
+});
+
+test("a menu that was opened under another width is closed", () => {
+  const { rerender } = show(
+    <AppShell brand="Lookout" nav={nav} currentPath="#0" phoneBelow={1024}>
+      <Page title="A" />
+    </AppShell>,
+  );
+  act(() => screen.getByRole("button", { name: "Open menu" }).click());
+  expect(isLayerOpen()).toBe(true);
+  for (const phoneBelow of [768, 1024] as const) {
+    rerender(
+      <AppShell brand="Lookout" nav={nav} currentPath="#0" phoneBelow={phoneBelow}>
+        <Page title="A" />
+      </AppShell>,
+    );
+    expect(isLayerOpen()).toBe(false);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(document.querySelector("main")?.hasAttribute("inert")).toBe(false);
+  }
+});
+
+test("a menu closes when the frame gets a top bar instead", () => {
+  const shell = (layout: "sidebar" | "topbar") => (
+    <AppShell brand="Lookout" nav={nav} currentPath="#0" layout={layout}>
+      <Page title="A" />
+    </AppShell>
+  );
+  const { rerender } = show(shell("sidebar"));
+  act(() => screen.getByRole("button", { name: "Open menu" }).click());
+  rerender(shell("topbar"));
+  expect(isLayerOpen()).toBe(false);
+  expect(document.querySelector("main")?.hasAttribute("inert")).toBe(false);
+});
+
+test("two shells each say what is theirs, and one that goes takes back only that", () => {
+  const { dataset } = document.documentElement;
+  const both = (hasTop: boolean) => (
+    <StrictMode>
+      <AppShell brand="Lookout" nav={nav} currentPath="#0" phoneBelow={1024}>
+        <Page title="Overview" />
+      </AppShell>
+      {hasTop ? (
+        <AppShell brand="Other" nav={nav.slice(0, 2)} currentPath="#0" layout="topbar" />
+      ) : null}
+    </StrictMode>
+  );
+  const { rerender, unmount } = show(both(true));
+  expect(dataset.pgTop).toBe("");
+  act(() => screen.getByRole("button", { name: "Open menu" }).click());
+  expect([dataset.pgTop, dataset.pgMenu]).toEqual(["", "1024"]);
+  rerender(both(false));
+  expect([dataset.pgTop, dataset.pgMenu]).toEqual([undefined, "1024"]);
+  unmount();
+  expect(dataset.pgMenu).toBeUndefined();
 });
 
 test("a top bar has no menu to open, so nothing can block the page behind one", () => {
