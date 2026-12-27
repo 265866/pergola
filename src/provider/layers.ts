@@ -12,6 +12,8 @@ export interface OpenPopup {
 interface Layer {
   id: symbol;
   popup: OpenPopup | null;
+  /** The phone's menu, which slides over the page. */
+  isDrawer: boolean;
 }
 
 /**
@@ -47,13 +49,14 @@ export function useIsLayerOpen(watch = true): boolean {
   );
 }
 
-/** Whether one of them is a dialog. */
-export const useIsDialogOpen = (): boolean =>
-  useSyncExternalStore(
-    subscribe,
-    () => open.some(({ popup }) => popup?.isDialog),
-    () => false,
-  );
+const cover = () => {
+  if (open.some(({ isDrawer }) => isDrawer)) return "drawer";
+  return open.some(({ popup }) => popup?.isDialog) ? "dialog" : undefined;
+};
+
+/** Which of the library's own covers the page. A drawer leaves the least room. */
+export const useCover = (): "drawer" | "dialog" | undefined =>
+  useSyncExternalStore(subscribe, cover, () => undefined);
 
 /** The popups that are open, newest last. */
 export const openPopups = (): OpenPopup[] => open.flatMap(({ popup }) => popup ?? []);
@@ -62,12 +65,12 @@ export const openPopups = (): OpenPopup[] => open.flatMap(({ popup }) => popup ?
 export const topPopup = (): OpenPopup | null => open[open.length - 1]?.popup ?? null;
 
 /** Marks a layer as open until the returned function is called. */
-export const openLayer = (id: symbol = Symbol("layer")): (() => void) => enter(id, null);
+export const openLayer = (id: symbol = Symbol("layer")): (() => void) => enter(id, null, false);
 
-export const openPopup = (popup: OpenPopup): (() => void) => enter(Symbol("popup"), popup);
+export const openPopup = (popup: OpenPopup): (() => void) => enter(Symbol("popup"), popup, false);
 
-function enter(id: symbol, popup: OpenPopup | null): () => void {
-  const layer = { id, popup };
+function enter(id: symbol, popup: OpenPopup | null, isDrawer: boolean): () => void {
+  const layer = { id, popup, isDrawer };
   open.push(layer);
   announce();
   return () => {
@@ -82,7 +85,10 @@ function enter(id: symbol, popup: OpenPopup | null): () => void {
  * Registers a layer while `isOpen` is true. `isTop()` says whether it is the newest one, which is
  * the only one Escape should close.
  */
-export function useLayer(isOpen: boolean): { isTop: () => boolean } {
+export const useLayer = (isOpen: boolean): { isTop: () => boolean } => useOwnLayer(isOpen, false);
+
+/** The same, for the library's own. */
+export function useOwnLayer(isOpen: boolean, isDrawer: boolean): { isTop: () => boolean } {
   const layer = useRef<{ id: symbol; isTop: () => boolean } | null>(null);
   if (layer.current === null) {
     const id = Symbol("layer");
@@ -90,6 +96,6 @@ export function useLayer(isOpen: boolean): { isTop: () => boolean } {
   }
   const { id, isTop } = layer.current;
   // A layout effect, so that layers which open together are in the order in which they take focus.
-  useLayoutEffect(() => (isOpen ? openLayer(id) : undefined), [isOpen, id]);
+  useLayoutEffect(() => (isOpen ? enter(id, null, isDrawer) : undefined), [isOpen, id, isDrawer]);
   return { isTop };
 }

@@ -102,7 +102,7 @@ inside it, and nothing that has a class. `styles.css` does not have it: a page o
     A part sets an attribute, or styles what is inside of it. What the frame says to the whole page is on `<html>`:
     `data-pg-top` for a top bar, `data-pg-bar` and `data-pg-menu` with the width below which the phone's bar or open menu
     counts, and `data-pg-tabs` for tabs that stay, until those have measured themselves. `AppShell` sets them, and
-    `drawPage` for the first paint.
+    `drawPage` for the first paint. With several shells it is the widest that counts, and each takes back only its own.
 18. **Late parts.** What few pages need is behind `#late/…`, which package.json points at `src/late/whole`, for a build
     that has it from the start, or at `src/late/fetched`, which fetches it. Vite's production build takes the second, and
     everything else the first. Never write `import()` anywhere else.
@@ -200,7 +200,7 @@ Shades are worked out on the root, so setting `--pg-page` on an element lower do
 
 - A count hides at 0. Text such as "100+" shows as it is. A dot always shows, also on the current link.
 - On a phone the menu's button adds up what the links show: every count and alert, and each dot that is red or
-  yellow. It has the worst of their tones. Its name reads their labels, or how many need attention when all of them
+  yellow. A link that shows none of these stands for the links under it. It has the worst of their tones. Its name reads their labels, or how many need attention when all of them
   do. `attention` on `AppShell` gives another number, and 0 hides it.
 - It is hidden from screen readers. The link reads its `label` after its own name.
 - **Classes:** `pg-nav-badge`, `pg-nav-dot`, `pg-nav-dot-text`, `pg-nav-dot-mark`.
@@ -220,7 +220,8 @@ Shades are worked out on the root, so setting `--pg-page` on an element lower do
 - **Strip:** crumbs or the page's name, then `stripEnd`, the updated time and Refresh. Refresh stays
   focused while busy, and a rejected promise is announced. A press while a read runs is kept, and reads once more
   after it: that read may have begun before what the reader wants to see. Newer data ends that failure, whoever read it.
-  Until something has loaded, it says "Loading" while a read runs. It sticks under the banner.
+  A kept press calls the `onRefresh` that was there as it was pressed, so it does not follow the page to another item or
+  account. Until something has loaded, it says "Loading" while a read runs. It sticks under the banner.
 - **PageHeader states:** title only; count; status; one line of facts; one to many actions; actions that
   are busy or blocked; `end` content; a title that wraps anywhere.
 - **The menu** is there from the start, or fetched later where the build makes files, as "Late parts" says. Its button is
@@ -708,16 +709,22 @@ Shades are worked out on the root, so setting `--pg-page` on an element lower do
   toast only. After one closes, focus goes to the next, then back to where it was. While a dialog is
   open, Tab past the last button goes back into it.
 - Text passes through `useText()` when drawn, so hiding addresses changes toasts already open.
-- Above dialogs, and usable while one is open. Publishes `--pg-toast-height` for pages that need it.
-- They never cover an open dialog, the library's or another with `role="dialog"`, `role="alertdialog"` or `<dialog open>`.
-  Where their usual place would, they take the room above or under it and scroll there. One of the library's gives way
-  down to its title, its buttons and 64px of its text. With less than 48px left they wait, and so does their time, until
-  the dialog closes.
-- For half a second, a tap where a toast was does nothing, also when another toast is there by then. A tap that began on a
-  toast never ends on something else. Neither applies to a mouse or to keys.
-- Where the build makes files, the code for these two is fetched once the page has nothing else to do, or with the first
-  toast. Until then, or without it, toasts have their usual place.
+- Publishes `--pg-toast-height` for pages that need it.
+- **While something covers the page they wait,** unseen, and their time does too:
+  - Under a dialog of the library, all but `danger`. That one shows above it and can be used, because it may be about what
+    was just pressed there. The dialog gives way, down to its title, its buttons and 64px of its text.
+  - Under the phone's menu, and under a `<dialog>` that is modal, all of them. The browser lets nobody reach them there.
+  - Under any other dialog (`role="dialog"`, `role="alertdialog"`, `<dialog open>`), all of them for as long as it is where
+    they are. Beside it they show. One that is hidden, `inert` or `aria-hidden` is none.
+- Time runs only for a toast that can be seen. In a window too low for all of them the newest is in view, unless the
+  reader is in the list.
+- For half a second, a tap where a toast was does nothing, also when another toast is there by then. A finger that goes
+  down on a toast presses what it went down on or nothing, however long it stays down. Neither applies to a mouse or to
+  keys.
+- Where the build makes files, the code for taps and for dialogs of others is fetched once the page has nothing else to
+  do, or with the first toast. Until then, or without it, toasts wait only for the library's own.
 - **Phone:** under the strip, or at the very top while a dialog is open.
+- `data-over` on `pg-toasts`: a dialog of the library is open. `data-waits`: they wait, and are not to be seen.
 - **Classes:** `pg-toasts`, `pg-toast`, `-icon`, `-words`, `-title`, `-detail`, `-action`, `-close`.
 - **Settled:** no toast is ever made inert by the limit, errors included.
 

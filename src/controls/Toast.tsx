@@ -2,6 +2,7 @@ import {
   type KeyboardEvent,
   type ReactElement,
   type ReactNode,
+  type RefObject,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -19,7 +20,7 @@ import {
 } from "../lib/icons";
 import type { ActionItem } from "../lib/types";
 import { useLabels } from "../provider/context";
-import { isLayerOpen, useIsDialogOpen } from "../provider/layers";
+import { isLayerOpen, useCover } from "../provider/layers";
 import { useText } from "../provider/text";
 import { Button } from "./Button";
 import { isGiven } from "./field";
@@ -74,22 +75,42 @@ const ICONS: Record<"ok" | "info" | "warning" | "danger", IconComponent> = {
 
 const FOCUSABLE = "a[href], button";
 
-/** Counts down only while nothing holds the toasts, and keeps what was left when it stops. */
-function useLeave(item: ToastItem, held: boolean): void {
+/** So much of a card shows a line of it. */
+const LINE = 48;
+
+/**
+ * Counts down only while the card can be seen and nothing holds it, and keeps what was left when it stops. In a low
+ * window, cards may be out of view in the list.
+ */
+function useLeave(item: ToastItem, held: boolean, card: RefObject<HTMLElement | null>): void {
   const { id, options } = item;
   const usual = options.action ? 8000 : 4000;
   const duration = options.duration ?? (isProblem(options) ? false : usual);
-  const left = useRef(duration);
+  const leaves = duration !== false;
+  const [seen, setSeen] = useState(true);
   useEffect(() => {
-    if (left.current === false || held) return;
-    const wait = left.current;
+    if (!leaves || !card.current || typeof IntersectionObserver !== "function") return;
+    const watch = new IntersectionObserver(
+      (entries) => {
+        for (const { intersectionRect, boundingClientRect } of entries) {
+          setSeen(intersectionRect.height >= Math.min(LINE, boundingClientRect.height));
+        }
+      },
+      { threshold: [0, 0.2, 0.4, 0.6, 0.8, 1] },
+    );
+    watch.observe(card.current);
+    return () => watch.disconnect();
+  }, [leaves, card]);
+  useEffect(() => {
+    if (duration === false || held || !seen) return;
+    const left = item.left ?? duration;
     const started = performance.now();
-    const timer = setTimeout(() => toasts.remove(id), wait);
+    const timer = setTimeout(() => toasts.remove(id), left);
     return () => {
       clearTimeout(timer);
-      left.current = Math.max(0, wait - (performance.now() - started));
+      item.left = Math.max(0, left - (performance.now() - started));
     };
-  }, [id, held]);
+  }, [item, id, duration, held, seen]);
 }
 
 function ToastAction({ id, action }: { id: string; action: ActionItem }): ReactElement {
@@ -129,9 +150,11 @@ function ToastCard({ item, held }: { item: ToastItem; held: boolean }): ReactEle
   const { id, options } = item;
   const { tone = "info", title, detail, action } = options;
   const Icon = ICONS[tone];
-  useLeave(item, held);
+  const card = useRef<HTMLDivElement>(null);
+  useLeave(item, held, card);
   return (
     <div
+      ref={card}
       className="pg-toast"
       data-tone={tone}
       data-toast={id}
@@ -159,14 +182,25 @@ function ToastCard({ item, held }: { item: ToastItem; held: boolean }): ReactEle
 /**
  * Shows the toasts: bottom right, above any save bar, and under the page strip on a phone. Put one
  * inside the provider.
+ *
+ * They wait, and their time does too, while the phone's menu is open, a `<dialog>` is modal, or a dialog that is not
+ * the library's is where they are. The library's own make room for a problem of tone "danger", and the rest waits.
  */
 export function ToastHost({ max = DEFAULT_MAX }: ToastHostProps): ReactElement {
   const labels = useLabels();
   const all = useSyncExternalStore(toasts.subscribe, toasts.get, toasts.getServer);
+  const cover = useCover();
+  const isOver = cover === "dialog";
   // More problems than fit wait here, and come back when there is room.
-  const shown = all.slice(-Math.max(1, max));
-  const any = shown.length > 0;
-  const isOver = useIsDialogOpen();
+  const shown = all
+    .filter(({ options }) => !isOver || options.tone === "danger")
+    .slice(-Math.max(1, max));
+  /** A dialog of the app is where they are. They stay laid out, and unseen, to tell when it no longer is. */
+  const [covered, setCovered] = useState(false);
+  const waits = covered || cover === "drawer";
+  const some = shown.length > 0;
+  const any = some && !waits;
+  const newest = shown[shown.length - 1]?.id;
   const region = useRef<HTMLElement>(null);
   /** Where focus was before it came to the toasts. */
   const before = useRef<Place | null>(null);
@@ -176,8 +210,6 @@ export function ToastHost({ max = DEFAULT_MAX }: ToastHostProps): ReactElement {
   const moving = useRef(false);
   const [over, setOver] = useState(false);
   const [inside, setInside] = useState(false);
-  /** There is no room for them beside an open dialog. */
-  const [covered, setCovered] = useState(false);
   const hidden = useSyncExternalStore(
     subscribeToVisibility,
     () => document.hidden,
@@ -185,12 +217,15 @@ export function ToastHost({ max = DEFAULT_MAX }: ToastHostProps): ReactElement {
   );
 
   useEffect(() => toasts.setMax(max), [max]);
+  useLayoutEffect(() => {
+    if (waits && region.current?.contains(document.activeElement)) returnTo(before.current);
+  }, [waits]);
   useLayoutEffect(() => (any ? reachOverDialogs() : undefined), [any]);
 
   useGuardAhead();
   useLayoutEffect(() => {
     const element = region.current;
-    if (!any || !element) return;
+    if (!some || !element) return;
     let isOver = false;
     let end = () => {};
     withGuard((guard) => {
@@ -200,7 +235,7 @@ export function ToastHost({ max = DEFAULT_MAX }: ToastHostProps): ReactElement {
       isOver = true;
       end();
     };
-  }, [any]);
+  }, [some]);
 
   // Pages and dialogs keep their buttons clear of this height.
   useLayoutEffect(() => {
@@ -218,6 +253,13 @@ export function ToastHost({ max = DEFAULT_MAX }: ToastHostProps): ReactElement {
       root.style.removeProperty("--pg-toast-height");
     };
   }, [any]);
+
+  // The newest is the last one, which a low window may have out of view. The reader's own place stays.
+  const isRead = over || inside;
+  useLayoutEffect(() => {
+    const element = region.current;
+    if (newest && element && !isRead) element.scrollTop = element.scrollHeight;
+  }, [newest, isRead]);
 
   useEffect(() => {
     if (!any) {
@@ -284,6 +326,7 @@ export function ToastHost({ max = DEFAULT_MAX }: ToastHostProps): ReactElement {
       className="pg-toasts"
       ref={region}
       data-over={isOver || undefined}
+      data-waits={waits || undefined}
       role={any ? "region" : undefined}
       aria-label={any ? labels.notifications : undefined}
       aria-keyshortcuts={any ? "F6" : undefined}
@@ -316,7 +359,7 @@ export function ToastHost({ max = DEFAULT_MAX }: ToastHostProps): ReactElement {
       }}
     >
       {shown.map((item) => (
-        <ToastCard key={item.id} item={item} held={over || inside || hidden || covered} />
+        <ToastCard key={item.id} item={item} held={isRead || hidden || waits} />
       ))}
     </section>
   );

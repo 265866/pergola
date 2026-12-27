@@ -3,7 +3,7 @@ import { useAhead } from "./ahead";
 
 const load = () => import("../../controls/toastGuard");
 
-/** Calls back once it is there. Without it, toasts have their usual place. */
+/** Calls back once it is there. Without it, toasts wait for nothing but the library's own dialogs. */
 export function withGuard(run: (guard: typeof guardToasts) => void): void {
   load().then(
     ({ guardToasts }) => run(guardToasts),

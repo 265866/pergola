@@ -9,7 +9,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { isLayerOpen, useLayer } from "../provider/layers";
+import { isLayerOpen, useOwnLayer } from "../provider/layers";
 import { alike } from "./alike";
 import { findCurrent, sumBadges, toGroups } from "./nav";
 import { PhoneNav, type PhoneNavItem } from "./PhoneNav";
@@ -87,7 +87,7 @@ export function AppShell({
   const panel = useRef<HTMLDivElement>(null);
   const opener = useRef<Element | null>(null);
   const bannerBox = useRef<HTMLDivElement>(null);
-  const { isTop } = useLayer(menuOpen);
+  const { isTop } = useOwnLayer(menuOpen, true);
 
   const links = toGroups(nav).flatMap((group) => group.items);
   let phone = phoneNav;

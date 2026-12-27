@@ -3,6 +3,8 @@ import type { ToastOptions } from "./Toast";
 export interface ToastItem {
   id: string;
   options: ToastOptions;
+  /** The milliseconds it still has, once it has been seen. It keeps them while it waits. */
+  left?: number | undefined;
 }
 
 export const DEFAULT_MAX = 3;

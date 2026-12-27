@@ -19,6 +19,10 @@
     max-height: max(64px, calc(100dvh - 320px));
   }
 
+  .pg-toasts[data-waits] {
+    visibility: hidden;
+  }
+
   .pg-toasts:focus-visible {
     outline: none;
   }
