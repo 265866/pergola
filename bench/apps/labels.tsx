@@ -11,6 +11,7 @@ import {
   Tabs,
   TextField,
   ToastHost,
+  toast,
 } from "pergola";
 import { useState } from "react";
 import { createRoot } from "react-dom/client";
@@ -26,6 +27,10 @@ export interface Labels {
    */
   measure(count: number): number;
   dialog(open: boolean): void;
+  /** A toast that stays. */
+  warn(): void;
+  /** Writes so many texts elsewhere on the page, each after whatever the last one set off. */
+  news(count: number): Promise<void>;
 }
 
 const WIDTH = 340;
@@ -50,7 +55,8 @@ function Chart() {
 function App() {
   const [open, setOpen] = useState(false);
   const [unit, setUnit] = useState("day");
-  window.labels = { measure, dialog: setOpen };
+  const warn = () => void toast({ tone: "warning", title: "Almost full" });
+  window.labels = { measure, dialog: setOpen, warn, news };
   return (
     <Shell now={() => AT}>
       <Page
@@ -119,6 +125,16 @@ function measure(count: number): number {
   box.remove();
   text.remove();
   return sum;
+}
+
+async function news(count: number): Promise<void> {
+  const place = document.createElement("span");
+  document.body.append(place);
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  for (let index = 0; index < count; index += 1) {
+    place.textContent = `${index} kB`;
+    await Promise.resolve();
+  }
 }
 
 declare global {

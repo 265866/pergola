@@ -4,6 +4,7 @@ import { DESKTOP, launch, openTab, PHONE, STILL } from "../bench/lib/browser";
 import { type Bundler, build } from "../bench/lib/build";
 import { add, sizes } from "../bench/lib/compress";
 import { type Counted, countWork } from "../bench/lib/count";
+import { limit } from "../bench/lib/limit";
 import { answer, openLive } from "../bench/lib/live";
 import { installProbe } from "../bench/lib/probe";
 import { openSite } from "../bench/lib/site";
@@ -16,7 +17,13 @@ interface Made {
   made: { dates: number };
 }
 interface Texts {
-  labels: { measure(count: number): number; dialog(open: boolean): void };
+  labels: {
+    measure(count: number): number;
+    dialog(open: boolean): void;
+    warn(): void;
+    news(count: number): Promise<void>;
+  };
+  reads: number;
 }
 interface Starts {
   start: { begin(): void; answer(text: string): void; badge(count: number): void };
@@ -24,6 +31,9 @@ interface Starts {
 
 const APPS = ["button", "frame", "overview", "form", "everything"] as const;
 const HOUR = 3_600_000;
+/** At one time, for a machine with few cores and little memory. Each scene has a browser of its own. */
+const BUILDS = 4;
+const BROWSERS = 2;
 
 /**
  * The app with a page that is fetched when it is opened. Without one, the library's own `import()` would be the
@@ -37,7 +47,7 @@ Object.assign(window, { open: () => import("./later") });\n`;
 
 async function bytes(stage: Stage): Promise<Counts> {
   await Promise.all(APPS.map((app) => addLaterPage(stage, app)));
-  const jobs = APPS.flatMap((app) => (["bun", "vite"] as const).map((one) => [app, one] as const));
+  const pairs = APPS.flatMap((app) => (["bun", "vite"] as const).map((one) => [app, one] as const));
   const measure = async (app: string, bundler: Bundler) => {
     const { js, css } = await build(stage, `${app}-paged`, bundler);
     const first = add(js.filter((file) => file.first).map(({ code }) => sizes(code)));
@@ -46,7 +56,8 @@ async function bytes(stage: Stage): Promise<Counts> {
       [`${app}.${bundler}.css`]: add(css.map(({ code }) => sizes(code))).brotli,
     };
   };
-  return Object.assign({}, ...(await Promise.all(jobs.map((job) => measure(...job)))));
+  const jobs = pairs.map((pair) => () => measure(...pair));
+  return Object.assign({}, ...(await limit(BUILDS, jobs)));
 }
 
 /** The styles of a page that `pergola-css` made for it. */
@@ -64,7 +75,8 @@ async function trimmed(stage: Stage): Promise<Counts> {
     const built = await Bun.build({ entrypoints: [join(stage.work, file)], minify: true });
     return { [`${app}.trimmed.css`]: sizes((await built.outputs[0]?.text()) ?? "").brotli };
   };
-  return Object.assign({}, ...(await Promise.all(APPS.map(measure))));
+  const jobs = APPS.map((app) => () => measure(app));
+  return Object.assign({}, ...(await limit(BUILDS, jobs)));
 }
 
 const listed = (name: string, work: Counted): Counts => ({
@@ -220,18 +232,23 @@ async function start(browser: Browser, stage: Stage): Promise<Counts> {
  * A page with a chart on a phone, whose library writes 600 texts one after the other, to measure them. Not one of the
  * page's own elements may be styled anew for that.
  */
-async function labels(browser: Browser, stage: Stage, open: boolean): Promise<Counts> {
+async function labels(browser: Browser, stage: Stage, over?: "dialog" | "toast"): Promise<Counts> {
   const site = await openSite(stage, ["labels"]);
   const context = await browser.newContext({ ...PHONE, ...STILL });
   const { page, cdp, problems } = await openTab(context, site, { counts: true });
   await page.addInitScript(installProbe, { count: true, clock: "still", at: 0 } as const);
   await page.goto(`${site.url}labels.html`);
   await page.locator("tbody tr").nth(39).waitFor({ state: "attached" });
-  if (open) {
+  if (over === "dialog") {
     await page.evaluate(() => (window as unknown as Texts).labels.dialog(true));
     await page.getByRole("dialog").waitFor();
   }
+  if (over === "toast") {
+    await page.evaluate(() => (window as unknown as Texts).labels.warn());
+    await page.getByRole("status").filter({ hasText: "Almost full" }).waitFor();
+  }
   await page.evaluate(() => window.probe.quiet());
+  const reads = over === "toast" ? await countReads(page) : 0;
   let sum = 0;
   const work = await countWork(browser, page, cdp, async () => {
     sum = await page.evaluate(() => (window as unknown as Texts).labels.measure(600));
@@ -240,9 +257,37 @@ async function labels(browser: Browser, stage: Stage, open: boolean): Promise<Co
   await context.close();
   await site.close();
   if (problems.length > 0) throw new Error(`labels: ${problems.join("; ")}`);
-  const name = open ? "labels-dialog" : "labels";
-  return { [`${name}.styles`]: work.styles, [`${name}.styled`]: work.styled };
+  const name = over ? `labels-${over}` : "labels";
+  return {
+    [`${name}.styles`]: work.styles,
+    [`${name}.styled`]: work.styled,
+    ...(over === "toast" ? { [`${name}.reads`]: reads } : {}),
+  };
 }
+
+/**
+ * How often the page looks for elements, or asks where one is, while 12 texts change one after the other and nothing
+ * else does.
+ */
+const countReads = (page: Page) =>
+  page.evaluate(async () => {
+    let reads = 0;
+    const count = (owner: object, name: string) => {
+      const own = Reflect.get(owner, name) as (...given: unknown[]) => unknown;
+      Reflect.set(owner, name, function (this: unknown, ...given: unknown[]) {
+        reads += 1;
+        return own.apply(this, given);
+      });
+    };
+    for (const name of ["querySelector", "querySelectorAll"]) {
+      count(Document.prototype, name);
+      count(Element.prototype, name);
+    }
+    count(Element.prototype, "getBoundingClientRect");
+    await (window as unknown as Texts).labels.news(12);
+    await window.probe.quiet();
+    return reads;
+  });
 
 /** What pressing Enter on something does, up to the moment the page is still again. */
 async function press(
@@ -300,20 +345,24 @@ export async function count(
     }
   };
   try {
-    const parts = await Promise.all([
-      bytes(stage),
-      trimmed(stage),
-      inBrowser((browser) => refresh(browser, stage, 500)),
-      inBrowser((browser) => start(browser, stage)),
-      inBrowser((browser) => hour(browser, stage, true)),
-      inBrowser((browser) => hour(browser, stage, false)),
-      inBrowser((browser) => labels(browser, stage, false)),
-      inBrowser((browser) => labels(browser, stage, true)),
-      ...[MENU, ...(presses ? PRESSES : [])].map((scene) =>
-        inBrowser((browser) => press(browser, stage, scene)),
+    const scenes: ((browser: Browser) => Promise<Counts>)[] = [
+      (browser) => refresh(browser, stage, 500),
+      (browser) => start(browser, stage),
+      (browser) => hour(browser, stage, true),
+      (browser) => hour(browser, stage, false),
+      (browser) => labels(browser, stage),
+      (browser) => labels(browser, stage, "dialog"),
+      (browser) => labels(browser, stage, "toast"),
+      ...[MENU, ...(presses ? PRESSES : [])].map(
+        (scene) => (browser: Browser) => press(browser, stage, scene),
       ),
-    ]);
-    return Object.assign({}, ...parts);
+    ];
+    const sizes = [await bytes(stage), await trimmed(stage)];
+    const works = await limit(
+      BROWSERS,
+      scenes.map((scene) => () => inBrowser(scene)),
+    );
+    return Object.assign({}, ...sizes, ...works);
   } finally {
     await stage.close();
   }

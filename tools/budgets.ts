@@ -72,6 +72,9 @@ const WORK: Record<string, Record<string, number>> = {
   // one rule such as `:root:has(.pg-dialog)` it is 602 elements or more, and with those of 0.1.3 it was 485,000.
   labels: { styles: 601, styled: 2 },
   "labels-dialog": { styles: 601, styled: 2 },
+  // The same under a warning that stays. For a text that changes elsewhere, nobody looks through the page or asks where
+  // something is. The one is for the box that these texts are in, as that comes. In 0.1.5 it was 26.
+  "labels-toast": { styles: 601, styled: 2, reads: 1 },
   // 70 rows and a poll every 30 seconds.
   "hour-hidden": { wakeups: 0, polls: 0, rendered: 0, domWrites: 0 },
   "hour-visible": { wakeups: 3_246, polls: 120, rendered: 14_885, domWrites: 9_125 },
