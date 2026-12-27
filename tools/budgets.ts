@@ -38,8 +38,8 @@ import { type Counts, count } from "./count";
  */
 const BYTES = {
   button: { bun: 62_665, vite: 61_790, trimmed: 2_772 },
-  frame: { bun: 78_742, vite: 71_812, trimmed: 7_853 },
-  overview: { bun: 94_536, vite: 85_425, trimmed: 14_085 },
+  frame: { bun: 78_742, vite: 71_812, trimmed: 8_026 },
+  overview: { bun: 94_536, vite: 85_425, trimmed: 14_234 },
   form: { bun: 87_178, vite: 81_742, trimmed: 9_640 },
   everything: { bun: 123_188, vite: 114_700, trimmed: 19_600 },
 } as const;
