@@ -255,6 +255,10 @@ standard ones have to stay in the list:
 | `pergola-whole`   | All from the start. For a Vite build into one script                                   |
 | `pergola-late`    | Fetched later. For a Bun build with `splitting` and many pages, if it measures better  |
 | `pergola-no-menu` | No menu at all, 5 kB less in one script. A page whose actions need one throws an error |
+| `pergola-no-copy` | No copy button in `Breadcrumbs` and `CodeBlock`, 3 kB less. One that has it throws     |
+
+The last two go together, and a page that throws does so on a server too. What the app imports itself, a `Menu` or a
+`CopyButton`, is always there.
 
 When the file of a menu is gone, because the app was updated while the page was open, the page says so and offers to
 load itself again.

@@ -40,6 +40,10 @@
       "production": "./src/late/fetched/menu.tsx",
       "default": "./src/late/whole/menu.tsx"
     },
+    "#late/copy-button": {
+      "pergola-no-copy": "./src/late/none/copy-button.tsx",
+      "default": "./src/late/whole/copy-button.tsx"
+    },
     "#late/*": {
       "pergola-whole": "./src/late/whole/*.tsx",
       "pergola-late": "./src/late/fetched/*.tsx",
