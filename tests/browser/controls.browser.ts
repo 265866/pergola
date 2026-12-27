@@ -795,6 +795,47 @@ describe("a choice of segments", () => {
   });
 });
 
+test("a field shows its focus as clearly when something is wrong with it", async () => {
+  for (const [part, box, input] of [
+    ["TextField", ".pg-text-field", ".pg-text-field-input"],
+    ["Combobox", ".pg-combobox-box", ".pg-combobox-input"],
+    ["SearchField", ".pg-search", ".pg-search-input"],
+  ] as const) {
+    const { page } = await open({ part });
+    const look = (state: string | null) =>
+      page.evaluate(
+        async ([outer, inner, what]) => {
+          const one = [...document.querySelectorAll<HTMLElement>(outer)].find(
+            (each) => !["data-invalid", "data-blocked"].some((name) => each.hasAttribute(name)),
+          );
+          if (!one) return null;
+          if (what) one.setAttribute(what, "");
+          one.style.transition = "none";
+          const read = () => {
+            const { borderTopColor, outlineStyle, outlineWidth } = getComputedStyle(one);
+            return [borderTopColor, outlineStyle, outlineWidth].join(" ");
+          };
+          const before = read();
+          one.querySelector<HTMLElement>(inner)?.focus();
+          const after = read();
+          (document.activeElement as HTMLElement).blur();
+          if (what) one.removeAttribute(what);
+          return { before, after };
+        },
+        [box, input, state] as const,
+      );
+    const usual = await look(null);
+    expect(usual?.after).toContain("solid 1px");
+    for (const state of ["data-invalid", "data-blocked"]) {
+      const shown = await look(state);
+      expect([part, state, shown?.after]).toEqual([part, state, usual?.after]);
+    }
+    // Under the pointer too.
+    await page.locator(box).first().hover();
+    expect([part, "hover", (await look(null))?.after]).toEqual([part, "hover", usual?.after]);
+  }
+});
+
 test("a locked switch still shows whether it is on, in both themes", async () => {
   for (const mode of ["light", "dark"] as const) {
     const { page } = await open({ part: "Switch", mode });

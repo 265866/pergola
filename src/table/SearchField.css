@@ -15,7 +15,7 @@
     min-height: var(--pg-control-sm);
   }
 
-  .pg-search:focus-within {
+  .pg-search.pg-search:focus-within {
     border-color: var(--pg-focus);
     outline: 1px solid var(--pg-focus);
   }

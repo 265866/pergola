@@ -75,7 +75,7 @@
     outline: none;
   }
 
-  .pg-combobox-box:focus-within {
+  .pg-combobox-box.pg-combobox-box:focus-within {
     border-color: var(--pg-focus);
     outline: 1px solid var(--pg-focus);
   }
