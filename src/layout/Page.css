@@ -62,11 +62,6 @@
     max-width: 40vw;
   }
 
-  .pg-strip-phone-status .pg-status-text {
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-
   /* An icon button's room for a finger may lie over the padding and the gaps of the strip. */
   @media (pointer: coarse) {
     .pg-strip-back,
@@ -74,7 +69,7 @@
       margin-inline: -6px;
     }
 
-    .pg-strip-end > .pg-icon-button:last-child {
+    .pg-strip-end > .pg-strip-refresh {
       margin-inline: 0;
     }
   }

@@ -136,7 +136,7 @@ function guardTaps(toasts: HTMLElement): () => void {
           right: left + one.offsetWidth,
           bottom: Math.min(top + one.offsetHeight, frame.bottom),
         };
-        return [one.dataset.toast ?? "", box];
+        return [one.getAttribute("data-toast") ?? "", box];
       }),
     );
   };

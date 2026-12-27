@@ -170,6 +170,7 @@ export function PageStrip({
         )}
         {onRefresh ? (
           <IconButton
+            className="pg-strip-refresh"
             size="sm"
             variant="secondary"
             icon={<IconRefresh size={13} />}
