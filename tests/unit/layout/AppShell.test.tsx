@@ -196,6 +196,26 @@ test("tells the page of its layout, for what is outside of it, and takes that ba
   expect(said()).toEqual(before);
 });
 
+test("a menu that was opened under another width is closed", () => {
+  const { rerender } = show(
+    <AppShell brand="Lookout" nav={nav} currentPath="#0" phoneBelow={1024}>
+      <Page title="A" />
+    </AppShell>,
+  );
+  act(() => screen.getByRole("button", { name: "Open menu" }).click());
+  expect(isLayerOpen()).toBe(true);
+  for (const phoneBelow of [768, 1024] as const) {
+    rerender(
+      <AppShell brand="Lookout" nav={nav} currentPath="#0" phoneBelow={phoneBelow}>
+        <Page title="A" />
+      </AppShell>,
+    );
+    expect(isLayerOpen()).toBe(false);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(document.querySelector("main")?.hasAttribute("inert")).toBe(false);
+  }
+});
+
 test("two shells each say what is theirs, and one that goes takes back only that", () => {
   const { dataset } = document.documentElement;
   const both = (hasTop: boolean) => (

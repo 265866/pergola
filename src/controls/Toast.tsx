@@ -1,15 +1,18 @@
 import {
   type KeyboardEvent,
+  type MouseEvent,
+  type PointerEvent,
   type ReactElement,
   type ReactNode,
   type RefObject,
+  useCallback,
   useEffect,
   useLayoutEffect,
   useRef,
   useState,
   useSyncExternalStore,
 } from "react";
-import { useGuardAhead, withGuard } from "#late/toasts";
+import { useMediaQuery } from "../hooks/useMediaQuery";
 import {
   IconAlert,
   IconCheckCircle,
@@ -75,34 +78,13 @@ const ICONS: Record<"ok" | "info" | "warning" | "danger", IconComponent> = {
 
 const FOCUSABLE = "a[href], button";
 
-/** So much of a card shows a line of it. */
-const LINE = 48;
-
-/**
- * Counts down only while the card can be seen and nothing holds it, and keeps what was left when it stops. In a low
- * window, cards may be out of view in the list.
- */
-function useLeave(item: ToastItem, held: boolean, card: RefObject<HTMLElement | null>): void {
+/** Counts down only while nothing holds the toasts, and keeps what was left when it stops. */
+function useLeave(item: ToastItem, held: boolean): void {
   const { id, options } = item;
   const usual = options.action ? 8000 : 4000;
   const duration = options.duration ?? (isProblem(options) ? false : usual);
-  const leaves = duration !== false;
-  const [seen, setSeen] = useState(true);
   useEffect(() => {
-    if (!leaves || !card.current || typeof IntersectionObserver !== "function") return;
-    const watch = new IntersectionObserver(
-      (entries) => {
-        for (const { intersectionRect, boundingClientRect } of entries) {
-          setSeen(intersectionRect.height >= Math.min(LINE, boundingClientRect.height));
-        }
-      },
-      { threshold: [0, 0.2, 0.4, 0.6, 0.8, 1] },
-    );
-    watch.observe(card.current);
-    return () => watch.disconnect();
-  }, [leaves, card]);
-  useEffect(() => {
-    if (duration === false || held || !seen) return;
+    if (duration === false || held) return;
     const left = item.left ?? duration;
     const started = performance.now();
     const timer = setTimeout(() => toasts.remove(id), left);
@@ -110,7 +92,135 @@ function useLeave(item: ToastItem, held: boolean, card: RefObject<HTMLElement | 
       clearTimeout(timer);
       item.left = Math.max(0, left - (performance.now() - started));
     };
-  }, [item, id, duration, held, seen]);
+  }, [item, id, duration, held]);
+}
+
+/**
+ * For so many milliseconds a toast has to stand still before it takes a press, and the place of one that has left
+ * takes the press for nothing: a slow double tap, or a finger on its way to what was there a moment ago.
+ */
+const STILL = 400;
+
+/** One toast in the list. `gone` is the height of the place that it left. */
+interface Slot {
+  item: ToastItem;
+  gone: number | null;
+}
+
+/** What is on the screen. It follows what there is to say, but never under a finger. */
+interface View {
+  places: readonly Slot[];
+  isOver: boolean;
+}
+
+/** Too low for three toasts, and a dialog keeps 320px. */
+const LOW = "(max-height: 599.98px)";
+const LOW_UNDER = "(max-height: 759.98px)";
+
+function useView(region: RefObject<HTMLElement | null>, max: number, isPressed: boolean) {
+  const all = useSyncExternalStore(toasts.subscribe, toasts.get, toasts.getServer);
+  const cover = useCover();
+  const isOver = cover === "dialog";
+  const isLow = useMediaQuery(isOver ? LOW_UNDER : LOW);
+  const [view, setView] = useState<View>({ places: [], isOver });
+  useLayoutEffect(() => {
+    if (isPressed) return;
+    const wanted = all
+      .filter(({ options }) => !cover || (isOver && options.tone === "danger"))
+      .slice(isLow ? -1 : -Math.max(1, max));
+    const heightOf = ({ id }: ToastItem) =>
+      region.current?.querySelector(`[data-toast="${id}"]`)?.getBoundingClientRect().height ?? 0;
+    const places = [
+      ...wanted.map((item) => ({ item, gone: null })),
+      // One that only waits is not in the page at all.
+      ...view.places
+        .filter(({ item }) => !all.includes(item))
+        .map(({ item, gone }) => ({ item, gone: gone ?? heightOf(item) })),
+    ].sort((a, b) => a.item.number - b.item.number);
+    const isSame = ({ item, gone }: Slot, index: number) =>
+      item === view.places[index]?.item && gone === view.places[index]?.gone;
+    if (places.length === view.places.length && places.every(isSame) && isOver === view.isOver) {
+      return;
+    }
+    setView({ places, isOver });
+  });
+  const forget = useCallback(
+    (item: ToastItem) =>
+      setView((now) => ({ ...now, places: now.places.filter((place) => place.item !== item) })),
+    [],
+  );
+  return { ...view, view, forget };
+}
+
+/** Where a toast was. The others move up only once a finger that was on its way has come. */
+function Gone({
+  item,
+  height,
+  held,
+  onEnd,
+}: {
+  item: ToastItem;
+  height: number;
+  held: boolean;
+  onEnd: (item: ToastItem) => void;
+}): ReactElement {
+  useEffect(() => {
+    if (held) return;
+    const timer = setTimeout(onEnd, STILL, item);
+    return () => clearTimeout(timer);
+  }, [held, item, onEnd]);
+  return <div className="pg-toast-place" style={{ height }} />;
+}
+
+/**
+ * Nothing in the list changes from the moment a finger or a button goes down on it until the click that comes of it.
+ * And such a click counts only for the control that it began on, once that had stood still. A key, a screen reader
+ * and a script press with a click alone, which always counts.
+ */
+function usePresses(movedAt: RefObject<number>) {
+  const [isPressed, setPressed] = useState(false);
+  const press = useRef<{ on: Element | null; isReady: boolean }>({ on: null, isReady: false });
+  const down = useRef(new Set<number>());
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const end = () => {
+    clearTimeout(timer.current);
+    setPressed(false);
+  };
+  const lift = (event: PointerEvent, wait: boolean) => {
+    if (!down.current.delete(event.pointerId) || down.current.size > 0) return;
+    clearTimeout(timer.current);
+    if (wait) timer.current = setTimeout(end, STILL);
+    else end();
+  };
+  return {
+    isPressed,
+    handlers: {
+      onPointerDownCapture(event: PointerEvent) {
+        clearTimeout(timer.current);
+        down.current.add(event.pointerId);
+        press.current = {
+          on: (event.target as Element).closest("a, button"),
+          isReady: performance.now() - movedAt.current >= STILL,
+        };
+        setPressed(true);
+      },
+      onPointerUp: (event: PointerEvent) => lift(event, true),
+      onPointerCancel: (event: PointerEvent) => lift(event, false),
+      onClickCapture(event: MouseEvent) {
+        const target = event.target as Element;
+        const { on, isReady } = press.current;
+        const isMeant = event.detail === 0 || (isReady && on?.contains(target));
+        // The app may have taken the toast back while the finger was down.
+        if (!isMeant || !toasts.has(target.closest(".pg-toast")?.getAttribute("data-toast"))) {
+          event.preventDefault();
+          event.stopPropagation();
+        }
+        end();
+      },
+    },
+    /** A mouse that leaves with its button down lets go of it elsewhere, which is not heard here. */
+    leave: (event: PointerEvent) => lift(event, false),
+  };
 }
 
 function ToastAction({ id, action }: { id: string; action: ActionItem }): ReactElement {
@@ -150,15 +260,18 @@ function ToastCard({ item, held }: { item: ToastItem; held: boolean }): ReactEle
   const { id, options } = item;
   const { tone = "info", title, detail, action } = options;
   const Icon = ICONS[tone];
-  const card = useRef<HTMLDivElement>(null);
-  useLeave(item, held, card);
+  useLeave(item, held);
+  const [isOld] = useState(item.isOld);
+  useEffect(() => {
+    item.isOld = true;
+  }, [item]);
   return (
     <div
-      ref={card}
       className="pg-toast"
       data-tone={tone}
       data-toast={id}
-      role={tone === "danger" ? "alert" : "status"}
+      role={isOld ? "group" : tone === "danger" ? "alert" : "status"}
+      aria-live={isOld ? "off" : undefined}
       aria-atomic="true"
       tabIndex={-1}
     >
@@ -183,25 +296,17 @@ function ToastCard({ item, held }: { item: ToastItem; held: boolean }): ReactEle
  * Shows the toasts: bottom right, above any save bar, and under the page strip on a phone. Put one
  * inside the provider.
  *
- * They wait, and their time does too, while the phone's menu is open, a `<dialog>` is modal, or a dialog that is not
- * the library's is where they are. The library's own make room for a problem of tone "danger", and the rest waits.
+ * While a dialog of the library is open, only a problem of tone "danger" shows, and the dialog makes room for it. The
+ * rest waits, and so does all while the phone's menu or a dialog that called `useLayer` is open.
  */
 export function ToastHost({ max = DEFAULT_MAX }: ToastHostProps): ReactElement {
   const labels = useLabels();
-  const all = useSyncExternalStore(toasts.subscribe, toasts.get, toasts.getServer);
-  const cover = useCover();
-  const isOver = cover === "dialog";
-  // More problems than fit wait here, and come back when there is room.
-  const shown = all
-    .filter(({ options }) => !isOver || options.tone === "danger")
-    .slice(-Math.max(1, max));
-  /** A dialog of the app is where they are. They stay laid out, and unseen, to tell when it no longer is. */
-  const [covered, setCovered] = useState(false);
-  const waits = covered || cover === "drawer";
-  const some = shown.length > 0;
-  const any = some && !waits;
-  const newest = shown[shown.length - 1]?.id;
   const region = useRef<HTMLElement>(null);
+  /** When something in the list last came, went or moved. */
+  const movedAt = useRef(0);
+  const { isPressed, handlers, leave } = usePresses(movedAt);
+  const { view, places, isOver, forget } = useView(region, max, isPressed);
+  const any = places.some(({ gone }) => gone === null);
   /** Where focus was before it came to the toasts. */
   const before = useRef<Place | null>(null);
   /** The place in the list of the toast that has focus, or -1. */
@@ -217,25 +322,11 @@ export function ToastHost({ max = DEFAULT_MAX }: ToastHostProps): ReactElement {
   );
 
   useEffect(() => toasts.setMax(max), [max]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: each time the view is another.
   useLayoutEffect(() => {
-    if (waits && region.current?.contains(document.activeElement)) returnTo(before.current);
-  }, [waits]);
+    movedAt.current = performance.now();
+  }, [view]);
   useLayoutEffect(() => (any ? reachOverDialogs() : undefined), [any]);
-
-  useGuardAhead();
-  useLayoutEffect(() => {
-    const element = region.current;
-    if (!some || !element) return;
-    let isOver = false;
-    let end = () => {};
-    withGuard((guard) => {
-      if (!isOver) end = guard(element, setCovered);
-    });
-    return () => {
-      isOver = true;
-      end();
-    };
-  }, [some]);
 
   // Pages and dialogs keep their buttons clear of this height.
   useLayoutEffect(() => {
@@ -254,13 +345,6 @@ export function ToastHost({ max = DEFAULT_MAX }: ToastHostProps): ReactElement {
     };
   }, [any]);
 
-  // The newest is the last one, which a low window may have out of view. The reader's own place stays.
-  const isRead = over || inside;
-  useLayoutEffect(() => {
-    const element = region.current;
-    if (newest && element && !isRead) element.scrollTop = element.scrollHeight;
-  }, [newest, isRead]);
-
   useEffect(() => {
     if (!any) {
       setOver(false);
@@ -272,7 +356,7 @@ export function ToastHost({ max = DEFAULT_MAX }: ToastHostProps): ReactElement {
       if (!element) return;
       event.preventDefault();
       if (element.contains(document.activeElement)) returnTo(before.current);
-      else element.querySelector<HTMLElement>(".pg-toast:last-child")?.focus();
+      else [...element.querySelectorAll<HTMLElement>(".pg-toast")].pop()?.focus();
     };
     document.addEventListener("keydown", jump);
     return () => document.removeEventListener("keydown", jump);
@@ -283,7 +367,13 @@ export function ToastHost({ max = DEFAULT_MAX }: ToastHostProps): ReactElement {
     const element = region.current;
     if (focused.current === -1 || !element) return;
     const { activeElement } = document;
-    if (activeElement !== null && activeElement !== document.body) return;
+    if (activeElement !== null && activeElement !== document.body) {
+      if (element.contains(activeElement)) return;
+      // A dialog has taken it, and the toast may have gone before that was heard.
+      focused.current = -1;
+      setInside(false);
+      return;
+    }
     const cards = element.querySelectorAll<HTMLElement>(".pg-toast");
     const next = cards[Math.min(focused.current, cards.length - 1)];
     focused.current = -1;
@@ -326,23 +416,27 @@ export function ToastHost({ max = DEFAULT_MAX }: ToastHostProps): ReactElement {
       className="pg-toasts"
       ref={region}
       data-over={isOver || undefined}
-      data-waits={waits || undefined}
       role={any ? "region" : undefined}
       aria-label={any ? labels.notifications : undefined}
       aria-keyshortcuts={any ? "F6" : undefined}
       aria-live="polite"
       aria-relevant="additions"
-      tabIndex={any ? -1 : undefined}
+      {...handlers}
       onKeyDown={keyDown}
       onPointerEnter={(event) => {
         if (event.pointerType !== "touch") setOver(true);
       }}
-      onPointerLeave={() => setOver(false)}
+      onPointerLeave={(event) => {
+        setOver(false);
+        if (event.pointerType === "mouse") leave(event);
+      }}
       onFocus={(event) => {
         const { relatedTarget, currentTarget, target } = event;
         if (!currentTarget.contains(relatedTarget) && !moving.current) {
-          before.current = markPlace(relatedTarget);
-          hold(currentTarget, before.current);
+          // From nowhere it comes when a dialog gives it back. The reader still came from where they did.
+          before.current = markPlace(relatedTarget) ?? before.current;
+          // Never open, because focus goes to a toast or back, and not to the list of them.
+          hold(currentTarget, before.current).open = false;
         }
         const cards = [...currentTarget.querySelectorAll(".pg-toast")];
         focused.current = cards.findIndex((card) => card.contains(target));
@@ -358,9 +452,13 @@ export function ToastHost({ max = DEFAULT_MAX }: ToastHostProps): ReactElement {
         });
       }}
     >
-      {shown.map((item) => (
-        <ToastCard key={item.id} item={item} held={isRead || hidden || waits} />
-      ))}
+      {places.map(({ item, gone }) =>
+        gone === null ? (
+          <ToastCard key={item.id} item={item} held={over || inside || hidden || isPressed} />
+        ) : (
+          <Gone key={item.id} item={item} height={gone} held={isPressed} onEnd={forget} />
+        ),
+      )}
     </section>
   );
 }

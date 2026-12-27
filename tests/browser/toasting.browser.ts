@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { join } from "node:path";
 import type { Browser, Page } from "playwright-core";
+import type { ToastOptions } from "../../index";
 import type { Toasting } from "../fixtures/toasting";
 import { launchEngine } from "./harness";
 
@@ -75,10 +76,34 @@ const painted = (page: Page) =>
       await new Promise((resolve) => requestAnimationFrame(resolve));
   });
 
-/** With no toast to go to, F6 is the browser's own key, and in Firefox that leaves the page. */
-const isInToasts = (page: Page) =>
-  page.evaluate(() => document.activeElement?.closest(".pg-toasts") !== null);
-const seen = (page: Page) => page.locator(".pg-toast").first().isVisible();
+const cards = (page: Page) => page.locator(".pg-toast");
+const titles = (page: Page) => page.locator(".pg-toast-title").allTextContents();
+/** Longer than a toast has to stand still, and than the place of one that has left stays. */
+const still = (page: Page) => page.waitForTimeout(450);
+const middle = async (page: Page, selector: string) => {
+  const box = await page.locator(selector).first().boundingBox();
+  if (!box) throw new Error(`${selector} is not drawn`);
+  return [box.x + box.width / 2, box.y + box.height / 2] as const;
+};
+/** Each has a button that says its name. */
+const offer = (page: Page, names: string[], more: Partial<ToastOptions> = {}) =>
+  page.evaluate(
+    ([all, rest]) => {
+      const { toast, heard } = window as unknown as Toasting;
+      return all.map((name) =>
+        toast({
+          tone: "warning",
+          title: `Moved ${name}`,
+          action: { id: "undo", label: "Undo", onSelect: () => void heard.push(name) },
+          ...rest,
+        }),
+      );
+    },
+    [names, more] as const,
+  );
+const dismiss = (page: Page, id: string | undefined) =>
+  page.evaluate((one) => (window as unknown as Toasting).dismissToast(one ?? ""), id);
+const clear = (page: Page) => page.evaluate(() => (window as unknown as Toasting).clearToasts());
 
 /** Whether the toasts lie over the dialog, and whether its last button is still in the window. */
 const look = (page: Page) =>
@@ -94,10 +119,12 @@ const look = (page: Page) =>
       own.top >= dialog.bottom ||
       own.left >= dialog.right ||
       own.right <= dialog.left;
+    const title = toasts.querySelector(".pg-toast-title")?.getBoundingClientRect();
     return {
       covers: !isApart,
       cut: last > window.innerHeight,
-      shown: getComputedStyle(toasts).visibility === "visible" && own.height >= 48,
+      // The first words of the first one, whatever has to be scrolled to.
+      titled: title !== undefined && title.top >= own.top && title.bottom <= own.bottom,
     };
   });
 
@@ -108,131 +135,105 @@ describe("toasts and an open dialog", () => {
     [320, 480],
     [667, 375],
     [1280, 800],
-  ])("neither covers nor squeezes a problem at %d by %d", async (width, height) => {
-    const { page, close } = await open(width, height, width < 768);
-    const kinds: Kind[] = ["short", "long", "buttons"];
-    for (const kind of width < 1024 ? [...kinds, "foreign" as const] : kinds) {
-      for (const count of [1, 3]) {
-        // The dialog first, and then the toasts first.
-        for (const isFirst of [true, false]) {
-          await page.evaluate(() => (window as unknown as Toasting).clearToasts());
-          await show(page, null);
-          await painted(page);
-          if (isFirst) await show(page, kind);
-          await add(page, count);
-          if (!isFirst) await show(page, kind);
-          await painted(page);
-          // One that is not the library's makes no room, and has some beside it only in a wide window.
-          const hasRoom = kind !== "foreign";
-          expect([kind, count, isFirst, await look(page)]).toEqual([
-            kind,
-            count,
-            isFirst,
-            // One that waits is laid out where it would be.
-            { covers: !hasRoom, cut: false, shown: hasRoom },
-          ]);
+  ])(
+    "neither covers nor squeezes a problem at %d by %d",
+    async (width, height) => {
+      const { page, close } = await open(width, height, width < 768);
+      for (const kind of ["short", "long", "buttons"] as const) {
+        for (const count of [1, 3]) {
+          // The dialog first, and then the toasts first.
+          for (const isFirst of [true, false]) {
+            await clear(page);
+            await show(page, null);
+            await still(page);
+            if (isFirst) await show(page, kind);
+            await add(page, count);
+            if (!isFirst) await show(page, kind);
+            await painted(page);
+            expect([kind, count, isFirst, await look(page)]).toEqual([
+              kind,
+              count,
+              isFirst,
+              { covers: false, cut: false, titled: true },
+            ]);
+            // In a low window the newest alone.
+            const last = `Could not save ${count}`;
+            expect((await titles(page)).pop()).toBe(last);
+            if (height < 600) expect(await titles(page)).toEqual([last]);
+          }
         }
       }
-    }
-    await close();
-  });
-
-  test("while one is where they are they wait, and their time does too", async () => {
-    const { page, close } = await open(667, 375);
-    await show(page, "foreign");
-    await add(page, 1, { tone: "ok", duration: 300 });
-    await page.waitForTimeout(700);
-    const toast = page.locator(".pg-toast");
-    expect(await toast.count()).toBe(1);
-    expect(await toast.isVisible()).toBe(false);
-    await show(page, null);
-    await toast.waitFor({ state: "visible" });
-    await toast.waitFor({ state: "detached" });
-    await close();
-  });
-
-  test("a dialog that closes gives them their usual place back", async () => {
-    const { page, close } = await open(390, 844);
-    await add(page, 2);
-    await painted(page);
-    const before = await page.locator(".pg-toasts").boundingBox();
-    await show(page, "foreign");
-    await painted(page);
-    expect(await seen(page)).toBe(false);
-    await show(page, null);
-    await painted(page);
-    expect(await seen(page)).toBe(true);
-    expect(await page.locator(".pg-toasts").boundingBox()).toEqual(before);
-    await close();
-  });
+      await close();
+    },
+    30_000,
+  );
 
   test("over one of the library only a problem shows, and the rest comes after it with its time", async () => {
     const { page, close } = await open(1280, 800, false);
     await add(page, 1, { tone: "ok", title: "Saved", duration: 600 });
+    await add(page, 1, { tone: "warning", title: "Almost full" });
     await page.waitForTimeout(150);
     await show(page, "short");
     await add(page, 1, { title: "Could not save" });
+    await add(page, 1, { tone: "ok", title: "Later" });
     await painted(page);
-    expect(await page.locator(".pg-toast-title").allTextContents()).toEqual(["Could not save"]);
+    expect(await titles(page)).toEqual(["Could not save"]);
     await page.waitForTimeout(700);
     await show(page, null);
-    await page.locator(".pg-toast", { hasText: "Saved" }).waitFor();
-    // Not from the start again.
-    await page
-      .locator(".pg-toast", { hasText: "Saved" })
-      .waitFor({ state: "detached", timeout: 560 });
+    await painted(page);
+    expect(await titles(page)).toEqual(
+      ["Saved", "Almost full", "Could not save", "Later"].slice(1),
+    );
+    // What was read out before is not again, and what is new is.
+    const spoken = await cards(page).evaluateAll((all) =>
+      all.map((card) => [card.getAttribute("role"), card.getAttribute("aria-live")].join()),
+    );
+    expect(spoken).toEqual(["group,off", "alert,", "status,"]);
     await close();
   });
 
-  test("one that is hidden is none, and one that is moved is noticed", async () => {
-    const { page, close } = await open(390, 844);
-    await show(page, "hidden");
-    await add(page, 1);
-    await painted(page);
-    expect(await seen(page)).toBe(true);
-    const set = (name: string, value: string) =>
-      page
-        .locator("#mine")
-        .evaluate((one, [what, to]) => (one as HTMLElement).style.setProperty(what, to), [
-          name,
-          value,
-        ] as const);
-    await set("visibility", "visible");
-    await painted(page);
-    expect(await seen(page)).toBe(false);
-    await show(page, "small");
-    await painted(page);
-    expect(await seen(page)).toBe(true);
-    await set("top", "20px");
-    await painted(page);
-    expect(await seen(page)).toBe(false);
-    await set("top", "450px");
-    await painted(page);
-    expect(await seen(page)).toBe(true);
-    // Moved by what it is in, which says nothing of it.
-    await page.addStyleTag({
-      content: "#root { transform: translateY(0) } body.up #mine { margin-top: -430px }",
-    });
-    await page.evaluate(() => document.body.classList.add("up"));
-    await painted(page);
-    expect(await seen(page)).toBe(false);
-    await close();
-  });
-
-  test("under the browser's own modal one they wait, also beside it, and can be used after it", async () => {
+  test("a quiet one that waited has the time that it had left", async () => {
     const { page, close } = await open(1280, 800, false);
-    await show(page, "native");
-    await add(page, 1, { tone: "ok", title: "Removed", duration: 400 });
+    await add(page, 1, { tone: "ok", title: "Saved", duration: 600 });
+    await page.waitForTimeout(150);
+    await show(page, "short");
     await page.waitForTimeout(700);
-    expect(await page.locator(".pg-toast").count()).toBe(1);
-    expect(await seen(page)).toBe(false);
-    await page.keyboard.press("F6");
-    expect(await isInToasts(page)).toBe(false);
-    await page.locator("dialog").evaluate((dialog) => (dialog as HTMLDialogElement).close());
-    await page.locator(".pg-toast").waitFor({ state: "visible" });
-    await page.locator(".pg-toast").waitFor({ state: "detached" });
+    expect(await cards(page).count()).toBe(0);
+    await show(page, null);
+    await cards(page).waitFor();
+    await cards(page).waitFor({ state: "detached", timeout: 560 });
     await close();
   });
+
+  test.each(["foreign", "native"] as const)(
+    "with one that says it is open they are not in the page, and come after it: %s",
+    async (kind) => {
+      const { page, close } = await open(390, 844);
+      await show(page, kind);
+      await add(page, 1, { tone: "ok", title: "Removed", duration: 500 });
+      await add(page, 1);
+      await page.waitForTimeout(700);
+      expect(await page.locator(".pg-toasts").evaluate((list) => list.childElementCount)).toBe(0);
+      const holds = () =>
+        page.evaluate(() => document.activeElement?.closest(".pg-toasts") !== null);
+      await page.keyboard.press("F6");
+      expect(await holds()).toBe(false);
+      if (kind === "foreign") {
+        // What waits takes no press from the dialog where it would be, nor once it is taken back.
+        await page.touchscreen.tap(...(await middle(page, '[aria-label="Mine"] button')));
+        expect(await heard(page)).toBe("mine");
+        await clear(page);
+        await page.touchscreen.tap(...(await middle(page, '[aria-label="Mine"] button')));
+        expect(await heard(page)).toBe("mine");
+        await add(page, 1, { tone: "ok", title: "Removed", duration: 500 });
+      }
+      await show(page, null);
+      await cards(page).first().waitFor();
+      expect((await titles(page))[0]).toBe("Removed");
+      await cards(page).filter({ hasText: "Removed" }).waitFor({ state: "detached" });
+      await close();
+    },
+  );
 
   test("the phone's menu keeps all of its links", async () => {
     const { page, close } = await open(390, 844, true, "/?shell");
@@ -249,66 +250,71 @@ describe("toasts and an open dialog", () => {
     );
     expect(hit.length).toBeGreaterThan(8);
     expect(hit.every(Boolean)).toBe(true);
-    await page.keyboard.press("F6");
-    expect(await isInToasts(page)).toBe(false);
+    expect(await cards(page).count()).toBe(0);
     await page.keyboard.press("Escape");
-    await page.locator(".pg-toast").waitFor({ state: "visible" });
+    await cards(page).waitFor();
     await close();
   });
 });
 
-test("in a low window the newest is in view, and time runs only for one that is", async () => {
-  const { page, close } = await open(667, 200);
-  await add(page, 1, { tone: "ok", title: "First", duration: 500 });
-  await add(page, 2, { tone: "warning" });
-  await add(page, 1, { tone: "ok", title: "Last", duration: 900 });
-  await painted(page);
-  const inView = (title: string) =>
-    page.locator(".pg-toast", { hasText: title }).evaluate((card) => {
-      const [own, list] = [card, card.parentElement as Element].map((one) =>
-        one.getBoundingClientRect(),
-      ) as [DOMRect, DOMRect];
-      return own.top >= list.top - 1 && own.bottom <= list.bottom + 1;
+test.each(["reduce", "no-preference"] as const)(
+  "a quiet one leaves in its time on a phone, with motion: %s",
+  async (reducedMotion) => {
+    const { page, close } = await open(390, 844);
+    await page.emulateMedia({ reducedMotion });
+    await add(page, 1, { tone: "ok", title: "Saved", detail: undefined, duration: 320 });
+    await cards(page).waitFor();
+    await cards(page).waitFor({ state: "detached", timeout: 900 });
+    await close();
+  },
+);
+
+test("F6 goes to a toast and back to where the reader was, also after a dialog in between", async () => {
+  const { page, close } = await open(1280, 800, false);
+  const has = () =>
+    page.evaluate(() => {
+      const { activeElement } = document;
+      return activeElement?.closest(".pg-toast") ? "toast" : activeElement?.id;
     });
-  expect(await inView("Last")).toBe(true);
-  await page.locator(".pg-toast", { hasText: "Last" }).waitFor({ state: "detached" });
+  await add(page, 1, { tone: "warning" });
+  await page.locator("#under").focus();
+  await page.keyboard.press("F6");
+  expect(await has()).toBe("toast");
+  await show(page, "short");
+  await page.getByRole("dialog").waitFor();
+  await page.keyboard.press("Escape");
+  await page.getByRole("dialog").waitFor({ state: "detached" });
+  await cards(page).waitFor();
+  expect(await has()).toBe("under");
+  await page.keyboard.press("F6");
+  expect(await has()).toBe("toast");
+  await page.keyboard.press("F6");
+  expect(await has()).toBe("under");
+  // A quiet one that had the focus as the dialog opened is not held for good.
+  await add(page, 1, { tone: "ok", title: "Saved", duration: 300 });
+  await page.keyboard.press("F6");
+  await show(page, "short");
+  await page.getByRole("dialog").waitFor();
+  await show(page, null);
+  await cards(page).filter({ hasText: "Saved" }).waitFor();
+  await cards(page).filter({ hasText: "Saved" }).waitFor({ state: "detached", timeout: 2000 });
   await close();
 });
 
-test("one out of view in a low window keeps its time until it is scrolled to", async () => {
-  const { page, close } = await open(667, 200);
-  await add(page, 1, { tone: "ok", title: "First", duration: 400 });
-  await add(page, 2, { tone: "warning" });
-  const first = page.locator(".pg-toast", { hasText: "First" });
-  await page.waitForTimeout(800);
-  expect(await first.count()).toBe(1);
-  await page.locator(".pg-toasts").evaluate((list) => {
-    list.scrollTop = 0;
-  });
-  await first.waitFor({ state: "detached" });
-  await close();
-});
-
-describe("a tap on a toast", () => {
-  const middle = async (page: Page, selector: string) => {
-    const box = await page.locator(selector).first().boundingBox();
-    if (!box) throw new Error(`${selector} is not drawn`);
-    return [box.x + box.width / 2, box.y + box.height / 2] as const;
-  };
-
+describe("a press on a toast", () => {
   test("twice on Dismiss presses nothing under it, and later that takes a tap again", async () => {
     const { page, close } = await open(390, 844);
     await add(page, 1);
-    await painted(page);
+    await still(page);
     const at = await middle(page, ".pg-toast-close");
     await page.touchscreen.tap(...at);
-    await page.locator(".pg-toast").waitFor({ state: "detached" });
+    await cards(page).waitFor({ state: "detached" });
     await page.touchscreen.tap(...at);
     expect(await heard(page)).toBe("");
     // Beside where it was, nothing waits.
     await page.touchscreen.tap(200, 700);
     expect(await heard(page)).toBe("page");
-    await page.waitForTimeout(600);
+    await page.waitForTimeout(900);
     await page.touchscreen.tap(...at);
     expect(await heard(page)).toBe("page");
     await close();
@@ -317,32 +323,135 @@ describe("a tap on a toast", () => {
   test("twice on the first of two closes one", async () => {
     const { page, close } = await open(390, 844);
     await add(page, 2);
-    await painted(page);
+    await still(page);
     const at = await middle(page, ".pg-toast-close");
+    const second = await cards(page).last().boundingBox();
     await page.touchscreen.tap(...at);
-    await painted(page);
+    await cards(page).nth(1).waitFor({ state: "detached" });
+    // The other one has not moved up yet.
+    expect(await cards(page).boundingBox()).toEqual(second);
     await page.touchscreen.tap(...at);
-    expect(await page.locator(".pg-toast").count()).toBe(1);
-    await page.waitForTimeout(600);
+    expect(await cards(page).count()).toBe(1);
+    await page.waitForFunction(
+      (top) => (document.querySelector(".pg-toast")?.getBoundingClientRect().top ?? top) < top,
+      second?.y ?? 0,
+    );
+    // Nor does it take a press the moment it has.
     await page.touchscreen.tap(...at);
-    await page.locator(".pg-toast").waitFor({ state: "detached" });
+    expect(await cards(page).count()).toBe(1);
+    await page.waitForTimeout(900);
+    await page.touchscreen.tap(...at);
+    await cards(page).waitFor({ state: "detached" });
     expect(await heard(page)).toBe("");
     await close();
   });
 
-  test("that has just left by itself neither closes the dialog nor presses the page", async () => {
+  test("that has just left neither closes the dialog nor presses the page", async () => {
     const { page, close } = await open(390, 844);
     await show(page, "short");
     await add(page, 1);
     await painted(page);
     const at = await middle(page, ".pg-toast-title");
-    await page.evaluate(() => (window as unknown as Toasting).clearToasts());
+    await clear(page);
     await page.touchscreen.tap(...at);
     expect(await heard(page)).toBe("");
     expect(await page.getByRole("dialog").count()).toBe(1);
-    await page.waitForTimeout(600);
+    await page.waitForTimeout(900);
     await page.touchscreen.tap(...at);
     expect(await heard(page)).toBe("close");
+    await close();
+  });
+
+  test("with a mouse counts once the toast has stood still, and with a key at once", async () => {
+    const { page, close } = await open(1280, 800, false);
+    await offer(page, ["early"]);
+    await painted(page);
+    await page.mouse.click(...(await middle(page, ".pg-toast-action")));
+    expect(await heard(page)).toBe("");
+    await page.waitForTimeout(900);
+    await page.mouse.click(...(await middle(page, ".pg-toast-action")));
+    expect(await heard(page)).toBe("early");
+    await offer(page, ["key"]);
+    await page.getByRole("button", { name: "Undo" }).press("Enter");
+    expect(await heard(page)).toBe("key");
+    await offer(page, ["script"]);
+    await page
+      .getByRole("button", { name: "Undo" })
+      .evaluate((one) => (one as HTMLElement).click());
+    expect(await heard(page)).toBe("script");
+    // One that lets go of the button elsewhere holds nothing up.
+    await offer(page, ["left"]);
+    await painted(page);
+    await page.mouse.move(...(await middle(page, ".pg-toast-action")));
+    await page.mouse.down();
+    await page.mouse.move(200, 200);
+    await page.mouse.up();
+    await offer(page, ["next"]);
+    await cards(page).filter({ hasText: "Moved next" }).waitFor({ timeout: 2000 });
+    await close();
+  });
+
+  /** The app takes the toast back, or puts another in its place, as soon as the finger is down. */
+  test.each(["the next toast", "its replacement", "the page"])(
+    "whose toast goes under the finger does not press %s",
+    async (what) => {
+      const { page, close } = await open(390, 844);
+      const [first] = await offer(page, ["first"], { about: "item" });
+      if (what === "the next toast") await offer(page, ["second"]);
+      await still(page);
+      await page.evaluate(
+        ([id, isReplaced]) => {
+          const { toast, dismissToast, heard } = window as unknown as Toasting;
+          const go = () => {
+            if (!isReplaced) return dismissToast(id ?? "");
+            toast({
+              title: "Moved again",
+              tone: "warning",
+              about: "item",
+              action: { id: "undo", label: "Undo", onSelect: () => void heard.push("new") },
+            });
+          };
+          window.addEventListener("touchstart", go, { once: true, capture: true });
+        },
+        [first, what === "its replacement"] as const,
+      );
+      const at = await middle(page, ".pg-toast-action");
+      await page.touchscreen.tap(...at);
+      await painted(page);
+      expect(await heard(page)).toBe("");
+      await page.waitForFunction(() => document.querySelector(".pg-toast-place") === null);
+      expect(await titles(page)).toEqual(
+        what === "the page" ? [] : [what === "the next toast" ? "Moved second" : "Moved again"],
+      );
+      await close();
+    },
+  );
+
+  test("whose toasts came the moment before counts for nothing", async () => {
+    const { page, close } = await open(390, 844);
+    // Behind a dialog that a tap beside it closes, there where they will be.
+    await show(page, "short");
+    await offer(page, ["one", "two", "three"]);
+    await still(page);
+    await page.touchscreen.tap(78, 119);
+    await painted(page);
+    expect(await titles(page)).toHaveLength(3);
+    await page.touchscreen.tap(78, 119);
+    await painted(page);
+    expect(await heard(page)).toBe("close");
+    expect(await titles(page)).toHaveLength(3);
+    await clear(page);
+    await page.waitForTimeout(900);
+    // One that comes between a finger's touch of the page and its lifting.
+    await page.evaluate(() => {
+      const { toast, heard } = window as unknown as Toasting;
+      const action = { id: "undo", label: "Undo", onSelect: () => void heard.push("new") };
+      const come = () => void toast({ tone: "warning", title: "Moved new", action });
+      window.addEventListener("touchstart", come, { once: true, capture: true });
+    });
+    await page.touchscreen.tap(78, 119);
+    await painted(page);
+    expect(await heard(page)).not.toContain("new");
     await close();
   });
 
@@ -357,87 +466,79 @@ describe("a tap on a toast", () => {
     await send("touchStart");
     return { lift: () => send("touchEnd"), cancel: () => send("touchCancel") };
   };
-  /** Each has a button that says its name. */
-  const offer = (page: Page, names: string[], about?: string) =>
-    page.evaluate(
-      ([all, what]) => {
-        const { toast, heard } = window as unknown as Toasting;
-        return all.map((name) =>
-          toast({
-            tone: "warning",
-            title: "Moved",
-            about: what,
-            action: { id: "undo", label: "Undo", onSelect: () => void heard.push(name) },
-          }),
-        );
-      },
-      [names, about] as const,
-    );
-  const dismiss = (page: Page, id: string | undefined) =>
-    page.evaluate((one) => (window as unknown as Toasting).dismissToast(one ?? ""), id);
   const onChromium = test.if((process.env.PERGOLA_ENGINE ?? "chromium") === "chromium");
 
-  onChromium("held while its toast goes presses neither the next toast nor the page", async () => {
+  onChromium("held keeps everything where it is, however long", async () => {
     const { page, close } = await open(390, 844);
-    const [first, second] = await offer(page, ["first", "second"]);
-    await painted(page);
-    const at = await middle(page, ".pg-toast-action");
+    const [first] = await offer(page, ["first"]);
+    await offer(page, ["second"], { tone: "ok", duration: 500 });
+    await still(page);
+    const before = await cards(page).evaluateAll((all) => all.map((card) => card.textContent));
+    // On the words of the second, under which its button would come as the first one goes.
+    const at = await middle(page, ".pg-toast:last-child .pg-toast-title");
     const held = await finger(page, ...at);
     await dismiss(page, first);
-    await painted(page);
+    await offer(page, ["third"]);
+    await page.waitForTimeout(700);
+    expect(await cards(page).evaluateAll((all) => all.map((card) => card.textContent))).toEqual(
+      before,
+    );
     await held.lift();
     await painted(page);
     expect(await heard(page)).toBe("");
-    expect(await page.locator(".pg-toast").count()).toBe(1);
-
-    // With no toast left, and for longer than a double tap takes.
-    await page.waitForTimeout(600);
-    const again = await finger(page, ...at);
-    await dismiss(page, second);
+    await page.waitForFunction(
+      () => document.querySelector(".pg-toast-title")?.textContent !== "Moved first",
+    );
+    // With the last one gone, the page does not get the press either.
+    await clear(page);
+    await page.waitForTimeout(900);
+    const [last] = await offer(page, ["last"]);
+    await still(page);
+    const again = await finger(page, ...(await middle(page, ".pg-toast-action")));
+    await dismiss(page, last);
     await page.waitForTimeout(700);
     await again.lift();
     await painted(page);
     expect(await heard(page)).toBe("");
-    // The next press is a new one.
-    await page.waitForTimeout(600);
-    await page.touchscreen.tap(...at);
+    await page.waitForTimeout(900);
+    await page.touchscreen.tap(78, 119);
     expect(await heard(page)).toBe("page");
     await close();
   });
 
-  onChromium("held while its toast is replaced does not press the new one", async () => {
+  onChromium("held long presses what it is on, and one that is called off does not", async () => {
     const { page, close } = await open(390, 844);
-    await offer(page, ["old"], "item");
-    await painted(page);
+    await offer(page, ["one"]);
+    await still(page);
     const at = await middle(page, ".pg-toast-action");
-    const held = await finger(page, ...at);
-    await offer(page, ["new"], "item");
-    await painted(page);
-    await held.lift();
-    await painted(page);
-    expect(await heard(page)).toBe("");
-    // One that stays takes its press, also a long one, and a press that is called off is none.
-    await page.waitForTimeout(600);
     const off = await finger(page, ...at);
     await off.cancel();
     await painted(page);
     expect(await heard(page)).toBe("");
-    await page.touchscreen.tap(...at);
-    expect(await heard(page)).toBe("new");
+    const held = await finger(page, ...at);
+    await page.waitForTimeout(300);
+    await held.lift();
+    await painted(page);
+    expect(await heard(page)).toBe("one");
     await close();
   });
 
-  test("a mouse and a key press what they are on at once", async () => {
-    const { page, close } = await open(1280, 800, false);
-    await add(page, 1);
+  onChromium("takes nothing from another finger, a pen or a mouse elsewhere", async () => {
+    const { page, close } = await open(390, 844);
+    await offer(page, ["one"]);
+    await still(page);
+    await page.evaluate(() => {
+      const { heard } = window as unknown as Toasting;
+      for (const type of ["touchstart", "touchend", "mousedown", "mouseup"]) {
+        document.querySelector("#under")?.addEventListener(type, () => heard.push(type));
+      }
+    });
+    const held = await finger(page, ...(await middle(page, ".pg-toast-action")));
+    await page.mouse.click(200, 700);
+    expect(await heard(page)).toBe("mousedown,mouseup,page");
+    await held.lift();
     await painted(page);
-    const at = await middle(page, ".pg-toast-close");
-    await page.mouse.click(...at);
-    await page.locator(".pg-toast").waitFor({ state: "detached" });
-    await page.mouse.click(...at);
-    expect(await heard(page)).toBe("page");
-    await page.locator("#under").press("Enter");
-    expect(await heard(page)).toBe("page");
+    expect(await heard(page)).toBe("one");
     await close();
   });
 });

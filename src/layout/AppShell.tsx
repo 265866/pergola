@@ -9,7 +9,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { isLayerOpen, useOwnLayer } from "../provider/layers";
+import { isLayerOpen, useLayer } from "../provider/layers";
 import { alike } from "./alike";
 import { useFlags } from "./flags";
 import { findCurrent, sumBadges, toGroups } from "./nav";
@@ -82,13 +82,16 @@ export function AppShell({
 }: AppShellProps): ReactElement {
   const { nav = [], currentPath, brand } = sidebar;
   const [collapsed, setCollapsed] = useStoredFlag(collapsedKey, defaultCollapsed);
-  const [menuOpen, setMenuOpen] = useState(false);
+  /** The `phoneBelow` that the menu was opened under. With another one it may be no menu any more. */
+  const [menuAt, setMenuAt] = useState<number | null>(null);
+  const menuOpen = menuAt === phoneBelow;
+  if (menuAt !== null && !menuOpen) setMenuAt(null);
   const [menuUsed, setMenuUsed] = useState(false);
   const [barHidden, setBarHidden] = useState(false);
   const panel = useRef<HTMLDivElement>(null);
   const opener = useRef<Element | null>(null);
   const bannerBox = useRef<HTMLDivElement>(null);
-  const { isTop } = useOwnLayer(menuOpen, true);
+  const { isTop } = useLayer(menuOpen);
 
   const links = toGroups(nav).flatMap((group) => group.items);
   let phone = phoneNav;
@@ -109,9 +112,9 @@ export function AppShell({
         opener.current = document.activeElement;
         setMenuUsed(true);
       }
-      setMenuOpen(open);
+      setMenuAt(open ? phoneBelow : null);
     },
-    [hasMenu],
+    [hasMenu, phoneBelow],
   );
 
   // After the page is no longer inert, or its button could not take focus back.
@@ -126,11 +129,11 @@ export function AppShell({
       if (event.key !== "Escape" || event.defaultPrevented || !isTop()) return;
       if (event.shiftKey || event.ctrlKey || event.altKey || event.metaKey) return;
       event.preventDefault();
-      setMenuOpen(false);
+      setMenuAt(null);
     };
     const desktop = window.matchMedia(`(min-width: ${phoneBelow}px)`);
     const widen = () => {
-      if (desktop.matches) setMenuOpen(false);
+      if (desktop.matches) setMenuAt(null);
     };
     window.addEventListener("keydown", close);
     desktop.addEventListener("change", widen);
@@ -222,9 +225,9 @@ export function AppShell({
           collapsed={layout === "sidebar" && collapsed}
           onCollapsedChange={setCollapsed}
           menuOpen={menuOpen}
-          onMenuClose={() => setMenuOpen(false)}
+          onMenuClose={() => setMenuAt(null)}
         />
-        <div className="pg-shell-scrim" aria-hidden="true" onClick={() => setMenuOpen(false)} />
+        <div className="pg-shell-scrim" aria-hidden="true" onClick={() => setMenuAt(null)} />
         <main className="pg-shell-main" id={MAIN_ID} tabIndex={-1} inert={menuOpen}>
           {children}
         </main>

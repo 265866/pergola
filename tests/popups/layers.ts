@@ -331,6 +331,9 @@ test(
   async ({ open, page, button, dialog, results }) => {
     await open("dialog");
     await page.evaluate(() => window.lab.notify("danger"));
+    await button("Undo").waitFor();
+    // It takes a press only once it has stood still.
+    await page.waitForTimeout(450);
     await button("Undo").click();
     check(await dialog.isVisible(), "Toast press dismissed dialog");
     equal(await results(), ["undo"], "Toast action");
@@ -387,6 +390,8 @@ test(
     await settle();
     for (const count of [3, 3, 2, 1]) {
       equal(await role("alert").count(), count, "Visible problems");
+      // One that has left keeps its place for a moment, and the others then have to stand still.
+      await page.waitForTimeout(900);
       await button("Dismiss").first().click();
       await settle();
     }

@@ -234,6 +234,8 @@ describe("things on top of a dialog", () => {
 
     await page.keyboard.press("Enter");
     await toast.waitFor();
+    // It moves up into the place of the last one, and takes a press of the mouse once it has stood still after that.
+    await page.waitForTimeout(900);
     await toast.getByRole("button", { name: "Dismiss" }).click();
     await gone(toast);
     expect(await dialog(page).isVisible()).toBe(true);
@@ -547,6 +549,7 @@ describe("what a screen reader is told of a dialog", () => {
     await button(page, "Create key").click();
     await page.locator(".pg-toast").waitFor();
     expect(await modal(page)).toBeNull();
+    await page.waitForTimeout(450);
     await page.locator(".pg-toast-close").first().click();
     await gone(page.locator(".pg-toast"));
     expect(await modal(page)).toBe("true");
