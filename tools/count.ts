@@ -91,8 +91,7 @@ async function refresh(browser: Browser, stage: Stage, rows: number): Promise<Co
       const { live } = window as unknown as { live: { answer: string; reload(): Promise<void> } };
       live.answer = next;
       await live.reload();
-      await window.probe.painted();
-      await window.probe.painted();
+      await window.probe.quiet();
     }, text);
   // The first refresh sets things up that later ones find ready.
   await reload(answer(rows));
@@ -184,14 +183,11 @@ async function start(browser: Browser, stage: Stage): Promise<Counts> {
   await cdp.send("Animation.enable");
   await cdp.send("Animation.setPlaybackRate", { playbackRate: 0 });
   await page.goto(`${site.url}start.html`);
-  await page.evaluate(() => document.fonts.ready);
+  await page.evaluate(() => window.probe.quiet());
   const dates = () => page.evaluate(() => (window as unknown as Made).made.dates);
-  const idle = () =>
-    page.evaluate(() => new Promise<void>((resolve) => requestIdleCallback(() => resolve())));
   const step = async (run: () => Promise<unknown>) => {
     await run();
     await page.evaluate(() => window.probe.quiet());
-    await idle();
   };
   let before = 0;
   let after = 0;
@@ -231,7 +227,6 @@ async function labels(browser: Browser, stage: Stage, open: boolean): Promise<Co
   await page.addInitScript(installProbe, { count: true, clock: "still", at: 0 } as const);
   await page.goto(`${site.url}labels.html`);
   await page.locator("tbody tr").nth(39).waitFor({ state: "attached" });
-  await page.evaluate(() => document.fonts.ready);
   if (open) {
     await page.evaluate(() => (window as unknown as Texts).labels.dialog(true));
     await page.getByRole("dialog").waitFor();
@@ -264,7 +259,6 @@ async function press(
     (wanted) => document.querySelectorAll("tbody tr").length === wanted,
     rows,
   );
-  await page.evaluate(() => document.fonts.ready);
   const place = page.getByRole(role, { name: label });
   await (role === "columnheader" ? place.getByRole("button") : place).focus();
   await page.evaluate(() => window.probe.quiet());

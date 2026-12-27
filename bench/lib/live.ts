@@ -25,11 +25,7 @@ export async function openLive(
     (wanted) => document.querySelectorAll("tbody tr a").length === wanted,
     rows,
   );
-  await page.evaluate(async () => {
-    await document.fonts.ready;
-    await window.probe.painted();
-    await window.probe.painted();
-  });
+  await page.evaluate(() => window.probe.quiet());
   const close = async () => {
     check(problems, `The live page with ${rows} rows`);
     await context.close();

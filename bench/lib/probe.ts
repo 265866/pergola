@@ -17,7 +17,11 @@ export interface Probe {
   stop(): Work;
   /** Waits for the next frame to be drawn and gives the time then. */
   painted(): Promise<number>;
-  /** Waits until nothing short is left to run, and stays so for a moment. */
+  /**
+   * Waits until the page has done all that it asked the browser to do later: frames, idle moments, short timers of a
+   * clock that runs, and fonts. A long table, for example, finishes its rows out of view when the browser is idle. How
+   * soon that is depends on the machine, so whoever counts waits for it first.
+   */
   quiet(): Promise<void>;
   /** Times from the next press or key to the frame that shows its result. */
   arm(name: string): void;
@@ -60,6 +64,23 @@ export function installProbe({ count, clock, at }: ProbeOptions): void {
     });
   const nextFrame = window.requestAnimationFrame.bind(window);
   const frame = () => new Promise<void>((resolve) => nextFrame(() => resolve()));
+  const nextIdle = window.requestIdleCallback.bind(window);
+  const cancelIdle = window.cancelIdleCallback.bind(window);
+
+  /** What the page has asked for and the browser has not done yet. */
+  const asked = new Set<string>();
+  window.requestIdleCallback = (run, options) => {
+    const id = nextIdle((deadline) => {
+      asked.delete(`idle moment ${id}`);
+      run(deadline);
+    }, options);
+    asked.add(`idle moment ${id}`);
+    return id;
+  };
+  window.cancelIdleCallback = (id) => {
+    asked.delete(`idle moment ${id}`);
+    cancelIdle(id);
+  };
   const painted = async () => {
     await frame();
     await turn();
@@ -152,6 +173,19 @@ export function installProbe({ count, clock, at }: ProbeOptions): void {
       clearTimeout: clear,
       clearInterval: clear,
     });
+    const cancelFrame = window.cancelAnimationFrame.bind(window);
+    window.requestAnimationFrame = (run) => {
+      const id = nextFrame((time) => {
+        asked.delete(`frame ${id}`);
+        run(time);
+      });
+      asked.add(`frame ${id}`);
+      return id;
+    };
+    window.cancelAnimationFrame = (id) => {
+      asked.delete(`frame ${id}`);
+      cancelFrame(id);
+    };
     RealDate.now = () => at + moment;
     performance.now = () => moment;
   } else {
@@ -240,12 +274,18 @@ export function installProbe({ count, clock, at }: ProbeOptions): void {
       return { renders: Object.fromEntries(renders), commits, domWrites };
     },
     async quiet() {
-      const CALM = 60;
-      for (let calm = 0; calm < CALM; calm = short.size > 0 ? 0 : calm + 20) {
+      const LONGEST = 30_000;
+      const begun = read();
+      for (let calm = 0; calm < 3; ) {
         await new Promise((resolve) => later(resolve, 20));
+        await painted();
+        // The browser calls it idle only when no message waits either, such as the next piece of React's work.
+        await new Promise((resolve) => nextIdle(resolve, { timeout: LONGEST }));
+        const left = [...asked, ...[...short].map((id) => `timer ${id}`)];
+        if (document.fonts.status === "loading") left.push("fonts");
+        calm = left.length > 0 ? 0 : calm + 1;
+        if (read() - begun > LONGEST) throw new Error(`The page never rests: ${left.join(", ")}`);
       }
-      await painted();
-      await painted();
     },
     arm(name) {
       const done = DONE[name];
