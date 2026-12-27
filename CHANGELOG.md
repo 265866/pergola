@@ -3,6 +3,31 @@
 Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a minor version may break things,
 and says so here.
 
+## 0.1.5 - 2026-12-27
+
+An app has nothing to change.
+
+### Added
+
+- The build condition `pergola-no-copy`, for an app whose pages have no path or block of code to copy. `Breadcrumbs` and
+  `CodeBlock` then leave the copy button out, with the window to copy by hand. LOADING.md has it beside `pergola-no-menu`,
+  and both work together.
+
+### Fixed
+
+- A switch, a select or a button in a box of the app's own stands in the middle of its table cell again. Since 0.1.4 it
+  stood 3px too high.
+- A text field and a combobox with an error show their focus as clearly as one without, as before 0.1.4. The same goes
+  for a search field under the pointer.
+- Under a finger, the app's name in the sidebar, the button that folds it, the links of the folded sidebar, a full-size
+  Switch whose label is hidden, a table's row that is one link and a search field answer to 44px. In the folded sidebar
+  the app's icon and the button beside it have 40px each, which is all there is. For that, a Switch with a hidden label
+  stands 2px further in on a touch screen. With a mouse nothing moves.
+- Tab to a control of the page's strip no longer scrolls the page up.
+- A wheel that counts in lines or pages moves a line of tabs or segments as far as any other. It moved by 3px.
+- Control+B leaves the sidebar alone while a dialog or a menu is open.
+- Meter and Progress give a screen reader 28 and not 28.000000000000004.
+
 ## 0.1.4 - 2026-12-27
 
 ### Changed
