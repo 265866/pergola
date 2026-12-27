@@ -76,6 +76,59 @@ test("alone, it copies its text when that comes", async () => {
   await page.close();
 }, 30_000);
 
+test("a button that has gone writes nothing over what was copied elsewhere since", async () => {
+  const page = await browser.newPage();
+  await page.goto(server.url.href);
+  await page.getByRole("button", { name: "First" }).click();
+  await call(page, "next");
+  // By the reader's own hand, of which the library hears nothing.
+  const field = page.getByLabel("Paste here");
+  await field.fill("Plum");
+  await field.press("ControlOrMeta+a");
+  await field.press("ControlOrMeta+c");
+  await call(page, "come");
+  await page.waitForTimeout(200);
+  expect(await pasted(page)).toBe("Plum");
+  await page.close();
+}, 30_000);
+
+test.if((process.env.PERGOLA_ENGINE ?? "chromium") === "chromium")(
+  "a text that no write needs any more is let go",
+  async () => {
+    const context = await browser.newContext();
+    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+    const page = await context.newPage();
+    await page.goto(server.url.href);
+    const copied = await page.evaluate(async () => {
+      const { copyText } = window as unknown as {
+        copyText(source: string | (() => string | Promise<string>)): Promise<boolean>;
+      };
+      // One that never gets its text, one that is written, and one that fails.
+      void copyText(
+        () => new Promise<string>((resolve) => Object.assign(window, { never: resolve })),
+      );
+      const isCopied = await copyText(() => ["sesame", 20, 26].join("-"));
+      await copyText(() => {
+        throw new Error("no");
+      });
+      return isCopied;
+    });
+    expect(copied).toBe(true);
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send("HeapProfiler.enable");
+    await cdp.send("HeapProfiler.collectGarbage");
+    let heap = "";
+    cdp.on("HeapProfiler.addHeapSnapshotChunk", ({ chunk }) => {
+      heap += chunk;
+    });
+    await cdp.send("HeapProfiler.takeHeapSnapshot", {});
+    expect(heap).toContain("copyText");
+    expect(heap.includes("sesame-20-26")).toBe(false);
+    await context.close();
+  },
+  30_000,
+);
+
 test("what is pasted is the newest text, also when the write before it ends last", async () => {
   const context = await browser.newContext();
   // Without a window, Chromium refuses what the tab in front of somebody may do.

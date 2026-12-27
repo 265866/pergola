@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { createRoot } from "react-dom/client";
-import { CopyButton, PergolaProvider } from "../../index";
+import { CopyButton, copyText, PergolaProvider } from "../../index";
 
 /** Two buttons and a place to paste. "Apple" comes when the test says so, as from a server. */
 let come: (text: string) => void = () => {};
@@ -12,7 +12,7 @@ const apple = () =>
 function Page() {
   const [isFirst, setFirst] = useState(true);
   const [calls, setCalls] = useState(0);
-  Object.assign(window, { come: () => come("Apple"), next: () => setFirst(false) });
+  Object.assign(window, { come: () => come("Apple"), next: () => setFirst(false), copyText });
   return (
     <PergolaProvider>
       {isFirst ? (

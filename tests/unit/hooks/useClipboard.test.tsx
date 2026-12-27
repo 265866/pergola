@@ -149,6 +149,30 @@ describe("useClipboard", () => {
     expect(result.current.state).toBe("copied");
   });
 
+  test.each(["goes", "offers something else", "is reset"])(
+    "writes nothing once its text comes too late, because it %s",
+    async (what) => {
+      let come = (_: string) => {};
+      const source = () =>
+        new Promise<string>((resolve) => {
+          come = resolve;
+        });
+      const { result, rerender, unmount } = renderHook(({ offered }) => useClipboard(offered), {
+        initialProps: { offered: "one" },
+      });
+      let copied: Promise<boolean> | undefined;
+      act(() => {
+        copied = result.current.copy(source);
+      });
+      if (what === "goes") unmount();
+      if (what === "offers something else") rerender({ offered: "two" });
+      if (what === "is reset") act(() => result.current.reset());
+      come("late");
+      expect(await copied).toBe(false);
+      expect(writeText).not.toHaveBeenCalled();
+    },
+  );
+
   test("sets nothing after it unmounts, and still answers", async () => {
     const { result, unmount } = renderHook(() => useClipboard());
     const wait = spyOn(globalThis, "setTimeout");

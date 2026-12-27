@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, expect, test } from "bun:test";
 import { join } from "node:path";
-import type { Browser } from "playwright-core";
+import type { Browser, Page } from "playwright-core";
 import { launchEngine } from "./harness";
 
 /**
@@ -27,10 +27,15 @@ beforeAll(async () => {
         const many = ["Check", "Copy", "Move", "Rename", "Erase"].map(act);
         const App = () => {
           const [actions, setActions] = useState(location.pathname === "/none" ? [act("Only")] : many);
-          Object.assign(window, { toast, more: () => setActions(many) });
+          const [locked, setLocked] = useState();
+          Object.assign(window, { toast, more: () => setActions(many), lock: () => setLocked("Locked") });
           return (
             <AppShell brand="Lookout" currentPath="/">
-              <Page title="Item" actions={actions}><CopyButton value="abc" /></Page>
+              <Page title="Item" actions={actions}>
+                <CopyButton value="abc" />
+                <div><CopyButton label="Copy key" value={() => window.secret()} quiet disabledReason={locked} /></div>
+                <input aria-label="Name" />
+              </Page>
               {location.pathname === "/toasts" ? <ToastHost /> : null}
             </AppShell>);
         };
@@ -110,12 +115,14 @@ test("the button of a menu is there before the menu, stays the same one, and mov
   await button.evaluate((element) => Object.assign(element, { isFirst: true }));
   expect(await button.getAttribute("aria-haspopup")).toBe("menu");
   while (asked.length === 0) await Bun.sleep(5);
-  // Pressed before it can open: it opens when it can.
+  // Pressed before it can open: it opens when it can. Until then nothing is said to be open.
   await button.press("Enter");
-  expect(await button.getAttribute("aria-expanded")).toBe("true");
+  expect(await button.getAttribute("aria-expanded")).toBe("false");
+  expect(await button.getAttribute("aria-controls")).toBeNull();
   expect(await page.getByRole("menu").count()).toBe(0);
   come(true);
   await page.getByRole("menu", { name: "More actions" }).waitFor();
+  expect(await button.getAttribute("aria-expanded")).toBe("true");
   expect(await page.evaluate(() => document.activeElement?.textContent)).toBe("Rename");
   await page.keyboard.press("Enter");
   expect(await page.evaluate(() => (window as unknown as { did: string }).did)).toBe("Rename");
@@ -128,6 +135,36 @@ test("the button of a menu is there before the menu, stays the same one, and mov
   await page.mouse.up();
   await page.close();
 });
+
+test("a menu that comes late takes nothing from a reader who has gone on", async () => {
+  for (const leave of ["Escape", "focus", "press"] as const) {
+    const { promise, resolve: come } = Promise.withResolvers<boolean>();
+    asked = [];
+    answer = () => promise;
+    const page = await open("/");
+    const field = page.getByRole("textbox", { name: "Name" });
+    while (asked.length === 0) await Bun.sleep(5);
+    await page.getByRole("button", { name: "More actions" }).press("Enter");
+    if (leave === "Escape") await page.keyboard.press("Escape");
+    if (leave === "press") await page.mouse.click(600, 500);
+    if (leave === "focus") {
+      await field.focus();
+      await page.keyboard.type("Ada");
+    }
+    const before = await page.evaluate(() => document.activeElement?.tagName);
+    come(true);
+    await page.waitForLoadState("networkidle");
+    await page.waitForTimeout(150);
+    expect([leave, await page.getByRole("menu").count()]).toEqual([leave, 0]);
+    expect(await page.evaluate(() => document.activeElement?.tagName)).toBe(before);
+    if (leave === "focus") await page.keyboard.press("Enter");
+    expect(await page.evaluate(() => "did" in window)).toBe(false);
+    // Another press opens it.
+    await page.getByRole("button", { name: "More actions" }).press("Enter");
+    await page.getByRole("menu").waitFor();
+    await page.close();
+  }
+}, 20_000);
 
 test("a page fetches its menu ahead, so one that comes after an update of the app still opens", async () => {
   const page = await open("/none");
@@ -181,14 +218,99 @@ test("a menu whose file is gone says so and offers to reload, once for each pres
   await page.close();
 });
 
+/** Neither way to copy is allowed, and what "Copy key" copies is made anew, so that no script holds it. */
+const refuse = (page: Page) =>
+  page.evaluate(() => {
+    const no = () => Promise.reject(new Error("refused"));
+    Object.defineProperty(navigator, "clipboard", { value: { writeText: no } });
+    document.execCommand = () => false;
+    Object.assign(window, { secret: () => ["sesame", 20, 26].join("-") });
+  });
+
+/** Whether any of the page's objects still has the text. Only Chromium tells. */
+async function keeps(page: Page, text: string): Promise<boolean> {
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("HeapProfiler.enable");
+  await cdp.send("HeapProfiler.collectGarbage");
+  let heap = "";
+  cdp.on("HeapProfiler.addHeapSnapshotChunk", ({ chunk }) => {
+    heap += chunk;
+  });
+  await cdp.send("HeapProfiler.takeHeapSnapshot", {});
+  return heap.includes(text);
+}
+const onChromium = test.if((process.env.PERGOLA_ENGINE ?? "chromium") === "chromium");
+
+test("what says that the window is gone stays in view, beside a button that does not", async () => {
+  answer = async () => false;
+  const page = await open("/");
+  await refuse(page);
+  await page.getByRole("button", { name: "Copy key" }).click();
+  const message = page.getByRole("alert").filter({ hasText: "Could not load" });
+  await message.waitFor();
+  await page.mouse.move(5, 700);
+  await page.getByRole("textbox", { name: "Name" }).fill("draft");
+  await page.waitForTimeout(2400);
+  const isClear = () =>
+    message.evaluate((element) =>
+      element.checkVisibility({ opacityProperty: true, visibilityProperty: true }),
+    );
+  expect(await isClear()).toBe(true);
+  await message.getByRole("button", { name: "Dismiss" }).click();
+  await message.waitFor({ state: "detached" });
+  await page.getByRole("textbox", { name: "Name" }).focus();
+  // The button is quiet again.
+  await page.waitForFunction(
+    () =>
+      document.querySelector("[data-quiet]")?.checkVisibility({ opacityProperty: true }) === false,
+  );
+  await page.close();
+});
+
+onChromium(
+  "neither that message nor the closed window holds what was to be copied",
+  async () => {
+    for (const isThere of [false, true]) {
+      answer = async () => isThere;
+      const page = await open("/");
+      await refuse(page);
+      await page.getByRole("button", { name: "Copy key" }).click();
+      if (isThere) {
+        const dialog = page.getByRole("dialog", { name: "Copy key" });
+        expect(await dialog.getByRole("textbox").inputValue()).toBe("sesame-20-26");
+        expect(await keeps(page, "sesame-20-26")).toBe(true);
+        await page.waitForTimeout(2100);
+        await page.keyboard.press("Escape");
+        await dialog.waitFor({ state: "detached" });
+      } else {
+        await page.getByRole("alert").filter({ hasText: "Could not load" }).waitFor();
+      }
+      expect([isThere, await keeps(page, "sesame-20-26")]).toEqual([isThere, false]);
+      await page.close();
+    }
+  },
+  20_000,
+);
+
+test("a value that may not be copied by the time the window comes is not shown in it", async () => {
+  const { promise, resolve: come } = Promise.withResolvers<boolean>();
+  answer = () => promise;
+  const page = await open("/none");
+  await refuse(page);
+  await page.getByRole("button", { name: "Copy key" }).click();
+  while (asked.length === 0) await Bun.sleep(5);
+  await page.evaluate(() => (window as unknown as { lock(): void }).lock());
+  come(true);
+  await page.waitForLoadState("networkidle");
+  await page.waitForTimeout(150);
+  expect(await page.getByRole("dialog").count()).toBe(0);
+  await page.close();
+});
+
 test("a copy that fails with its window gone says so too, and later toasts still come", async () => {
   answer = async () => false;
   const page = await open("/toasts");
-  await page.evaluate(() => {
-    const refuse = () => Promise.reject(new Error("refused"));
-    Object.defineProperty(navigator, "clipboard", { value: { writeText: refuse } });
-    document.execCommand = () => false;
-  });
+  await refuse(page);
   await page.getByRole("button", { name: "Copy", exact: true }).last().click();
   const message = page.getByRole("alert").filter({ hasText: "Could not load" });
   await message.waitFor();
