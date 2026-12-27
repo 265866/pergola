@@ -721,19 +721,27 @@ Shades are worked out on the root, so setting `--pg-page` on an element lower do
     `<dialog>` that is modal, where the browser lets nobody press them. To find that out, 0.1.3 to 0.1.5 watched the whole
     page while a toast stood, and still missed cases.
 - **Nothing in the list changes under a finger:** from the moment a finger or a button goes down on it until the click, none
-  comes, goes or moves, and no time runs. What is asked for meanwhile happens after that.
+  comes, goes or moves, and no time runs. What is asked for meanwhile happens after that. The list also stays where it is
+  on the screen when the page's banner or save bar comes or goes. A press ends after 3 seconds at the latest, and when the
+  window loses the focus, and then counts for nothing.
 - **A press counts for the button that it began on,** if nothing in the list had moved for 0.4 seconds by then and the app has
-  not taken the toast back since. A click without a press counts at once: a key, a screen reader, a script.
+  not taken the toast back since. Each pointer has a press of its own. A click without a press counts at once: a key, a
+  screen reader, a script.
 - One that leaves keeps its place empty for 0.4 seconds, which takes the second tap of two. Then the others move up. One that
-  only has to wait goes at once.
-- In a window less than 600px high, or 760px with a dialog open, only the newest shows. The others wait for it. One that is
-  too tall for its room scrolls, and begins with its title.
-- Of the quiet ones the oldest are dropped once there are more than `max`, also while they wait. So of five with an action
-  under a dialog, the last three come after it.
+  only has to wait goes at once, and no place is kept in a low window with another to show, or under what calls `useLayer`.
+- In a window less than 600px high, or 760px with a dialog open, only the newest shows. The others wait for it. A list that
+  is too tall for its room scrolls, and each new toast takes it back to its start. No time runs meanwhile, so none leaves
+  unseen.
+- `max` counts all of them, problems too, also while they wait. Once there are more, the oldest quiet ones are dropped, and
+  never a problem. So of five quiet ones under a dialog the last three come after it, and with two problems there only one.
 - F6 goes to the newest one that shows, and back to where the reader was, also with a dialog in between.
 - **Phone:** under the strip, or at the very top while a dialog is open.
 - `data-over` on `pg-toasts`: a dialog of the library is open. `pg-toast-place` is where one was a moment ago.
 - **Classes:** `pg-toasts`, `pg-toast`, `-icon`, `-words`, `-title`, `-detail`, `-action`, `-close`.
+- **Known:** when the host itself is taken out of the page under a finger, the page gets that press. A toast may lie over an
+  open menu, and one that arrives keeps the buttons of the others from taking a press for 0.4 seconds. A refresh that is
+  under way as `Page` goes on to show something else with the same `title` still says there that it failed, so give each
+  its own `title` or `key`.
 - **Settled:** no toast is ever made inert by the limit, errors included.
 
 ### FormField (built)

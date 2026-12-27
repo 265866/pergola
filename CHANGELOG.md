@@ -9,8 +9,8 @@ and says so here.
 
 - **Toasts wait while something covers the page,** and no longer look for another place. Under a dialog of the library only a
   toast of tone `danger` shows. The rest comes once it closes, with the time that it had left, and so do all of them after
-  the phone's menu. **What to do:** if the news belongs to the open dialog, say it in the dialog, as with `status`. Of quiet
-  toasts the last `max` are kept while they wait, three by default, as when they show.
+  the phone's menu. **What to do:** if the news belongs to the open dialog, say it in the dialog, as with `status`. As before, once
+  there are more than `max`, three by default, the oldest quiet ones are dropped. Problems count too, and are never dropped.
 - **The library no longer looks for dialogs that are not its own.** From 0.1.3 on it kept toasts off any
   `role="dialog"`, and for that it watched the whole page while a toast stood. That cost work with every text that changed,
   and it was still wrong for a dialog that was hidden, moved or faded in ways that nobody foresaw. **What to do:** call
@@ -29,7 +29,9 @@ and says so here.
 
 - **A press on a toast runs what the finger went down on, or nothing.** When the toast left or was replaced meanwhile, the
   action of the next one ran, or the page under it got the press. From the first touch until the click nothing in the
-  list changes now, and one that leaves keeps its place for 0.4 seconds, for the second tap of two.
+  list changes now, nor does it move with the page's banner, for 3 seconds at most. One that leaves keeps its place for
+  0.4 seconds, for the second tap of two.
+- No toast leaves unseen: time stands still while the list is taller than its room.
 - **A menu whose file is still on its way takes nothing from a reader who has gone on.** It opened later all the same, took
   the focus from another field, and Enter there ran an action. Any key, a press elsewhere and focus that moves on now end
   the wait. The button says that it is expanded only once the menu is there.
@@ -43,7 +45,7 @@ and says so here.
   each time, as `reload` of `usePoll` is, or such a press is lost.
 - With two shells on a page, one that changes or goes no longer takes back what the other says on `<html>`. When an app
   fails as it takes over a page from `drawPage`, what that page said there goes too.
-- The phone's menu closes when `phoneBelow` changes. The page behind it stayed out of reach.
+- The phone's menu closes when `phoneBelow` or `layout` changes. The page behind it stayed out of reach.
 - F6 goes back from a toast to where the reader was, also after a dialog was open in between.
 - The name beside a folded sidebar's icon goes with Escape, and when the sidebar unfolds.
 - LOADING.md: the example for files that outlast a release put the parts that come later into the first file.
