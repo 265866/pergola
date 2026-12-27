@@ -132,9 +132,12 @@ function useView(region: RefObject<HTMLElement | null>, max: number, isPressed: 
       region.current?.querySelector(`[data-toast="${id}"]`)?.getBoundingClientRect().height ?? 0;
     const places = [
       ...wanted.map((item) => ({ item, gone: null })),
-      // One that only waits is not in the page at all.
+      // One that only waits is not in the page at all. An empty place is nobody's room: not that of the only toast in a
+      // low window, nor of what an app has opened over the page.
       ...view.places
-        .filter(({ item }) => !all.includes(item))
+        .filter(
+          ({ item }) => !all.includes(item) && cover !== "all" && !(isLow && wanted.length > 0),
+        )
         .map(({ item, gone }) => ({ item, gone: gone ?? heightOf(item) })),
     ].sort((a, b) => a.item.number - b.item.number);
     const isSame = ({ item, gone }: Slot, index: number) =>
@@ -172,6 +175,50 @@ function Gone({
   return <div className="pg-toast-place" style={{ height }} />;
 }
 
+/** What the page places the list by: its strip and banner above, and its bars below. */
+const EDGES = ["--pg-sticky-top", "--pg-bottom-inset"] as const;
+const edgesOf = (list: Element) =>
+  EDGES.map((name) => getComputedStyle(list).getPropertyValue(name));
+
+/** Keeps the list where it is on the screen, whatever comes or goes on the page. */
+function pin(list: HTMLElement): void {
+  if (list.style.getPropertyValue(EDGES[0])) return;
+  const [top = "", bottom = ""] = edgesOf(list);
+  list.style.setProperty(EDGES[0], top);
+  list.style.setProperty(EDGES[1], bottom);
+}
+
+/**
+ * Pins the list while `isStill`. A press has done so already, before anything else could hear of it. It lets go in a turn
+ * of its own, because the end of a press may be the beginning of an empty place.
+ */
+function usePin(region: RefObject<HTMLElement | null>, isStill: boolean, onMove: () => void): void {
+  const latest = useRef(onMove);
+  useLayoutEffect(() => {
+    const { current: list } = region;
+    if (isStill && list) pin(list);
+    if (isStill || !list?.style.getPropertyValue(EDGES[0])) return;
+    const timer = setTimeout(() => {
+      const pinned = edgesOf(list).join();
+      for (const name of EDGES) list.style.removeProperty(name);
+      if (edgesOf(list).join() !== pinned) latest.current();
+    });
+    return () => clearTimeout(timer);
+  }, [region, isStill]);
+}
+
+/** Until when a press holds the list if nothing is heard of its end, such as of a pen that was lifted elsewhere. */
+const LONGEST = 3000;
+
+interface Press {
+  /** The button or link that it began on. */
+  on: Element | null;
+  isReady: boolean;
+  /** Lifted, and the click may still come. */
+  isUp: boolean;
+  timer: ReturnType<typeof setTimeout>;
+}
+
 /**
  * Nothing in the list changes from the moment a finger or a button goes down on it until the click that comes of it.
  * And such a click counts only for the control that it began on, once that had stood still. A key, a screen reader
@@ -179,47 +226,67 @@ function Gone({
  */
 function usePresses(movedAt: RefObject<number>) {
   const [isPressed, setPressed] = useState(false);
-  const press = useRef<{ on: Element | null; isReady: boolean }>({ on: null, isReady: false });
-  const down = useRef(new Set<number>());
-  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const end = () => {
-    clearTimeout(timer.current);
-    setPressed(false);
+  /** By their pointers. What is not in here any more counts for nothing. */
+  const [presses] = useState(() => new Map<number, Press>());
+  const drop = useCallback(
+    (pointer: number) => {
+      clearTimeout(presses.get(pointer)?.timer);
+      presses.delete(pointer);
+      if (presses.size === 0) setPressed(false);
+    },
+    [presses],
+  );
+  const keep = (pointer: number, press: Omit<Press, "timer">) => {
+    clearTimeout(presses.get(pointer)?.timer);
+    const timer = setTimeout(drop, press.isUp ? STILL : LONGEST, pointer);
+    presses.set(pointer, { ...press, timer });
+    setPressed(true);
   };
-  const lift = (event: PointerEvent, wait: boolean) => {
-    if (!down.current.delete(event.pointerId) || down.current.size > 0) return;
-    clearTimeout(timer.current);
-    if (wait) timer.current = setTimeout(end, STILL);
-    else end();
-  };
+  useEffect(() => {
+    if (!isPressed) return;
+    const end = () => [...presses.keys()].forEach(drop);
+    window.addEventListener("blur", end);
+    document.addEventListener("visibilitychange", end);
+    return () => {
+      window.removeEventListener("blur", end);
+      document.removeEventListener("visibilitychange", end);
+    };
+  }, [isPressed, presses, drop]);
   return {
     isPressed,
     handlers: {
-      onPointerDownCapture(event: PointerEvent) {
-        clearTimeout(timer.current);
-        down.current.add(event.pointerId);
-        press.current = {
-          on: (event.target as Element).closest("a, button"),
-          isReady: performance.now() - movedAt.current >= STILL,
-        };
-        setPressed(true);
+      onPointerDownCapture(event: PointerEvent<HTMLElement>) {
+        pin(event.currentTarget);
+        const on = (event.target as Element).closest("a, button");
+        const isReady = performance.now() - movedAt.current >= STILL;
+        keep(event.pointerId, { on, isReady, isUp: false });
       },
-      onPointerUp: (event: PointerEvent) => lift(event, true),
-      onPointerCancel: (event: PointerEvent) => lift(event, false),
+      onPointerUp({ pointerId }: PointerEvent) {
+        const press = presses.get(pointerId);
+        if (press) keep(pointerId, { ...press, isUp: true });
+      },
+      onPointerCancel: ({ pointerId }: PointerEvent) => drop(pointerId),
       onClickCapture(event: MouseEvent) {
         const target = event.target as Element;
-        const { on, isReady } = press.current;
-        const isMeant = event.detail === 0 || (isReady && on?.contains(target));
+        const { pointerId } = event.nativeEvent as globalThis.PointerEvent;
+        // In WebKit, the click that a finger makes has the pointer of a mouse.
+        const [pointer, press] =
+          [...presses].find(([id]) => id === pointerId) ??
+          [...presses].find(([, { isUp }]) => isUp) ??
+          [];
+        const isMeant = event.detail === 0 || (press?.isReady && press.on?.contains(target));
         // The app may have taken the toast back while the finger was down.
         if (!isMeant || !toasts.has(target.closest(".pg-toast")?.getAttribute("data-toast"))) {
           event.preventDefault();
           event.stopPropagation();
         }
-        end();
+        if (event.detail !== 0 && pointer !== undefined) drop(pointer);
       },
     },
-    /** A mouse that leaves with its button down lets go of it elsewhere, which is not heard here. */
-    leave: (event: PointerEvent) => lift(event, false),
+    /** One that leaves with its button down ends elsewhere, which is not heard here. */
+    leave({ pointerId }: PointerEvent) {
+      if (presses.get(pointerId)?.isUp === false) drop(pointerId);
+    },
   };
 }
 
@@ -306,7 +373,14 @@ export function ToastHost({ max = DEFAULT_MAX }: ToastHostProps): ReactElement {
   const movedAt = useRef(0);
   const { isPressed, handlers, leave } = usePresses(movedAt);
   const { view, places, isOver, forget } = useView(region, max, isPressed);
-  const any = places.some(({ gone }) => gone === null);
+  const shown = places.filter(({ gone }) => gone === null);
+  const any = shown.length > 0;
+  const newest = shown[shown.length - 1]?.item;
+  usePin(region, isPressed || shown.length < places.length, () => {
+    movedAt.current = performance.now();
+  });
+  /** The list is taller than its room, and some of it out of view. */
+  const [isCut, setCut] = useState(false);
   /** Where focus was before it came to the toasts. */
   const before = useRef<Place | null>(null);
   /** The place in the list of the toast that has focus, or -1. */
@@ -326,15 +400,23 @@ export function ToastHost({ max = DEFAULT_MAX }: ToastHostProps): ReactElement {
   useLayoutEffect(() => {
     movedAt.current = performance.now();
   }, [view]);
+  // Each new one is read from its title on.
+  useLayoutEffect(() => {
+    if (newest && region.current) region.current.scrollTop = 0;
+  }, [newest]);
   useLayoutEffect(() => (any ? reachOverDialogs() : undefined), [any]);
 
   // Pages and dialogs keep their buttons clear of this height.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: each view has another height.
   useLayoutEffect(() => {
     const element = region.current;
     if (!any || !element) return;
     const root = document.documentElement;
     const measure = () => {
       root.style.setProperty("--pg-toast-height", `${Math.ceil(element.offsetHeight) + 16}px`);
+      // Not `scrollHeight`, which counts the way that a toast still has to slide.
+      const last = element.lastElementChild as HTMLElement;
+      setCut(last.offsetTop + last.offsetHeight > element.clientHeight + 1);
     };
     measure();
     const observer = typeof ResizeObserver === "function" ? new ResizeObserver(measure) : null;
@@ -343,7 +425,7 @@ export function ToastHost({ max = DEFAULT_MAX }: ToastHostProps): ReactElement {
       observer?.disconnect();
       root.style.removeProperty("--pg-toast-height");
     };
-  }, [any]);
+  }, [any, view]);
 
   useEffect(() => {
     if (!any) {
@@ -428,7 +510,7 @@ export function ToastHost({ max = DEFAULT_MAX }: ToastHostProps): ReactElement {
       }}
       onPointerLeave={(event) => {
         setOver(false);
-        if (event.pointerType === "mouse") leave(event);
+        leave(event);
       }}
       onFocus={(event) => {
         const { relatedTarget, currentTarget, target } = event;
@@ -454,7 +536,11 @@ export function ToastHost({ max = DEFAULT_MAX }: ToastHostProps): ReactElement {
     >
       {places.map(({ item, gone }) =>
         gone === null ? (
-          <ToastCard key={item.id} item={item} held={over || inside || hidden || isPressed} />
+          <ToastCard
+            key={item.id}
+            item={item}
+            held={over || inside || hidden || isPressed || isCut}
+          />
         ) : (
           <Gone key={item.id} item={item} height={gone} held={isPressed} onEnd={forget} />
         ),

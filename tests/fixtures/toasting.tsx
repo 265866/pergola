@@ -16,7 +16,7 @@ import {
 
 /**
  * Dialogs of three heights, and two that are not the library's and tell it that they are open: a sheet, and the
- * browser's own. With `?shell` a frame with a menu.
+ * browser's own. With `?shell` a frame with a menu, and a banner that a test takes away.
  */
 
 type Kind = "short" | "long" | "buttons" | "foreign" | "native";
@@ -63,11 +63,22 @@ function Native() {
 }
 
 function Framed() {
-  Object.assign(window, { heard, toast, clearToasts });
+  const [banner, setBanner] = useState(false);
+  Object.assign(window, { heard, toast, clearToasts, banner: setBanner });
   return (
     <PergolaProvider>
-      <AppShell brand="Lookout" nav={NAV} currentPath="#0" overlays={<ToastHost />}>
-        <Page title="Overview" />
+      <AppShell
+        brand="Lookout"
+        nav={NAV}
+        currentPath="#0"
+        overlays={<ToastHost />}
+        banner={banner ? <div style={{ height: 40 }}>Offline</div> : undefined}
+      >
+        <Page title="Overview">
+          <Button id="under" block onClick={say("page")}>
+            Remove
+          </Button>
+        </Page>
       </AppShell>
     </PergolaProvider>
   );
@@ -121,6 +132,7 @@ export interface Toasting {
   toast: (options: ToastOptions) => string;
   clearToasts: () => void;
   dismissToast: (id: string) => void;
+  banner: (isThere: boolean) => void;
   show: (kind: Kind | null) => void;
 }
 

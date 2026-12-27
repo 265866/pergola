@@ -50,7 +50,7 @@ async function open(width: number, height: number, touch = true, path = "/") {
   });
   const page = await context.newPage();
   await page.goto(new URL(path, server.url).href);
-  await page.locator("#under, .pg-shell").waitFor();
+  await page.locator("#under").waitFor();
   return { page, close: () => context.close() };
 }
 const show = (page: Page, kind: Kind) =>
@@ -269,6 +269,51 @@ test.each(["reduce", "no-preference"] as const)(
   },
 );
 
+test("time stands still while the list is taller than its room", async () => {
+  const { page, close } = await open(320, 600);
+  const detail = "A long story of what went wrong, and of what comes of it. ".repeat(7);
+  const long = await offer(page, ["one", "two"], { detail });
+  await offer(page, ["three"], { tone: "ok", duration: 300 });
+  await page.waitForTimeout(900);
+  expect(await titles(page)).toEqual(["Moved one", "Moved two", "Moved three"]);
+  for (const id of long) await dismiss(page, id);
+  await page.waitForFunction(() => document.querySelectorAll(".pg-toasts > *").length === 1);
+  expect(await titles(page)).toEqual(["Moved three"]);
+  await cards(page).waitFor({ state: "detached", timeout: 1500 });
+  await close();
+}, 15_000);
+
+test("one that takes another's place in a low window shows at once, from its title on", async () => {
+  const { page, close } = await open(667, 375);
+  await show(page, "short");
+  await offer(page, ["old"], { tone: "danger", about: "item", detail: "Not saved." });
+  await still(page);
+  await page.locator(".pg-toasts").evaluate((list) => {
+    list.scrollTop = 50;
+  });
+  await offer(page, ["new"], { tone: "danger", about: "item", detail: "Not saved." });
+  await painted(page);
+  expect(await titles(page)).toEqual(["Moved new"]);
+  expect((await look(page))?.titled).toBe(true);
+  // And it takes a press after 400ms, not later.
+  await still(page);
+  await page.locator(".pg-toast-close").click();
+  await cards(page).waitFor({ state: "detached" });
+  await close();
+});
+
+test("the place of one that was taken back holds up no press of a dialog of the app", async () => {
+  const { page, close } = await open(390, 844);
+  await add(page, 1);
+  await still(page);
+  await clear(page);
+  await show(page, "foreign");
+  await painted(page);
+  await page.touchscreen.tap(...(await middle(page, '[aria-label="Mine"] button')));
+  expect(await heard(page)).toBe("mine");
+  await close();
+});
+
 test("F6 goes to a toast and back to where the reader was, also after a dialog in between", async () => {
   const { page, close } = await open(1280, 800, false);
   const has = () =>
@@ -455,6 +500,108 @@ describe("a press on a toast", () => {
     await close();
   });
 
+  /** Has the page's banner come or go with the next event of this type. */
+  const banner = (page: Page, isThere: boolean, type?: "touchstart" | "click") =>
+    page.evaluate(
+      ([value, when]) => {
+        const go = () => (window as unknown as Toasting).banner(value);
+        if (when) window.addEventListener(when, go, { once: true, capture: true });
+        else go();
+      },
+      [isThere, type] as const,
+    );
+
+  test("stays on its button when the page's banner goes, and so does the second tap", async () => {
+    for (const when of ["touchstart", "click"] as const) {
+      const { page, close } = await open(390, 844, true, "/?shell");
+      await banner(page, true);
+      await offer(page, ["undo"]);
+      await still(page);
+      const at = await middle(page, ".pg-toast-action");
+      await banner(page, false, when);
+      await page.touchscreen.tap(...at);
+      await page.waitForTimeout(60);
+      await page.touchscreen.tap(...at);
+      await painted(page);
+      expect([when, await heard(page)]).toEqual([when, "undo"]);
+      // What is under it now is the page's button, which takes a tap again.
+      await page.waitForTimeout(900);
+      await page.touchscreen.tap(...(await middle(page, "#under")));
+      expect(await heard(page)).toBe("page");
+      await close();
+    }
+  });
+
+  test("that ended in no click is no reason for a later click", async () => {
+    const isChromium = (process.env.PERGOLA_ENGINE ?? "chromium") === "chromium";
+    for (const how of ["right", "away", ...(isChromium ? ["cancel"] : [])]) {
+      const { page, close } = await open(390, 844, true, "/?shell");
+      await offer(page, ["undo"]);
+      await banner(page, true);
+      await still(page);
+      const after = await page.locator(".pg-toast-action").boundingBox();
+      await banner(page, false);
+      await still(page);
+      const under = await page.locator("#under").boundingBox();
+      const toast = await cards(page).boundingBox();
+      if (!after || !under || !toast) throw new Error("Not drawn");
+      // On the page's button now, and on the toast's once the banner has come.
+      const top = Math.max(after.y, under.y, toast.y + toast.height);
+      const y = (top + Math.min(after.y + after.height, under.y + under.height)) / 2;
+      expect(y - top).toBeGreaterThan(1);
+      const at = await middle(page, ".pg-toast-action");
+      if (how === "right") await page.mouse.click(...at, { button: "right" });
+      if (how === "cancel") await (await finger(page, ...at)).cancel();
+      if (how === "away") {
+        await page.mouse.move(...at);
+        await page.mouse.down();
+        await page.mouse.move(200, 700);
+        await page.mouse.up();
+      }
+      await still(page);
+      await page.mouse.move(200, 700);
+      await banner(page, true, "touchstart");
+      await page.touchscreen.tap(at[0], y);
+      await painted(page);
+      expect([how, await heard(page)]).not.toEqual([how, "undo"]);
+      await close();
+    }
+  });
+
+  test("whose end is not heard holds the list up for three seconds at most", async () => {
+    const { page, close } = await open(390, 844);
+    const press = () =>
+      page
+        .locator(".pg-toast-action")
+        .first()
+        .evaluate((button) => {
+          const more = { bubbles: true, isPrimary: true, pointerId: 77, pointerType: "touch" };
+          button.dispatchEvent(new PointerEvent("pointerdown", more));
+        });
+    await offer(page, ["one"]);
+    await still(page);
+    await press();
+    await offer(page, ["two"]);
+    await page.waitForTimeout(1000);
+    expect(await titles(page)).toEqual(["Moved one"]);
+    await cards(page).nth(1).waitFor({ timeout: 2800 });
+    // At once when the window loses the focus, or the tab is hidden.
+    for (const [index, end] of ["blur", "visibilitychange"].entries()) {
+      await press();
+      await offer(page, [end]);
+      await painted(page);
+      expect(await titles(page)).not.toContain(`Moved ${end}`);
+      await page.evaluate(
+        ([type, isWindow]) => (isWindow ? window : document).dispatchEvent(new Event(type)),
+        [end, index === 0] as const,
+      );
+      await cards(page)
+        .filter({ hasText: `Moved ${end}` })
+        .waitFor({ timeout: 800 });
+    }
+    await close();
+  });
+
   /** A finger, as the browser hears of one. Only Chromium lets a test hold one down. */
   const finger = async (page: Page, x: number, y: number) => {
     const cdp = await page.context().newCDPSession(page);
@@ -523,7 +670,52 @@ describe("a press on a toast", () => {
     await close();
   });
 
-  onChromium("takes nothing from another finger, a pen or a mouse elsewhere", async () => {
+  onChromium(
+    "is held on until it ends itself, whatever another pointer or a key presses",
+    async () => {
+      for (const other of ["mouse", "key"] as const) {
+        const { page, close } = await open(390, 844);
+        await offer(page, ["first", "second"]);
+        await still(page);
+        const held = await finger(page, ...(await middle(page, ".pg-toast-action")));
+        const second = page.getByRole("button", { name: "Undo" }).last();
+        if (other === "mouse") {
+          await page.mouse.click(...(await middle(page, ".pg-toast:last-child .pg-toast-action")));
+        } else await second.press("Enter");
+        expect([other, await heard(page)]).toEqual([other, "second"]);
+        await clear(page);
+        await page.waitForTimeout(550);
+        await held.lift();
+        await painted(page);
+        expect([other, await heard(page)]).toEqual([other, ""]);
+        await close();
+      }
+      // A pen may leave with its tip down, and is lifted elsewhere.
+      const { page, close } = await open(390, 844);
+      await offer(page, ["pen"]);
+      await still(page);
+      const [x, y] = await middle(page, ".pg-toast-action");
+      const cdp = await page.context().newCDPSession(page);
+      const pen = (type: "mousePressed" | "mouseMoved" | "mouseReleased", at: [number, number]) =>
+        cdp.send("Input.dispatchMouseEvent", {
+          type,
+          x: at[0],
+          y: at[1],
+          button: "left",
+          buttons: type === "mouseReleased" ? 0 : 1,
+          clickCount: 1,
+          pointerType: "pen",
+        });
+      await pen("mousePressed", [x, y]);
+      await pen("mouseMoved", [200, 700]);
+      await pen("mouseReleased", [200, 700]);
+      await offer(page, ["next"]);
+      await cards(page).filter({ hasText: "Moved next" }).waitFor({ timeout: 800 });
+      await close();
+    },
+  );
+
+  onChromium("takes nothing from a mouse elsewhere", async () => {
     const { page, close } = await open(390, 844);
     await offer(page, ["one"]);
     await still(page);

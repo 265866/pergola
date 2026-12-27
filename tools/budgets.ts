@@ -22,7 +22,7 @@ import { type Counts, count } from "./count";
  * take 120 bytes more than those of 0.1.3.
  *
  * In 0.1.6 nothing of the toasts comes late any more. What Vite put in a file of its own was 1,100 bytes. So `form` and
- * `everything` start with 900 to 1,200 more there, and fetch about as much in all as in 0.1.5. The others with a frame
+ * `everything` start with 1,100 to 1,400 more there, and fetch 0 to 400 more in all than in 0.1.5. The others with a frame
  * grew by 50 to 600: the wait for a menu that comes late ends with whatever the reader does next, and what a shell, a
  * refresh or a tooltip says is taken back where it is due.
  *
@@ -45,7 +45,7 @@ const BYTES = {
   button: { bun: 62_665, vite: 61_790, trimmed: 2_950 },
   frame: { bun: 78_742, vite: 71_812, trimmed: 8_180 },
   overview: { bun: 94_536, vite: 85_800, trimmed: 14_373 },
-  form: { bun: 87_178, vite: 82_300, trimmed: 9_850 },
+  form: { bun: 87_178, vite: 82_700, trimmed: 9_850 },
   everything: { bun: 123_188, vite: 115_400, trimmed: 19_787 },
 } as const;
 /**
