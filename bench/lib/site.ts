@@ -30,8 +30,11 @@ interface File {
 /** Always as long, so a tag never changes how many bytes an answer has. */
 const hash = (data: string | Uint8Array) => Bun.hash(data).toString(36).padStart(13, "0");
 
+/** What the library's `drawPage` says on `<html>` for a phone's bar. */
+const BAR = ' data-pg-bar="768"';
+
 const page = (name: string, scripts: string[], styles: string[], drawn: string) => `<!doctype html>
-<html lang="en">
+<html lang="en"${drawn.includes('data-phone-nav="bar"') ? BAR : ""}>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />

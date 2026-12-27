@@ -156,9 +156,13 @@ export function AppShell({
   // For what is outside of the shell, and the window itself.
   useLayoutEffect(() => {
     const { dataset } = document.documentElement;
-    if (layout === "topbar") dataset.pgTop = "";
-    if (bar) dataset.pgBar = `${phoneBelow}`;
-    if (menuOpen) dataset.pgMenu = `${phoneBelow}`;
+    const say = (name: string, value: string) => {
+      // Said again, it would make the browser look at the page again.
+      if (dataset[name] !== value) dataset[name] = value;
+    };
+    if (layout === "topbar") say("pgTop", "");
+    if (bar) say("pgBar", `${phoneBelow}`);
+    if (menuOpen) say("pgMenu", `${phoneBelow}`);
     return () => {
       for (const name of ["pgTop", "pgBar", "pgMenu"]) delete dataset[name];
     };

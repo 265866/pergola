@@ -40,7 +40,7 @@ async function build(options: {
 const has = (scripts: readonly string[], text: string) =>
   scripts.filter((script) => script.includes(text)).length;
 /** A line that only the open menu has, one of the toasts' guard, and one of the window to copy by hand. */
-const PARTS = ["pg-menu-item-label", "safe-area-inset-", "pg-copy-value"];
+const PARTS = ["pg-menu-item-label", "max-height:calc(", "pg-copy-value"];
 
 describe("a build with Bun", () => {
   test("in one script has every part, and wraps none of them", async () => {

@@ -259,6 +259,10 @@ standard ones have to stay in the list:
 When the file of a menu is gone, because the app was updated while the page was open, the page says so and offers to
 load itself again.
 
+**Build the stylesheet with `target: "bun"`,** if Bun builds it. For `browser`, Bun rewrites `:is()`, `light-dark()` and
+sides such as `inset-inline` for browsers that the library does not support. Without that its styles take 18.6 kB with
+brotli instead of 19.7, and a phone reads a fifth less.
+
 **No `:has()` in your styles, if a page draws charts.** With one such rule anywhere, Chromium checks it for every text that
 comes or goes, also where it matches nothing. Libraries for charts write hundreds of texts to measure them. In a test page
 with 600 of them, on a phone six times slower than a computer, 41 such rules took 14 seconds, one small rule 0.2 to 0.8,

@@ -16,6 +16,11 @@ import { type Counts, count } from "./count";
  * measured in the same way, and higher than they were: until then the apps had no second page, and to cut an
  * app's script in two costs Bun 2,000 to 6,000 bytes by itself.
  *
+ * In 0.1.4 Bun has all parts from the start again, so its `frame` and `overview` are as large as in 0.1.2 and its others
+ * smaller than in 0.1.3. `form` and `everything` are 900 to 2,100 bytes larger than in 0.1.2: 830 of them keep toasts
+ * off a dialog, and the rest is what the changelog of 0.1.3 lists. Styles without `:has()` need a few attributes and
+ * take 120 bytes more than those of 0.1.3.
+ *
  * What was added before 0.1.0, against the first measure, and why:
  * - `frame`, 800 bytes with Bun: a popup follows its control and gives focus back to one that is there. One order of
  *   open layers decides on Escape, focus and covering. A failed refresh ends with newer data.
@@ -33,17 +38,17 @@ import { type Counts, count } from "./count";
  */
 const BYTES = {
   button: { bun: 62_665, vite: 61_790, trimmed: 2_772 },
-  frame: { bun: 74_440, vite: 71_812, trimmed: 7_853 },
-  overview: { bun: 90_070, vite: 85_425, trimmed: 14_085 },
-  form: { bun: 85_990, vite: 81_161, trimmed: 9_484 },
-  everything: { bun: 121_099, vite: 113_435, trimmed: 19_423 },
+  frame: { bun: 78_742, vite: 71_812, trimmed: 7_853 },
+  overview: { bun: 94_536, vite: 85_425, trimmed: 14_085 },
+  form: { bun: 87_178, vite: 81_742, trimmed: 9_640 },
+  everything: { bun: 123_188, vite: 114_700, trimmed: 19_600 },
 } as const;
 /**
  * `styles.css`, which is the same for every page. In 0.1.2 it grew by 650 bytes, and the trimmed styles by what a page
  * uses of that: cards beside each other, what stands before and under a cell, and the room that a finger needs free
  * around each small target.
  */
-const STYLES = { bun: 19_485, vite: 18_582 } as const;
+const STYLES = { bun: 19_600, vite: 18_700 } as const;
 
 /**
  * The same in every run. `calls` counts the script functions that ran. A frame that lands elsewhere adds

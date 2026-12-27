@@ -28,9 +28,11 @@ const joined = (from: string, to: string): string => {
 };
 
 const resolve = (files: Files, from: string, to: string): string | undefined =>
-  ["", ".ts", ".tsx", "/index.ts"]
-    .map((end) => joined(from, to) + end)
-    .find((one) => files.has(one));
+  to.startsWith(LATE)
+    ? `src/late/whole/${to.slice(LATE.length)}.tsx`
+    : ["", ".ts", ".tsx", "/index.ts"]
+        .map((end) => joined(from, to) + end)
+        .find((one) => files.has(one));
 
 /** Every name between braces, as it is called where it comes from. Types load nothing. */
 const namesIn = (clause: string): string[] =>
@@ -66,10 +68,6 @@ export function classesFor(library: Files, app: Iterable<string>): Set<string> {
     const text = library.get(file) ?? "";
     for (const [name] of text.matchAll(CLASS)) classes.add(name);
     for (const [, , to = ""] of text.matchAll(IMPORT)) {
-      if (to.startsWith(LATE)) {
-        for (const way of ["whole", "fetched"])
-          reach(`src/late/${way}/${to.slice(LATE.length)}.tsx`);
-      }
       const next = resolve(library, file, to);
       if (next) reach(next);
     }

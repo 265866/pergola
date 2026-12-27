@@ -44,26 +44,6 @@
     }
   }
 
-  .pg-gone {
-    position: fixed;
-    right: 16px;
-    bottom: calc(var(--pg-bottom-inset) + 16px + env(safe-area-inset-bottom));
-    left: 16px;
-    z-index: var(--pg-z-toast);
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--pg-space-2);
-    width: fit-content;
-    margin-inline: auto;
-    padding: 10px 12px;
-    border: 1px solid var(--pg-danger-border);
-    border-radius: var(--pg-radius);
-    background: var(--pg-surface);
-    color: var(--pg-text);
-    font-size: var(--pg-fs-body);
-  }
-
   .pg-copy-value {
     display: block;
     width: 100%;
