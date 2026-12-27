@@ -11,6 +11,7 @@ import {
 } from "react";
 import { isLayerOpen, useOwnLayer } from "../provider/layers";
 import { alike } from "./alike";
+import { useFlags } from "./flags";
 import { findCurrent, sumBadges, toGroups } from "./nav";
 import { PhoneNav, type PhoneNavItem } from "./PhoneNav";
 import { Sidebar, type SidebarProps, toBrand } from "./Sidebar";
@@ -153,20 +154,11 @@ export function AppShell({
   }, [layout, collapsed, setCollapsed]);
 
   const bar = phone === "bar" && !barHidden;
-  // For what is outside of the shell, and the window itself.
-  useLayoutEffect(() => {
-    const { dataset } = document.documentElement;
-    const say = (name: string, value: string) => {
-      // Said again, it would make the browser look at the page again.
-      if (dataset[name] !== value) dataset[name] = value;
-    };
-    if (layout === "topbar") say("pgTop", "");
-    if (bar) say("pgBar", `${phoneBelow}`);
-    if (menuOpen) say("pgMenu", `${phoneBelow}`);
-    return () => {
-      for (const name of ["pgTop", "pgBar", "pgMenu"]) delete dataset[name];
-    };
-  }, [layout, bar, menuOpen, phoneBelow]);
+  useFlags({
+    pgTop: layout === "topbar" ? 0 : undefined,
+    pgBar: bar ? phoneBelow : undefined,
+    pgMenu: menuOpen ? phoneBelow : undefined,
+  });
 
   // Sticky parts sit under the banner, whose height depends on its text.
   const hasBanner = Boolean(banner);

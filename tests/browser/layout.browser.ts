@@ -170,7 +170,17 @@ describe("the frame on a desktop", () => {
     expect((await box(page, ".pg-sidebar")).width).toBe(52);
     const link = page.getByRole("link", { name: "Alerts 2 need attention", exact: true });
     await link.focus();
-    expect(await page.locator(".pg-sidebar-tip").textContent()).toBe("Alerts");
+    const tip = page.locator(".pg-sidebar-tip");
+    expect(await tip.textContent()).toBe("Alerts");
+    await page.keyboard.press("Escape");
+    expect(await tip.count()).toBe(0);
+    await page.getByRole("link", { name: "Watchlist" }).focus();
+    expect(await tip.textContent()).toBe("Watchlist");
+    // The names are there again, and folding it once more does not bring back an old one.
+    await page.keyboard.press("Control+b");
+    expect(await tip.count()).toBe(0);
+    await page.keyboard.press("Control+b");
+    expect(await tip.count()).toBe(0);
   });
 
   test("the rail is beside the page when wide, and under the headline when not", async () => {

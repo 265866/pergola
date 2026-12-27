@@ -102,6 +102,21 @@ describe("Refresh", () => {
     expect(onRefresh).toHaveBeenCalledTimes(1);
   });
 
+  test("a press that waits stays with what it was made for", async () => {
+    const reads: string[] = [];
+    const page = (item: string, refreshing: boolean) => (
+      <Page title="Item" refreshing={refreshing} onRefresh={() => reads.push(item)} />
+    );
+    const { rerender } = show(page("a", true));
+    await userEvent.click(screen.getByRole("button", { name: "Refreshing" }));
+    // The app shows another item, whose own first read is under way.
+    rerender(page("b", true));
+    rerender(page("b", false));
+    expect(reads).toEqual(["a"]);
+    await userEvent.click(await screen.findByRole("button", { name: "Refresh" }));
+    expect(reads).toEqual(["a", "b"]);
+  });
+
   test("announces a failure", async () => {
     show(
       <Page

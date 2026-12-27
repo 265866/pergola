@@ -58,8 +58,11 @@ export function PageStrip({
   const text = useText();
   const shell = useContext(AppShellContext);
   const [pending, setPending] = useState(false);
-  /** Pressed during a read, which may have begun before what the reader wants to see. */
-  const [asked, setAsked] = useState(false);
+  /**
+   * Pressed during a read, which may have begun before what the reader wants to see. It holds the `onRefresh` of that
+   * moment, because by the time the read ends the page may be about something else, or somebody else.
+   */
+  const [asked, setAsked] = useState<(() => unknown) | null>(null);
   /** When the data on screen was read as a refresh from here failed. Newer data ends the failure. */
   const [failedOver, setFailedOver] = useState<number | null | undefined>(undefined);
   const readAt = toTime(updatedAt);
@@ -76,21 +79,21 @@ export function PageStrip({
   }, []);
 
   const reading = refreshing || pending;
-  const busy = reading || asked;
+  const busy = reading || asked !== null;
   const broken = failedOver === readAt || Boolean(refreshError);
-  const read = async () => {
-    setAsked(false);
+  const read = async (refresh: (() => unknown) | undefined) => {
+    setAsked(null);
     setPending(true);
     setFailedOver(undefined);
     try {
-      await onRefresh?.();
+      await refresh?.();
     } catch {
       if (mounted.current) setFailedOver(latest.current);
     }
     if (mounted.current) setPending(false);
   };
   useEffect(() => {
-    if (asked && !reading) void read();
+    if (asked && !reading) void read(asked);
   });
 
   const { count = 0, tone, words } = shell?.attention ?? {};
@@ -177,7 +180,7 @@ export function PageStrip({
             label={busy ? labels.refreshing : labels.refresh}
             aria-busy={busy}
             spin
-            onClick={reading ? () => setAsked(true) : read}
+            onClick={() => (reading ? setAsked(() => onRefresh) : read(onRefresh))}
           />
         ) : null}
       </span>
